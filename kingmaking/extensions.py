@@ -89,23 +89,27 @@ def milgrom_weber_pivotal_bid(
     }
 
 
-def second_order_stat_standard_normal_moments(n: int, n_quad: int = 96) -> tuple[float, float]:
+def second_order_stat_standard_normal_moments(n: float, n_quad: int = 96) -> tuple[float, float]:
     """
-    Exact mean and variance of the second-largest of n >= 2 i.i.d. N(0,1) draws Z_{(n-1:n)}.
-    Density: f(z) = n * (n - 1) * Phi(z)^(n - 2) * (1 - Phi(z)) * phi(z).
+    Exact mean and variance of the second-largest order statistic Z_{(n-1:n)}
+    under the continuous Beta-Gaussian density for any real n >= 2:
+        f(z; n) = n * (n - 1) * Phi(z)^(n - 2) * (1 - Phi(z)) * phi(z).
     Evaluated to 1e-13 precision via 96-point Gauss-Hermite quadrature against phi(z).
     At n = 2: mean = -1/sqrt(pi), var = 1 - 1/pi.
     """
-    if n < 2:
+    nc = float(n)
+    if nc < 2.0 - 1e-12:
         raise ValueError("Require n >= 2 for second-price auction.")
+    nc = max(2.0, nc)
     gh_x, gh_w = np.polynomial.hermite.hermgauss(n_quad)
     z = np.sqrt(2.0) * gh_x
     prob_w = gh_w / np.sqrt(np.pi)
     c = stats.norm.cdf(z)
     s = stats.norm.sf(z)
-    factor = n * (n - 1) * (c ** (n - 2)) * s * prob_w
-    m1 = float(np.sum(z * factor))
-    m2 = float(np.sum((z ** 2) * factor))
+    factor = nc * (nc - 1.0) * (c ** (nc - 2.0)) * s * prob_w
+    norm_c = float(np.sum(factor))
+    m1 = float(np.sum(z * factor) / norm_c)
+    m2 = float(np.sum((z ** 2) * factor) / norm_c)
     return m1, float(m2 - m1 ** 2)
 
 
@@ -121,70 +125,86 @@ def simulate_common_value_auction_across_F(
     seed: int = 2026,
 ) -> dict:
     """
-    Evaluates common-value auction pricing across experiment costs F (where integer
-    active bidders n_int = max(2, round(n(F)))):
-      1. Exact Winner's-Curse Shading at high diligence signal (x = +1.5 sigma_q, y = 0).
-      2. Monte Carlo realized equilibrium clearing price P_j = b*(y_j, d_{(n-1:n),j}; n)
-         and background share of non-fundamental price variance Var(E[P - E[P|q] | y,q]) / Var(P - E[P|q]).
-      3. Beauty-contest resale-coupled clearing price background variance share S_bg(n(F), r)
-         from Proposition D1(iii) for r in r_values.
+    Evaluates common-value auction pricing across experiment costs F (for active
+    bidders n(F) >= 2):
+      1. Exact multi-bidder pivotal Winner's-Curse Shading WC_piv(F) = b*(0, x; 2) - b*(0, x; n(F)) >= 0
+         at high diligence signal (x = +1.5 sigma_q, y = 0).
+      2. Exact Milgrom-Weber marginal public-background pass-through share
+         (db*/dy) / (db*/dy + db*/dx) at typical pivotal signal E[Z_{(n-1:n)}],
+         demonstrating Milgrom (1981) information-aggregation collapse as F rises.
+      3. Smooth resale-coupled clearing-price background variance share S_bg(n(F), r)
+         from Proposition D1 (Equation 17) for r in r_values, plus exact F = $1bn benchmarks.
     """
     rng = np.random.default_rng(seed)
     wc_shading_curve = []
+    mw_passthrough_share_pct = []
     mw_bg_share_mc = []
     resale_bg_shares = {f"r={rv:.1f}": [] for rv in r_values}
 
-    # Cache order-statistic variances for integer n and interpolate smoothly for continuous n(F) >= 2
-    max_n = int(np.ceil(kingmakers_n(float(np.min(F_grid)), alpha=alpha, n_ref=n_ref))) + 2
-    var_cache = {k: second_order_stat_standard_normal_moments(k)[1] for k in range(2, max(4, max_n + 1))}
-
-    def interp_var_2nd(n_cont: float) -> float:
-        nc = max(2.0, float(n_cont))
-        k_lo = int(np.floor(nc))
-        k_hi = min(k_lo + 1, max(var_cache.keys()))
-        frac = nc - k_lo
-        return (1.0 - frac) * var_cache[min(k_lo, max(var_cache.keys()))] + frac * var_cache[k_hi]
-
-    for F_val in F_grid:
-        n_cont = max(2.0, kingmakers_n(float(F_val), alpha=alpha, n_ref=n_ref))
+    def eval_at_F(F_scalar: float) -> tuple[float, float, dict]:
+        n_cont = max(2.0, kingmakers_n(float(F_scalar), alpha=alpha, n_ref=n_ref))
         mw_info = milgrom_weber_pivotal_bid(
             y_j=0.0, x_signal=1.5 * sigma_q, n_bidders=n_cont,
             pi_y=pi_y, pi_p=pi_p, q_bar=0.0, sigma_q=sigma_q,
         )
-        wc_shading_curve.append(mw_info["winners_curse_shading_vs_naive"])
-
-        var_2nd = interp_var_2nd(n_cont)
+        m1_2nd, var_2nd = second_order_stat_standard_normal_moments(n_cont)
+        x_typ = m1_2nd / np.sqrt(pi_p)
+        h = 1e-3
+        db_dy = (
+            milgrom_weber_pivotal_bid(h, x_typ, n_cont, pi_y=pi_y, pi_p=pi_p, sigma_q=sigma_q)["pivotal_bid"]
+            - milgrom_weber_pivotal_bid(-h, x_typ, n_cont, pi_y=pi_y, pi_p=pi_p, sigma_q=sigma_q)["pivotal_bid"]
+        ) / (2.0 * h)
+        db_dx = (
+            milgrom_weber_pivotal_bid(0.0, x_typ + h, n_cont, pi_y=pi_y, pi_p=pi_p, sigma_q=sigma_q)["pivotal_bid"]
+            - milgrom_weber_pivotal_bid(0.0, x_typ - h, n_cont, pi_y=pi_y, pi_p=pi_p, sigma_q=sigma_q)["pivotal_bid"]
+        ) / (2.0 * h)
+        rel_bg_pct = float(db_dy / max(db_dy + db_dx, 1e-12) * 100.0)
+        s_dict = {}
         for rv in r_values:
             rho_r = equilibrium_rho(pi_y, pi_p, rv)
-            # Proposition D1(iii): S_bg(n, r) = rho(r) / [rho(r) + var_2nd * (1 - rho(r))]
             s_bg = rho_r / (rho_r + var_2nd * (1.0 - rho_r))
-            resale_bg_shares[f"r={rv:.1f}"].append(float(s_bg * 100.0))
+            s_dict[f"r={rv:.1f}"] = float(s_bg * 100.0)
+        return float(mw_info["winners_curse_shading_vs_n2"]), rel_bg_pct, s_dict
+
+    for F_val in F_grid:
+        wc_val, rel_bg, s_dict = eval_at_F(float(F_val))
+        wc_shading_curve.append(wc_val)
+        mw_passthrough_share_pct.append(rel_bg)
+        for k_r, val_r in s_dict.items():
+            resale_bg_shares[k_r].append(val_r)
+
+    wc_1bn, rel_bg_1bn, s_1bn = eval_at_F(1000.0)
 
     # Also run direct Monte Carlo check at representative bidder counts n in {2, 5, 10, 25}
     for n_b in (2, 5, 10, 25):
         zeta = rng.normal(0.0, 1.0 / np.sqrt(pi_y), size=n_sims)
         xi = rng.normal(0.0, 1.0 / np.sqrt(pi_p), size=(n_sims, n_b))
         xi_2nd = np.partition(xi, -2, axis=1)[:, -2]
-        # Under resale-weighted valuation signal s_ij = q_j + omega*zeta_j + (1-omega)*xi_ij (r=0.5):
         om05 = beauty_contest_weight(pi_y, pi_p, 0.5)
         bg_comp = om05 * zeta
         priv_comp = (1.0 - om05) * xi_2nd
         tot_err = bg_comp + priv_comp
         mc_share_05 = float(np.var(bg_comp) / np.var(tot_err)) * 100.0
         rho05 = equilibrium_rho(pi_y, pi_p, 0.5)
-        v2 = var_cache[n_b]
+        _, v2 = second_order_stat_standard_normal_moments(n_b)
         ana_share_05 = float(rho05 / (rho05 + v2 * (1.0 - rho05))) * 100.0
         mw_bg_share_mc.append({
             "n_bidders": n_b,
             "mc_bg_price_var_share_r05_pct": mc_share_05,
             "exact_bg_price_var_share_r05_pct": ana_share_05,
-            "wc_shading_at_1p5sigma": milgrom_weber_pivotal_bid(0.0, 1.5, n_b, pi_y, pi_p)["winners_curse_shading_vs_naive"],
+            "wc_shading_vs_n2_at_1p5sigma": milgrom_weber_pivotal_bid(0.0, 1.5, n_b, pi_y, pi_p)["winners_curse_shading_vs_n2"],
         })
 
     return {
         "F_grid": F_grid.tolist(),
         "winners_curse_shading": wc_shading_curve,
+        "mw_bg_passthrough_share_pct": mw_passthrough_share_pct,
         "bg_price_variance_share_pct": resale_bg_shares,
+        "at_F1bn": {
+            "winners_curse_shading_vs_n2": wc_1bn,
+            "mw_bg_passthrough_share_r0_pct": rel_bg_1bn,
+            "bg_price_variance_share_pct": s_1bn,
+        },
         "mc_auction_validation": mw_bg_share_mc,
     }
 
@@ -396,8 +416,7 @@ def evaluate_staged_real_options_across_F(
     option_gain_list = []
     abandon_prob_list = []
 
-    for F_val in F_grid:
-        F_f = float(F_val)
+    def _eval_single_F(F_f: float) -> tuple[float, float, float, float, float]:
         n_up = max(1.0, kingmakers_n(F_f, alpha=alpha, n_ref=n_ref))
         n_pilot_pool = max(1.0, kingmakers_n(psi_pilot_share * F_f, alpha=alpha, n_ref=n_ref))
 
@@ -413,8 +432,6 @@ def evaluate_staged_real_options_across_F(
         w_up = mu_sel_up - F_f
         delta_w_select = mu_sel_stage - mu_sel_up
 
-        # Post-pilot posterior revision variance combines residual team-quality update
-        # and newly revealed architectural scaling viability eps_arch_j:
         var_rem_q = 1.0 / (1.0 + Pi_stage)
         var_rev_q = (sigma_V ** 2) * ((var_rem_q ** 2) / (var_rem_q + 1.0 / pi_exec_signal))
         var_rev_arch = (sigma_arch ** 2) * (pi_exec_signal / (1.0 + pi_exec_signal))
@@ -423,14 +440,18 @@ def evaluate_staged_real_options_across_F(
         K_scale = (1.0 - psi_pilot_share) * F_f
         delta_w_option = bachelier_abandonment_put(mu_sel_stage, s_rev_dollars, K_scale)
         p_abandon = float(stats.norm.cdf((K_scale - mu_sel_stage) / max(s_rev_dollars, 1e-12)))
-
         w_staged = w_up + delta_w_select + delta_w_option
+        return float(w_up), float(w_staged), float(delta_w_select), float(delta_w_option), float(p_abandon * 100.0)
 
-        w_up_list.append(float(w_up))
-        w_staged_list.append(float(w_staged))
-        select_gain_list.append(float(delta_w_select))
-        option_gain_list.append(float(delta_w_option))
-        abandon_prob_list.append(float(p_abandon * 100.0))
+    for F_val in F_grid:
+        w_up, w_staged, d_sel, d_opt, p_ab = _eval_single_F(float(F_val))
+        w_up_list.append(w_up)
+        w_staged_list.append(w_staged)
+        select_gain_list.append(d_sel)
+        option_gain_list.append(d_opt)
+        abandon_prob_list.append(p_ab)
+
+    _, _, sel_1bn, opt_1bn, ab_1bn = _eval_single_F(1000.0)
 
     return {
         "F_grid": F_grid.tolist(),
@@ -440,4 +461,10 @@ def evaluate_staged_real_options_across_F(
         "selection_gain_millions": select_gain_list,
         "abandonment_option_millions": option_gain_list,
         "abandonment_prob_pct": abandon_prob_list,
+        "at_F1bn": {
+            "selection_gain_millions": sel_1bn,
+            "abandonment_option_millions": opt_1bn,
+            "total_gain_millions": float(sel_1bn + opt_1bn),
+            "abandonment_prob_pct": ab_1bn,
+        },
     }

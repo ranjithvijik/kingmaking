@@ -164,20 +164,64 @@ def run_stage(stage_idx: int, total_stages: int, script_name: str, description: 
     return elapsed
 
 
-def verify_final_artifacts() -> List[Tuple[str, int]]:
-    """Confirms every expected final deliverable exists and is non-empty."""
+def prepare_clean_build() -> float:
+    """
+    Removes stale intermediate manifest and LaTeX build outputs prior to Stage 1
+    so every execution of main.py regenerates the final paper completely fresh.
+    Returns the build start wall-clock timestamp (with 0.5s filesystem slack).
+    """
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    stale_targets = [
+        os.path.join(OUTPUT_DIR, "replication_results.json"),
+        os.path.join(OUTPUT_DIR, "Kingmaking_Replication_Report.pdf"),
+        os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"),
+        os.path.join(OUTPUT_DIR, "latex", "Kingmaking_Replication_Report.aux"),
+        os.path.join(OUTPUT_DIR, "latex", "Kingmaking_Replication_Report.bbl"),
+        os.path.join(OUTPUT_DIR, "latex", "Kingmaking_Replication_Report.blg"),
+        os.path.join(OUTPUT_DIR, "latex", "Kingmaking_Replication_Report.log"),
+        os.path.join(OUTPUT_DIR, "latex", "Kingmaking_Replication_Report.out"),
+        os.path.join(OUTPUT_DIR, "latex", "Kingmaking_Replication_Report.pdf"),
+    ]
+    for path in stale_targets:
+        if os.path.isfile(path):
+            os.remove(path)
+    return time.time() - 0.5
+
+
+def verify_final_artifacts(min_mtime: float) -> Tuple[List[Tuple[str, int]], int]:
+    """
+    Confirms every expected final deliverable exists, is non-empty, was freshly
+    written during this pipeline run, and audits the compiled final paper PDF.
+    """
     verified: List[Tuple[str, int]] = []
-    missing: List[str] = []
+    missing_or_stale: List[str] = []
     for rel_path in EXPECTED_FINAL_ARTIFACTS:
         abs_path = os.path.join(OUTPUT_DIR, rel_path)
         if not os.path.isfile(abs_path) or os.path.getsize(abs_path) == 0:
-            missing.append(rel_path)
+            missing_or_stale.append(f"{rel_path} (missing/empty)")
+        elif os.path.getmtime(abs_path) < min_mtime:
+            missing_or_stale.append(f"{rel_path} (stale mtime)")
         else:
             verified.append((rel_path, os.path.getsize(abs_path)))
-    if missing:
-        print(f"\n[ERROR] Missing expected final output files: {missing}")
+    if missing_or_stale:
+        print(f"\n[ERROR] Final artifact verification failed: {missing_or_stale}")
         sys.exit(1)
-    return verified
+
+    pdf_pages = 0
+    final_pdf = os.path.join(OUTPUT_DIR, "Kingmaking_Replication_Report.pdf")
+    try:
+        import fitz
+        doc = fitz.open(final_pdf)
+        pdf_pages = len(doc)
+        pdf_text = "\n".join(p.get_text() for p in doc)
+        doc.close()
+        if "??" in pdf_text:
+            print("\n[ERROR] Unresolved LaTeX/BibTeX reference ('??') detected in final paper PDF!")
+            sys.exit(1)
+    except ImportError:
+        pass
+
+    return verified, pdf_pages
 
 
 def main(argv: List[str] | None = None) -> None:
@@ -194,7 +238,7 @@ def main(argv: List[str] | None = None) -> None:
         bootstrap_draws=args.bootstrap_draws,
         seed=args.seed,
     )
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    build_min_mtime = prepare_clean_build()
     shared_env = get_subprocess_env(cfg)
 
     stages = list(PIPELINE_STAGES)
@@ -222,7 +266,7 @@ def main(argv: List[str] | None = None) -> None:
         dt = run_stage(idx, total_stages, script_name, desc, env=shared_env)
         stage_timings.append((script_name, dt))
 
-    verified_files = verify_final_artifacts()
+    verified_files, pdf_pages = verify_final_artifacts(min_mtime=build_min_mtime)
     total_elapsed = time.perf_counter() - pipeline_t0
 
     print(f"\n{'=' * 82}")
@@ -232,7 +276,7 @@ def main(argv: List[str] | None = None) -> None:
     for script_name, dt in stage_timings:
         print(f"  - {script_name:<43} {dt:6.2f}s")
 
-    print("\nPrimary Final Deliverables (./outputs/):")
+    print("\nPrimary Final Deliverables (freshly generated in ./outputs/):")
     key_highlights = {
         "Kingmaking_Replication_Report.pdf",
         "kingmaking_simulator.html",
@@ -240,8 +284,9 @@ def main(argv: List[str] | None = None) -> None:
     }
     for rel_path, size_bytes in verified_files:
         if rel_path in key_highlights:
-            print(f"  - outputs/{rel_path:<37} ({size_bytes / 1024:6.1f} KB)")
-    print(f"  - Verified {len(verified_files)} core artifacts + 18 vector/raster figures (Figures 1-9 PNG & PDF)")
+            extra = f", {pdf_pages} pages" if (rel_path == "Kingmaking_Replication_Report.pdf" and pdf_pages) else ""
+            print(f"  - outputs/{rel_path:<37} ({size_bytes / 1024:6.1f} KB{extra})")
+    print(f"  - Verified {len(verified_files)} freshly built artifacts + 18 vector/raster figures (Figures 1-9 PNG & PDF)")
     print("=" * 82)
 
 

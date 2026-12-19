@@ -156,47 +156,12 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig):
     assert np.isclose(np.sum(shapley_12), neff_12, rtol=1e-12)
     assert np.allclose(shapley_12, perm_shapley_12, rtol=1e-12)
 
-    # Also test permutation Shapley on 24-node sub-network to validate large-n incremental Schur engine
+    # Validate incremental-Schur permutation Shapley engine on 24-node sub-network
     R_24 = R_cloud[:24, :24]
     perm_shapley_24 = permutation_shapley_neff(R_24, n_perms=1600, seed=cfg.seed)
     assert np.isclose(np.sum(perm_shapley_24), neff_from_matrix(R_24), rtol=1e-12)
 
-    tier_attribution = [
-        {
-            "Tier": "Cloud Hyperscaler Hub",
-            "Representative_Node": 0,
-            "Shapley_psi": float(shapley_12[0]),
-            "Marginal_Delta_Eq16": float(deltas_12[0]),
-            "Shapley_Share_Pct": float(shapley_12[0] / neff_12 * 100.0),
-            "Delta_to_Shapley_Ratio": float(deltas_12[0] / shapley_12[0]),
-        },
-        {
-            "Tier": "Core Multistage VC",
-            "Representative_Node": 2,
-            "Shapley_psi": float(shapley_12[2]),
-            "Marginal_Delta_Eq16": float(deltas_12[2]),
-            "Shapley_Share_Pct": float(shapley_12[2] / neff_12 * 100.0),
-            "Delta_to_Shapley_Ratio": float(deltas_12[2] / shapley_12[2]),
-        },
-        {
-            "Tier": "Cloud-Spoke Specialist VC",
-            "Representative_Node": 6,
-            "Shapley_psi": float(shapley_12[6]),
-            "Marginal_Delta_Eq16": float(deltas_12[6]),
-            "Shapley_Share_Pct": float(shapley_12[6] / neff_12 * 100.0),
-            "Delta_to_Shapley_Ratio": float(deltas_12[6] / shapley_12[6]),
-        },
-        {
-            "Tier": "Independent Structural-Hole Outsider",
-            "Representative_Node": 11,
-            "Shapley_psi": float(shapley_12[-1]),
-            "Marginal_Delta_Eq16": float(deltas_12[-1]),
-            "Shapley_Share_Pct": float(shapley_12[-1] / neff_12 * 100.0),
-            "Delta_to_Shapley_Ratio": float(deltas_12[-1] / shapley_12[-1]),
-        },
-    ]
-    # Note: In R_12 with n_spokes=min(20, 6)=6, nodes 6..11 have spoke links unless we leave true outsiders;
-    # Let's build an explicit 12-node stratified matrix with pure structural-hole outsiders at indices 9..11!
+    # Build 12-node stratified matrix [0..1: Cloud Hubs, 2..5: Core VCs, 6..8: Clique VCs, 9..11: Pure Outsiders]
     F_strat = np.zeros((12, 5), dtype=float)
     F_strat[:, 0] = np.sqrt(0.20)                    # Global SF consensus
     F_strat[0:2, 1] = np.sqrt(0.24)                  # Cloud hub factor
@@ -320,9 +285,10 @@ def generate_figures_6_to_9(ext_payload: dict):
     ax1_r.plot(
         F_auc, auc["winners_curse_shading"],
         color=COL_GREEN, linestyle=LS_DOTTED, linewidth=2.2,
-        label=r"Winner's-curse bid shading (right axis)", zorder=3,
+        label=r"Pivotal winner's-curse shading (right axis)", zorder=3,
     )
-    ax1_r.set_ylabel(r"Winner's-curse shading, $\mathrm{WC}(F)$ ($\sigma_q$ units)", color=COL_GREEN, fontsize=9.8)
+    ax1_r.set_ylim(-0.06, 1.65)
+    ax1_r.set_ylabel(r"Winner's-curse shading, $\mathrm{WC}_{\mathrm{piv}}(F)$ ($\sigma_q$ units)", color=COL_GREEN, fontsize=9.6)
     ax1_r.tick_params(axis="y", colors=COL_GREEN, labelsize=8.8)
 
     ax1.set_xscale("log")
@@ -577,10 +543,13 @@ def main():
     print("=" * 78)
     ext_payload = run_all_extensions_and_topologies(cfg)
 
+    auc_1bn = ext_payload["auction_prices"]["at_F1bn"]
+    opt_1bn = ext_payload["staged_real_options"]["at_F1bn"]
     print(
-        f"Prop D1 (Auction Prices): Background share at F=$1bn -> "
-        f"r=0: {ext_payload['auction_prices']['bg_price_variance_share_pct']['r=0.0'][95]:.1f}%, "
-        f"r=0.5: {ext_payload['auction_prices']['bg_price_variance_share_pct']['r=0.5'][95]:.1f}%"
+        f"Prop D1 (Auction Prices at F=$1bn): S_bg -> "
+        f"r=0: {auc_1bn['bg_price_variance_share_pct']['r=0.0']:.1f}%, "
+        f"r=0.5: {auc_1bn['bg_price_variance_share_pct']['r=0.5']:.1f}%, "
+        f"WC_piv={auc_1bn['winners_curse_shading_vs_n2']:.3f} sigma_q"
     )
     print(
         f"Prop D2 (Speed Race): Critical pilot duration tau*(Delta=+50%) -> "
@@ -592,9 +561,9 @@ def main():
         f"rho* = {ext_payload['dynamic_spawning']['rho_star']:.3f}"
     )
     print(
-        f"Prop D4 (Staged Real Options at F=$1bn): Selection gain + Put option = "
-        f"${ext_payload['staged_real_options']['selection_gain_millions'][95]:.1f}m + "
-        f"${ext_payload['staged_real_options']['abandonment_option_millions'][95]:.1f}m"
+        f"Prop D4 (Staged Real Options at F=$1bn, psi=12%): Selection gain + Put option = "
+        f"${opt_1bn['selection_gain_millions']:.1f}m + "
+        f"${opt_1bn['abandonment_option_millions']:.1f}m"
     )
     print(
         f"Empirical Bootstrap F* (rho=0.2): ${ext_payload['frontier_uncertainty_bands']['F_star_rho02_point_m']:.1f}m "

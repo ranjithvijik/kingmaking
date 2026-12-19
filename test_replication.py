@@ -171,6 +171,11 @@ class TestKingmakingReplication(unittest.TestCase):
         self.assertAlmostEqual(m1_2, -1.0 / np.sqrt(np.pi), places=11)
         self.assertAlmostEqual(var_2, 1.0 - 1.0 / np.pi, places=11)
 
+        auc_sim = extensions.simulate_common_value_auction_across_F(np.array([100.0, 1000.0, 2512.0]), n_sims=2000)
+        self.assertTrue(np.all(np.array(auc_sim["winners_curse_shading"]) >= -1e-12))
+        self.assertAlmostEqual(auc_sim["winners_curse_shading"][-1], 0.0, places=12)
+        self.assertTrue(np.all(np.diff(auc_sim["mw_bg_passthrough_share_pct"]) > 0))
+
         # D2: Preemption threshold tau* monotonicity in Delta & collapse as r -> 1
         t_lo = extensions.critical_pilot_duration_tau_star(0.25, r=0.2, n=10.0)
         t_hi = extensions.critical_pilot_duration_tau_star(0.75, r=0.2, n=10.0)
@@ -211,6 +216,11 @@ class TestKingmakingReplication(unittest.TestCase):
         R_20 = networks.build_multi_community_R(20, community_sizes=(4, 4, 4, 4, 4))
         sh_perm = networks.permutation_shapley_neff(R_20, n_perms=400, seed=42)
         self.assertAlmostEqual(float(np.sum(sh_perm)), networks.neff_from_matrix(R_20), places=11)
+
+        # Headcount conservation check on category-bias outsider syndicate policy
+        cat_chk = networks.simulate_category_bias_across_peeling(np.array([100.0, 1000.0]), n_sims=2000, seed=2026)
+        self.assertAlmostEqual(cat_chk["win_prob_outsider_syndicate_policy"][0], cat_chk["win_prob_biased_peeling"][0], places=12)
+        self.assertGreater(cat_chk["win_prob_outsider_syndicate_policy"][1], cat_chk["win_prob_biased_peeling"][1])
 
     def test_empirical_datasets_and_bootstrap_confidence_intervals(self):
         """Tests schema, missing-value handling, and 95% bootstrap CI ordering on empirical datasets."""
@@ -270,6 +280,16 @@ class TestKingmakingReplication(unittest.TestCase):
         self.assertIn("AllenGale1999", bbl_text)
         self.assertIn("MilgromWeber1982", bbl_text)
         self.assertIn("Shapley1953", bbl_text)
+
+        blg_path = os.path.join(LATEX_DIR, "Kingmaking_Replication_Report.blg")
+        if os.path.isfile(blg_path):
+            with open(blg_path, "r", encoding="utf-8", errors="ignore") as blgf:
+                self.assertNotIn("Warning--", blgf.read(), "BibTeX warning detected in .blg!")
+
+        log_path = os.path.join(LATEX_DIR, "Kingmaking_Replication_Report.log")
+        if os.path.isfile(log_path):
+            with open(log_path, "r", encoding="utf-8", errors="ignore") as logf:
+                self.assertNotIn("Overfull \\hbox", logf.read(), "Overfull \\hbox detected in LaTeX .log!")
 
         pdf_path = os.path.join(OUTPUT_DIR, "Kingmaking_Replication_Report.pdf")
         try:

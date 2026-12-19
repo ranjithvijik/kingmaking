@@ -211,18 +211,31 @@ def build_macros_tex(res):
 
     ext = res.get("formalized_extensions", {})
     if ext:
+        auc = ext["auction_prices"]
+        auc_1bn = auc["at_F1bn"]
         spd = ext["speed_race"]
         spw = ext["dynamic_spawning"]
+        opt_1bn = ext["staged_real_options"]["at_F1bn"]
+        cat_1bn = ext["category_bias_peeling"]["at_F1bn"]
         bnd = ext["frontier_uncertainty_bands"]
         dl_aud = ext["empirical_deals_audit"]
         macros.update({
+            "ExtAucBgRZeroOneBn": f"{auc_1bn['bg_price_variance_share_pct']['r=0.0']:.1f}",
+            "ExtAucBgRFiveOneBn": f"{auc_1bn['bg_price_variance_share_pct']['r=0.5']:.1f}",
+            "ExtAucPassLow": f"{auc['mw_bg_passthrough_share_pct'][0]:.1f}",
+            "ExtAucPassHigh": f"{auc['mw_bg_passthrough_share_pct'][-1]:.1f}",
             "ExtTauFiftyRZero": f"{spd['tau_star_delta50_r0_months']:.2f}",
             "ExtTauFiftyRFive": f"{spd['tau_star_delta50_r05_months']:.2f}",
             "ExtTauHundredRZero": f"{spd['tau_star_delta100_r0_months']:.2f}",
             "ExtSpawnPiStar": f"{spw['pi_y_star']:.3f}",
             "ExtSpawnRhoStar": f"{spw['rho_star']:.3f}",
+            "ExtOptSelectOneBn": f"{opt_1bn['selection_gain_millions']:.1f}",
+            "ExtOptPutOneBn": f"{opt_1bn['abandonment_option_millions']:.1f}",
+            "ExtCatBiasedOneBn": f"{cat_1bn['win_prob_biased_pct']:.1f}",
+            "ExtCatOutsiderOneBn": f"{cat_1bn['win_prob_outsider_policy_pct']:.1f}",
             "ExtAlphaCILo": f"{bnd['alpha_frontier_ci95'][0]:.2f}",
             "ExtAlphaCIHi": f"{bnd['alpha_frontier_ci95'][1]:.2f}",
+            "ExtFStarPointM": f"{bnd['F_star_rho02_point_m']:,.0f}",
             "ExtFStarCILoM": f"{bnd['F_star_rho02_ci95_m'][0]:,.0f}",
             "ExtFStarCIHiM": f"{bnd['F_star_rho02_ci95_m'][1]:,.0f}",
             "ExtDealsCount": f"{dl_aud['n_deals']:d}",
@@ -424,7 +437,7 @@ def build_table_policy_tex(res):
         r"\centering",
         r"\caption{Corollary~2 Policy Instrument Ranking ($n=10, F=\$631\mathrm{m}, r=0, \pi_y=0.25, \pi_p=1$)}",
         r"\label{tab:policy}",
-        r"\footnotesize",
+        r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{lcccc}",
         r"\toprule",
         r"Policy Instrument & $\Pi(n)$ & Ceiling $\bar{\Pi}$ & Selection Gain $Q-\bar{q}$ & Winner Unfunded \\",
@@ -439,7 +452,8 @@ def build_table_policy_tex(res):
         )
     lines.extend([
         r"\bottomrule",
-        r"\end{tabular}",
+        r"\end{tabular}%",
+        r"}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
@@ -664,93 +678,6 @@ def build_table_audit_tex(res):
     return "\n".join(lines) + "\n"
 
 
-def build_table_D1_topologies_tex(res):
-    """Generates Appendix D Table DI: Peeling Comparison Across Realistic Co-Investment Topologies."""
-    records = res.get("formalized_extensions", {}).get("network_topologies", {}).get("summary_records", [])
-    lines = [
-        r"\begin{table}[htbp]",
-        r"\centering",
-        r"\caption{Information Peeling Across Co-Investment Network Topologies ($N=100, \alpha=1.25, \rho_0=0.20$)}",
-        r"\label{tab:topologies}",
-        r"\resizebox{\textwidth}{!}{%",
-        r"\begin{tabular}{lcccccc}",
-        r"\toprule",
-        r"Topology & Mean $\bar{\rho}$ & $n_{\mathrm{eff}}(\$100\mathrm{m})$ & $n_{\mathrm{eff}}(\$631\mathrm{m})$ & Homog.\ $\bar{\rho}$ & Overstatement & $n_{\mathrm{eff}}(\$1\mathrm{bn})$ \\",
-        r"\midrule",
-    ]
-    for r in records:
-        lines.append(
-            f"{tex_escape(r['Topology'])} & {r['avg_rho_100']:.4f} & {r['neff_F100m']:.2f} & "
-            f"{r['neff_F631m_n10']:.2f} & {r['homog_neff_F631m']:.2f} & "
-            f"${r['overstatement_ratio_F631m']:.2f}\\times$ & {r['neff_F1bn']:.2f} \\\\"
-        )
-    lines.extend([
-        r"\bottomrule",
-        r"\end{tabular}%",
-        r"}",
-        r"\end{table}",
-    ])
-    return "\n".join(lines) + "\n"
-
-
-def build_table_D2_shapley_tex(res):
-    """Generates Appendix D Table DII: Exact 2^n Shapley Information Value vs. Marginal Removal Delta_i."""
-    records = res.get("formalized_extensions", {}).get("shapley_attribution", {}).get("tier_records", [])
-    lines = [
-        r"\begin{table}[htbp]",
-        r"\centering",
-        r"\caption{Exact $2^{12}$ Shapley Attribution vs.\ Marginal Schur-Complement Removal $\Delta_i$ (Eq.~16)}",
-        r"\label{tab:shapley}",
-        r"\footnotesize",
-        r"\begin{tabular}{lcccc}",
-        r"\toprule",
-        r"Allocator Network Tier & Shapley $\psi_i^{\mathrm{Shapley}}$ & Marginal $\Delta_i$ & Share of $n_{\mathrm{eff}}(R)$ & Ratio $\Delta_i / \psi_i^{\mathrm{Shapley}}$ \\",
-        r"\midrule",
-    ]
-    for r in records:
-        lines.append(
-            f"{tex_escape(r['Tier'])} & {r['Shapley_psi']:.4f} & {r['Marginal_Delta_Eq16']:.4f} & "
-            f"{r['Shapley_Share_Pct']:.1f}\\% & {r['Delta_to_Shapley_Ratio']:.3f} \\\\"
-        )
-    lines.extend([
-        r"\bottomrule",
-        r"\end{tabular}",
-        r"\end{table}",
-    ])
-    return "\n".join(lines) + "\n"
-
-
-def build_table_D3_nvca_bootstrap_tex(res):
-    """Generates Appendix D Table DIII: Multi-Year NVCA Pareto Tail Trajectory & 95% Bootstrap CIs."""
-    records = res.get("formalized_extensions", {}).get("nvca_bootstrap_records", [])
-    selected = [r for r in records if str(r["period"]) in ("2015", "2018", "2021", "2023", "2024", "2025", "2026-Q1")]
-    lines = [
-        r"\begin{table}[htbp]",
-        r"\centering",
-        r"\caption{Historical NVCA Venture Concentration, Pareto Exponent $\hat{\alpha}_t$, and 95\% Bootstrap CIs}",
-        r"\label{tab:nvca_boot}",
-        r"\footnotesize",
-        r"\begin{tabular}{lccccc}",
-        r"\toprule",
-        r"Vintage & Top-$k / N$ & Capital Share & $\hat{\alpha}_t$ (SE) & 95\% CI for $\alpha_t$ & Implied $F^*$ (95\% CI, $\rho=0.2$) \\",
-        r"\midrule",
-    ]
-    for r in selected:
-        lines.append(
-            f"{tex_escape(r['period'])} & ${int(r['top_k_count'])}/{int(r['total_funds'])}$ & "
-            f"{r['top_k_capital_share']*100:.1f}\\% & "
-            f"{r['alpha_hat']:.2f} ({r['alpha_se']:.2f}) & "
-            f"[{r['alpha_ci95_lo']:.2f}, {r['alpha_ci95_hi']:.2f}] & "
-            f"\\${r['F_star_hat_m']:,.0f}m ([\\${r['F_star_ci95_lo_m']:,.0f}m, \\${r['F_star_ci95_hi_m']:,.0f}m]) \\\\"
-        )
-    lines.extend([
-        r"\bottomrule",
-        r"\end{tabular}",
-        r"\end{table}",
-    ])
-    return "\n".join(lines) + "\n"
-
-
 def build_main_report_tex():
     """
     Returns the complete journal-formatted LaTeX manuscript containing every
@@ -872,7 +799,7 @@ The fourth studies herding. Bikhchandani and Sharma (2001) distinguish intention
 
 The fifth studies public information and coordination, including Morris and Shin (2002), Angeletos and Pavan (2007), and Veldkamp (2006). The application connects to the analysis of market structure in artificial intelligence by Korinek and Vipra (2025) and to the partnerships between cloud providers and AI developers documented by the Federal Trade Commission (2025).
 
-Section~I sets out the model. Section~II derives the kingmaker set and Section~III what the kingmakers know. Section~IV explains why they think alike, and Section~V compares evidence with headcount. Section~VI places the kingmakers in a network. Section~VII discusses the scope of the model and possible extensions and Section~VIII concludes. Proofs are in Appendix~A, the calibration is in Appendix~B, and the computational verification audit is in Appendix~C.
+Section~I sets out the model. Section~II derives the kingmaker set and Section~III what the kingmakers know. Section~IV explains why they think alike, and Section~V compares evidence with headcount. Section~VI places the kingmakers in a network. Section~VII discusses the scope of the model and possible extensions and Section~VIII concludes. Proofs are in Appendix~A, the calibration is in Appendix~B, the computational verification audit is in Appendix~C, and formalized Section~VII theoretical, network, and empirical extensions are in Appendix~D.
 
 % =============================================================================
 \jsec{I}{Setup}
@@ -1292,7 +1219,7 @@ which is smaller than $1/(a + \phi)$ because $(n_c\phi + a)((n_c - 1)\phi + a) >
 
 \vspace{6pt}\noindent\textbf{Network parameters.} Section~VI uses a core of ten allocators, the order of magnitude of the five firms that raised $73.1\%$ of first-quarter 2026 commitments and the ten funds that raised a third of 2025 commitments, with $\rho_0 = 0.2$, the baseline correlation of Sections~II and~III, and $\phi = 0.3$, so that the correlation within the core is the upper value $0.5$. These values are illustrative; the comparison in Proposition~8(ii) does not depend on them.
 
-\vspace{6pt}\noindent\textbf{Replication.} Every number and figure in the paper is produced and verified by the Python scripts distributed with this replication package: \texttt{script0\_symbolic\_proofs.py} proves Equations~(1)--(16) and Appendix~A symbolically via SymPy; \texttt{script1\_propositions\_and\_calibration.py} verifies Propositions~1 to~6 and Section~VII extensions by exact quadrature, numerical differentiation, and Monte Carlo simulation and computes the calibration; \texttt{script2\_figures\_1\_to\_4.py} draws Figures~1 to~4; \texttt{script3\_network\_and\_figure5.py} verifies Propositions~7 and~8 and the Section~VI Remark and draws Figure~5; and \texttt{script4\_generate\_pdf.py} populates and compiles this manuscript.
+{\sloppy\vspace{6pt}\noindent\textbf{Replication.} Every number and figure in the paper is produced and verified automatically from \texttt{main.py} (and the modular \texttt{kingmaking/} Python package): \texttt{script0\_\allowbreak symbolic\_\allowbreak proofs.py} proves Equations~(1)--(20), Appendix~A, and Propositions~D1--D4 symbolically via SymPy; \texttt{script1\_\allowbreak propositions\_\allowbreak and\_\allowbreak calibration.py} verifies Propositions~1 to~6 and Section~VII benchmarks by exact quadrature, numerical differentiation, and Monte Carlo simulation and computes Tables~I and~BI; \texttt{script2\_\allowbreak figures\_\allowbreak 1\_\allowbreak to\_\allowbreak 4.py} draws Figures~1 to~4; \texttt{script3\_\allowbreak network\_\allowbreak and\_\allowbreak figure5.py} verifies Propositions~7 and~8 and the Section~VI Remark and draws Figure~5; \texttt{script5\_\allowbreak extensions\_\allowbreak networks\_\allowbreak empirical.py} executes the formalized Section~VII extensions, network topologies, Shapley attribution, and empirical bootstrap (Figures~6 to~9); and \texttt{script4\_\allowbreak generate\_\allowbreak pdf.py} populates and compiles this manuscript via \texttt{pdflatex} and \texttt{bibtex}.\par}
 
 % =============================================================================
 \clearpage
@@ -1336,7 +1263,7 @@ Suppose running a pilot of precision gain $\Delta > 0$ delays commitment by $\ta
 with $\partial\tau^*/\partial\Delta > 0$, $\partial\tau^*/\partial\lambda_{\mathrm{race}} < 0$, and $\lim_{r \to 1^-} \tau^*(\Delta, r, n) = 0$.
 \propend
 
-Figure~\ref{fig:fig6} plots both results: at $\Delta/\pi_p = +50\%$ and $\lambda_{\mathrm{race}} = 0.25/\text{yr}$, $\tau^*$ equals \ExtTauFiftyRZero{} months at $r=0$ (\ExtTauFiftyRFive{} months at $r=0.5$) and collapses to zero as $r \to 1$.
+Figure~\ref{fig:fig6} plots both results: as $F$ rises from \$100m to \$2.5bn, marginal public-background pass-through in $b^*(y_j, x; n)$ rises from \ExtAucPassLow\% to \ExtAucPassHigh\% (while $S_{\mathrm{bg}}$ at $F=\$1\text{bn}$ reaches \ExtAucBgRZeroOneBn\% at $r=0$ and \ExtAucBgRFiveOneBn\% at $r=0.5$), and at $\Delta/\pi_p = +50\%$ ($\lambda_{\mathrm{race}} = 0.25/\text{yr}$), $\tau^*$ equals \ExtTauFiftyRZero{} months at $r=0$ (\ExtTauFiftyRFive{} months at $r=0.5$) and collapses to zero as $r \to 1$.
 
 \begin{figure}[htbp]
 \centering
@@ -1360,7 +1287,7 @@ Comparing upfront commitment $F$ against a pilot $\psi F$ followed by scale-up o
 \begin{equation}\label{eq:20}
 P_{\mathrm{abandon}}(\mu, s, K_{\mathrm{scale}}) = (K_{\mathrm{scale}} - \mu)\,\Phi\!\left(\frac{K_{\mathrm{scale}} - \mu}{s}\right) + s\,\phi\!\left(\frac{K_{\mathrm{scale}} - \mu}{s}\right) > 0,
 \end{equation}
-satisfying $\partial P_{\mathrm{abandon}}/\partial K_{\mathrm{scale}} = \Phi((K_{\mathrm{scale}}-\mu)/s)$ and $\partial P_{\mathrm{abandon}}/\partial s = \phi((K_{\mathrm{scale}}-\mu)/s) > 0$.
+satisfying $\partial P_{\mathrm{abandon}}/\partial K_{\mathrm{scale}} = \Phi((K_{\mathrm{scale}}-\mu)/s)$ and $\partial P_{\mathrm{abandon}}/\partial s = \phi((K_{\mathrm{scale}}-\mu)/s) > 0$ (yielding \$\ExtOptSelectOneBn m selection gain plus \$\ExtOptPutOneBn m abandonment option value per slot at $F=\$1\text{bn}, \psi=12\%$).
 \propend
 
 \begin{figure}[htbp]
@@ -1371,7 +1298,7 @@ satisfying $\partial P_{\mathrm{abandon}}/\partial K_{\mathrm{scale}} = \Phi((K_
 \end{figure}
 
 \jsubsec{C}{Generalized Co-Investment Topologies, Shapley Attribution, and Empirical Uncertainty}
-Figure~\ref{fig:fig8} and Tables~\ref{tab:topologies}--\ref{tab:shapley} extend Section~VI to multi-community VC cliques \citep{BubnaDasPrabhala2020}, scale-free graphs \citep{BarabasiAlbert1999}, and strategic cloud hub-and-spoke networks \citep{FTC2025}, comparing exact $2^{12}$ Shapley values $\psi_i^{\mathrm{Shapley}}$ against marginal losses $\Delta_i$ and tracking category-bias fragility. Figure~\ref{fig:fig9} and Table~\ref{tab:nvca_boot} report 2015--2026 NVCA bootstrap confidence intervals: frontier $\alpha$ spans $[\ExtAlphaCILo, \ExtAlphaCIHi]$ (95\% CI), placing $F^*$ at \$1,099m (95\% CI: [\$\ExtFStarCILoM m, \$\ExtFStarCIHiM m]) across \ExtDealsCount{} pre-product rounds (median valuation-to-round multiple $\ExtDealsMedianMult\times$).
+Figure~\ref{fig:fig8} and Tables~\ref{tab:topologies}--\ref{tab:shapley} extend Section~VI to multi-community VC cliques \citep{BubnaDasPrabhala2020}, scale-free graphs \citep{BarabasiAlbert1999}, and strategic cloud hub-and-spoke networks \citep{FTC2025}, comparing exact $2^{12}$ Shapley values $\psi_i^{\mathrm{Shapley}}$ against marginal losses $\Delta_i$ and tracking category-bias fragility (where preserving $50\%$ peripheral syndicate participation raises winner discovery at $F=\$1\text{bn}$ from \ExtCatBiasedOneBn\% to \ExtCatOutsiderOneBn\%). Figure~\ref{fig:fig9} and Table~\ref{tab:nvca_boot} report 2015--2026 NVCA bootstrap confidence intervals: frontier $\alpha$ spans $[\ExtAlphaCILo, \ExtAlphaCIHi]$ (95\% CI), placing $F^*$ at \$\ExtFStarPointM m (95\% CI: [\$\ExtFStarCILoM m, \$\ExtFStarCIHiM m]) across \ExtDealsCount{} pre-product rounds (median valuation-to-round multiple $\ExtDealsMedianMult\times$).
 
 \begin{figure}[htbp]
 \centering
@@ -1420,6 +1347,16 @@ def generate_fallback_matplotlib_pdf(res):
         ax.text(0.08, 0.92, summary_text, va="top", ha="left", fontsize=11, family="serif")
         pdf.savefig(fig)
         plt.close(fig)
+        for fig_idx in range(1, 10):
+            matches = [fn for fn in sorted(os.listdir(OUTPUT_DIR)) if fn.startswith(f"figure{fig_idx}_") and fn.endswith(".png")]
+            for fn in matches:
+                img = plt.imread(os.path.join(OUTPUT_DIR, fn))
+                f_page, ax_img = plt.subplots(figsize=(11, 8.5))
+                ax_img.imshow(img)
+                ax_img.axis("off")
+                f_page.tight_layout()
+                pdf.savefig(f_page)
+                plt.close(f_page)
 
 
 def main():
@@ -1433,7 +1370,7 @@ def main():
     os.makedirs(LATEX_DIR, exist_ok=True)
     sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
     if os.path.isfile(sim_tpl):
-        shutil.copy2(sim_tpl, os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"))
+        shutil.copyfile(sim_tpl, os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"))
 
     artifacts = {
         "references.bib": build_references_bib(),

@@ -366,6 +366,7 @@ def build_references_bib() -> str:
   title     = {The {San Francisco} Consensus},
   booktitle = {The Digitalist Papers, Vol. 2: The Economics of Transformative AI},
   editor    = {Susskind, Daniel and Brynjolfsson, Erik and Korinek, Anton and Pentland, Alex and Agrawal, Ajay},
+  publisher = {Stanford Digital Economy Lab},
   year      = {2025},
   note      = {December 11}
 }

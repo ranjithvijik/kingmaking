@@ -106,12 +106,12 @@ python3 main.py \
 
 ## 3. End-to-End Execution Process Flow
 
-When you run `python3 main.py` (or `python3 run_all.py`), the orchestrator serializes `KingmakingConfig` into the subprocess environment (`KINGMAKING_CONFIG_JSON`), configures TeX Live and Matplotlib cache paths, executes Stages 1 through 7 in strict topological dependency order, and audits all final deliverables on disk:
+When you run `python3 main.py` (or `python3 run_all.py`), the orchestrator first runs `prepare_clean_build()` (purging any prior `replication_results.json`, stale LaTeX `.aux`/`.bbl`/`.blg`/`.log`/`.out` intermediates, and old PDF/HTML targets so every run builds the final paper fresh from scratch), serializes `KingmakingConfig` into the subprocess environment (`KINGMAKING_CONFIG_JSON`), executes Stages 1 through 7 in strict topological dependency order, and runs `verify_final_artifacts()` to verify fresh build timestamps (`mtime`) and clean PDF citation resolution across all 21 core deliverables:
 
 ```mermaid
 flowchart TD
-    CLI["User Command: python3 main.py (or run_all.py)"] --> CFG["Initialize KingmakingConfig & Environment"]
-    CFG --> S1["Stage 1: script0_symbolic_proofs.py (SymPy Proofs Eqs 1-20 & D1-D4)"]
+    CLI["User Command: python3 main.py (or run_all.py)"] --> CLEAN["Clean Build Prep & Initialize KingmakingConfig"]
+    CLEAN --> S1["Stage 1: script0_symbolic_proofs.py (SymPy Proofs Eqs 1-20 & D1-D4)"]
     S1 --> BUS[("Shared State Bus: outputs/replication_results.json")]
 
     S1 --> S2["Stage 2: script1_propositions_and_calibration.py (Quadrature, MC, Tables I & BI)"]
@@ -270,7 +270,7 @@ sequenceDiagram
 
 | File | Primary Responsibility | Internal Imports & File Inputs | Generated Outputs & Side Effects |
 | :--- | :--- | :--- | :--- |
-| [main.py](main.py) | Canonical single-file orchestrator: parses CLI flags, sets `KINGMAKING_CONFIG_JSON`, runs Stages 1–7, times each stage, and audits outputs | `kingmaking.KingmakingConfig`; invokes `script0..5` and `test_replication.py` | Coordinates creation of all files under `outputs/` and prints stage timing summary |
+| [main.py](main.py) | Canonical single-file orchestrator: purges stale intermediates (`prepare_clean_build()`), parses CLI flags, sets `KINGMAKING_CONFIG_JSON`, runs Stages 1–7, times each stage, and verifies fresh build `mtime` + clean PDF compilation (`verify_final_artifacts()`) | `kingmaking.KingmakingConfig`, `PyMuPDF (fitz)`; invokes `script0..5` and `test_replication.py` | Guarantees fresh generation of the 31-page `outputs/Kingmaking_Replication_Report.pdf` and all deliverables under `outputs/` |
 | [run_all.py](run_all.py) | Backward-compatible CLI entry-point forwarding directly to `main.main()` | `main.main` | Identical to `python3 main.py` |
 | [script0_symbolic_proofs.py](script0_symbolic_proofs.py) | `SymPy` algebraic derivation & zero-residual verification of Equations `(1)–(20)`, all 12 Appendix A proofs, and Propositions `D1–D4` | `sympy`, `kingmaking.core.save_results_manifest` | Merges `symbolic_proofs` certificate dictionary into `outputs/replication_results.json` |
 | [script1_propositions_and_calibration.py](script1_propositions_and_calibration.py) | Numerical verification of Propositions `1–6`, Lemma `1`, Corollaries `1–2`, quadrature vs. Monte Carlo checks, and baseline calibration tables | `kingmaking.core`, `kingmaking.quadrature` | Writes `outputs/table1_calibration.csv`, `outputs/table_BI_thresholds.csv`; merges 9 result blocks into `outputs/replication_results.json` |
@@ -286,13 +286,13 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | [kingmaking/__init__.py](kingmaking/__init__.py) | `KingmakingConfig` dataclass (`to_dict()`, `from_env_or_defaults()`) | `main.py`, `script2`, `script5` |
 | [kingmaking/core.py](kingmaking/core.py) | `pareto_alpha_from_top_share()`, `kingmakers_n()`, `effective_judgments()`, `threshold_F_star()`, `equilibrium_rho()`, `precision_valuation()`, `background_hurts_threshold()`, `required_pilot_delta_closed_form()`, `compute_table_1()`, `compute_table_BI()`, `save_results_manifest()` | `script0`, `script1`, `script2`, `script3`, `script5`, `extensions.py`, `empirical.py`, `test_replication.py` |
-| [kingmaking/quadrature.py](kingmaking/quadrature.py) | `compute_lambda_m_M()` ($\Lambda_{5,100} = 2.018205$), `exact_prob_winner_funded()`, `exact_expected_max_funded_quality()` | `core.py`, `extensions.py`, `script1`, `test_replication.py` |
-| [kingmaking/networks.py](kingmaking/networks.py) | `gls_weights()`, `neff_from_matrix()`, `marginal_info_loss_eq16()`, `build_core_periphery_R()`, `build_multi_community_R()`, `build_scale_free_R()`, `build_strategic_cloud_hub_spoke_R()`, `exact_shapley_neff()`, `permutation_shapley_neff()`, `simulate_category_bias_peeling()` | `script3`, `script5`, `test_replication.py` |
-| [kingmaking/extensions.py](kingmaking/extensions.py) | `milgrom_weber_pivotal_bid()`, `evaluate_auction_across_F()`, `critical_pilot_duration_tau_star()`, `simulate_dynamic_spawning_and_self_fulfilling()`, `evaluate_staged_real_options_across_F()` | `script5`, `test_replication.py` |
+| [kingmaking/quadrature.py](kingmaking/quadrature.py) | `exact_lambda_mM()` ($\Lambda_{5,100} = 2.018205$), `exact_prob_winner_funded()`, `exact_expected_max_funded_quality()` | `core.py`, `extensions.py`, `script1`, `test_replication.py` |
+| [kingmaking/networks.py](kingmaking/networks.py) | `gls_weights()`, `neff_from_matrix()`, `marginal_info_loss_eq16()`, `build_core_periphery_R()`, `build_multi_community_R()`, `build_scale_free_R()`, `build_strategic_cloud_hub_spoke_R()`, `exact_shapley_neff()`, `permutation_shapley_neff()`, `simulate_category_bias_across_peeling()` | `script3`, `script5`, `test_replication.py` |
+| [kingmaking/extensions.py](kingmaking/extensions.py) | `milgrom_weber_pivotal_bid()`, `second_order_stat_standard_normal_moments()`, `simulate_common_value_auction_across_F()`, `critical_pilot_duration_tau_star()`, `simulate_dynamic_spawning_and_self_fulfilling()`, `evaluate_staged_real_options_across_F()` | `script5`, `test_replication.py` |
 | [kingmaking/empirical.py](kingmaking/empirical.py) | `load_and_audit_frontier_deals()`, `annotate_deals_with_model_metrics()`, `estimate_historical_nvca_trajectory()` | `script2`, `script3`, `script5`, `test_replication.py` |
 | [kingmaking/plotting.py](kingmaking/plotting.py) | `configure_style()` (STIX serif math + Type-42 TrueType vector PDFs), `style_axes()`, `save_figure()`, colorblind-safe Okabe–Ito palette constants | `script2`, `script3`, `script5` |
-| [kingmaking/bibtex_db.py](kingmaking/bibtex_db.py) | `BIBTEX_ENTRIES` (52 entries), `build_references_bib()` | `script4_generate_pdf.py` |
-| [kingmaking/simulator_template.html](kingmaking/simulator_template.html) | Self-contained HTML5/CSS/SVG/JS interactive simulator with client-side Gauss–Hermite quadrature | Copied to `outputs/kingmaking_simulator.html` by `script4_generate_pdf.py` |
+| [kingmaking/bibtex_db.py](kingmaking/bibtex_db.py) | `build_references_bib()` (52 standards-compliant BibTeX entries) | `script4_generate_pdf.py` |
+| [kingmaking/simulator_template.html](kingmaking/simulator_template.html) | Self-contained HTML5/CSS/SVG/JS interactive simulator with offline `:root`/dark-mode CSS fallbacks and client-side Gauss–Hermite quadrature | Exported fresh to `outputs/kingmaking_simulator.html` by `script4_generate_pdf.py` |
 | [data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv) | 16 pre-product frontier AI financing rounds (2023–2025: Mistral, World Labs, Poolside, Magic, SSI, Thinking Machines Lab, etc.) | `empirical.py` -> `script2`, `script3`, `script5` |
 | [data/nvca_concentration_2015_2026.csv](data/nvca_concentration_2015_2026.csv) | 12 annual NVCA/PitchBook US VC fund-concentration vintages (2015–2026 Q1) | `empirical.py` -> `script2`, `script5` |
 
@@ -307,11 +307,11 @@ sequenceDiagram
 | **Sec. IV** (`Why Kingmakers Think Alike`) | `Eqs. (10)–(12)` · `Prop. 4` | `kingmaking/core.py` | Beauty-contest tilt $\omega(r) = 1/(1-r)$ drives $\rho(r) \to 1$ and ranking precision $\Pi(n) \to \pi_y$ as $r \to 1$ (`Figure 3`) |
 | **Sec. V** (`Evidence vs. Headcount`) | `Eq. (13)` · `Props. 5–6` · `Cor. 2` | `kingmaking/core.py` | At $n=10$, pilot precision boost $\Delta/\pi_p = +29\%$ ($r=0$) or $+8\%$ ($r=0.5$) beats $n \to \infty$ (`Figure 4`) |
 | **Sec. VI** (`Kingmakers in a Network`) | `Eqs. (14)–(16)` · `Props. 7–8` · `Remark` | `kingmaking/networks.py` | Peripheral removal loss exceeds core ($\Delta_p > \Delta_c$); at $F \approx \$631\text{m}$, network $n_{\mathrm{eff}} = 1.8$ vs. $3.5$ homogeneous (`Figure 5`) |
-| **Sec. VII / App. D1** (`Pre-Product Prices`) | `Eq. (17)` · `Prop. D1` | `kingmaking/extensions.py` | Milgrom–Weber pivotal bid shading shrinks as $n(F)$ falls; pedigree share of price variance rises to $71.4\%$ at $F=\$1\text{bn}, r=0.5$ (`Figure 6a`) |
+| **Sec. VII / App. D1** (`Pre-Product Prices`) | `Eq. (17)` · `Prop. D1` | `kingmaking/extensions.py` | Milgrom–Weber pivotal bid shading shrinks as $n(F)$ falls; marginal pedigree pass-through rises $2.4\% \to 11.1\%$ ($r=0$), and $S_{\mathrm{bg}}(\$1\text{bn}) = 77.5\%$ at $r=0.5$ (`Figure 6a`) |
 | **Sec. VII / App. D2** (`Speed vs. Evidence`) | `Eq. (18)` · `Prop. D2` | `kingmaking/extensions.py` | Critical pilot duration $\tau^*(\Delta=+50\%) = 1.90\text{ mos}$ ($r=0$) and $3.49\text{ mos}$ ($r=0.5$), collapsing to $0$ as $r \to 1$ (`Figure 6b`) |
 | **Sec. VII / App. D3** (`Dynamic Spawning`) | `Eq. (19)` · `Prop. D3` | `kingmaking/extensions.py` | Closed-form pedigree steady state $\pi_y^* = 1.045$ ($\rho^* = 0.511$ at $r=0$), amplifying endogenous consensus lock-in (`Figure 7a`) |
-| **Sec. VII / App. D4** (`Staged Real Options`) | `Eq. (20)` · `Prop. D4` | `kingmaking/extensions.py` | At $F=\$1\text{bn}$ ($\psi=0.15$), staged financing yields $\$112.9\text{m}$ selection gain + $\$219.9\text{m}$ Bachelier abandonment put value (`Figure 7b`) |
-| **App. D5** (`Topologies, Shapley & Bias`) | `Tables DI–DII` · `Figure 8` | `kingmaking/networks.py` | Exact $2^{12}$ & permutation Shapley attribution across 4 graphs; peripheral funds raise wrong-consensus winner survival from $28.1\%$ to $53.0\%$ |
+| **Sec. VII / App. D4** (`Staged Real Options`) | `Eq. (20)` · `Prop. D4` | `kingmaking/extensions.py` | At $F=\$1\text{bn}$ ($\psi=0.12$), staged financing yields $\$107.1\text{m}$ selection gain + $\$60.3\text{m}$ Bachelier abandonment put value (`Figure 7b`) |
+| **App. D5** (`Topologies, Shapley & Bias`) | `Tables DI–DII` · `Figure 8` | `kingmaking/networks.py` | Exact $2^{12}$ & permutation Shapley attribution across 4 graphs; preserving $50\%$ peripheral syndicates raises $F=\$1\text{bn}$ wrong-consensus winner survival from $46.8\%$ to $71.8\%$ |
 | **App. D6** (`Empirical Bootstrap CIs`) | `Table DIII` · `Figure 9` | `kingmaking/empirical.py` | 2015–2026 NVCA bootstrap yields $F^* = \$1,099\text{m}$ with 95% CI `[$603m, $1,608m]` at $\rho=0.20$ |
 
 ---
@@ -320,10 +320,10 @@ sequenceDiagram
 
 ### Standalone Interactive Simulator ([outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html))
 
-Open `outputs/kingmaking_simulator.html` directly in any modern browser (zero server or external CDN dependencies):
-- **8 Real-Time Parameter Sliders:** Experiment cost $F$, Pareto exponent $\alpha$, reference headcount $n_{\mathrm{ref}}$, public precision $\pi_y$, private precision $\pi_p$, financing-risk weight $r$, pilot boost $\Delta/\pi_p$, and core excess correlation $\phi$.
-- **Live Client-Side Gauss–Hermite Quadrature:** Computes $\Pr(\text{winner funded})$, $\mathbb{E}[\max_{j \in S} q_j]$, $F^*$, $n_{\mathrm{eff}}(F)$, and Corollary 2 policy rankings instantaneously in JavaScript.
-- **4 Interactive Views + Scenario Presets:** Switch across *Kingmaker Set & Scrutiny*, *Beauty Contest & Pilots*, *Network Peeling*, and *Policy Ranking* tabs or click presets (*2025 Baseline*, *Q1 2026 Frontier Concentration*, *High Financing Risk*, *Cheap Technical Pilots*).
+Open `outputs/kingmaking_simulator.html` directly in any modern browser (includes embedded offline `:root` / dark-mode CSS custom-property fallbacks so it runs cleanly from `file://` without a local server):
+- **8 Real-Time Parameter Sliders:** Experiment cost $F$, Pareto exponent $\alpha$, baseline correlation $\rho_0$, core excess correlation $\phi$, financing-risk weight $r$, public precision $\pi_y$, pilot boost $\Delta/\pi_p$, and reference headcount $n_{\mathrm{ref}}$.
+- **Live Client-Side Gauss–Hermite Quadrature:** Computes $\Pr(\text{winner funded})$, $Q - \bar{q}$, $F^*$, $n_{\mathrm{eff}}(F)$, $\tau^*(\Delta, r)$, Bachelier real-option put values, and Corollary 2 policy rankings instantaneously in JavaScript.
+- **4 Interactive Views + Scenario Presets:** Switch across *1. Kingmaker Set & Knowledge (Figs 1–2)*, *2. Beauty Contest & Policy Ranking (Figs 3–4)*, *3. Network Topologies & Peeling (Figs 5 & 8)*, and *4. Section VII Extensions (Figs 6–7)* or click presets (*Paper Baseline*, *Q1 2026 Fat Tail*, *High Financing Risk*, *NAIRR Pilot*).
 
 ### Automated Unit & Property-Based Verification ([test_replication.py](test_replication.py))
 
@@ -338,10 +338,10 @@ The 8 test suites validate:
 2. **`test_property_based_randomized_parameter_grids`:** Draws **2,500 randomized parameter tuples** $(\alpha, \rho, n, F, r, \pi_y, \pi_p, \Delta, \phi)$ to verify Proposition 1–8 bounds, elasticity sign flips at $F^*$, beauty-contest inefficiency $\Pi(n) < \bar{\Pi} < \pi_y + n\pi_p$, Equation `(13)` sign transitions, closed-form $\Delta^*(n)$, and $\Delta_p > \Delta_c$.
 3. **`test_appendix_b_pareto_calibration_and_tables`:** Cell-by-cell regression tests against published **Table I** and **Table BI**.
 4. **`test_exact_quadrature_and_propositions_4_to_8`:** Monotonicity of Gaussian quadrature integrals, Section V pilot benchmarks (`29%` and `8%`), and Section VI network peeling (`1.8` vs. `3.5`).
-5. **`test_formalized_section7_extensions_D1_to_D4`:** Closed-form $n=2$ Milgrom–Weber identity, winner's-curse shading monotonicity, preemption threshold $\tau^*$ collapse as $r \to 1$, 10-decimal fixed-point convergence to $\pi_y^*$, and Bachelier put positivity.
-6. **`test_generalized_networks_and_shapley_attribution`:** Symmetry, unit diagonal, and strict positive-definiteness (`eigvalsh > 0`) of all four 100-node topologies plus exact efficiency $\sum_i \psi_i^{\mathrm{Shapley}} = n_{\mathrm{eff}}(R)$ to $10^{-11}$.
+5. **`test_formalized_section7_extensions_D1_to_D4`:** Closed-form $n=2$ Milgrom–Weber identity, non-negative pivotal winner's-curse shading $\mathrm{WC}_{\mathrm{piv}}(F) \ge 0$, monotone rising public-background pass-through (`2.4% -> 11.1%`), preemption threshold $\tau^*$ collapse as $r \to 1$, 10-decimal fixed-point convergence to $\pi_y^*$, and Bachelier put positivity.
+6. **`test_generalized_networks_and_shapley_attribution`:** Symmetry, unit diagonal, and strict positive-definiteness (`eigvalsh > 0`) of all four 100-node topologies, exact efficiency $\sum_i \psi_i^{\mathrm{Shapley}} = n_{\mathrm{eff}}(R)$ to $10^{-11}$, and strict headcount conservation in the category-bias outsider-syndicate counterfactual.
 7. **`test_empirical_datasets_and_bootstrap_confidence_intervals`:** Schema, non-null round amounts, and strict 95% bootstrap CI ordering across all 12 NVCA vintages.
-8. **`test_bibtex_pdf_compilation_figures_1_to_9_and_simulator`:** Confirms `main.py` CLI wiring, presence of all deliverables, `.bib`/`.bbl` compilation, zero unresolved `??` LaTeX citations, and presence of Equations `(1)–(20)` and Figures `1–9` inside `outputs/Kingmaking_Replication_Report.pdf`.
+8. **`test_bibtex_pdf_compilation_figures_1_to_9_and_simulator`:** Confirms `main.py` CLI wiring, presence of all deliverables, `.bib`/`.bbl` compilation, **zero** BibTeX `.blg` warnings, **zero** LaTeX `Overfull \hbox` warnings, zero unresolved `??` citations, and presence of Equations `(1)–(20)` and Figures `1–9` inside `outputs/Kingmaking_Replication_Report.pdf`.
 
 ---
 

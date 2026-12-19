@@ -112,7 +112,7 @@ The fourth studies herding. Bikhchandani and Sharma (2001) distinguish intention
 
 The fifth studies public information and coordination, including Morris and Shin (2002), Angeletos and Pavan (2007), and Veldkamp (2006). The application connects to the analysis of market structure in artificial intelligence by Korinek and Vipra (2025) and to the partnerships between cloud providers and AI developers documented by the Federal Trade Commission (2025).
 
-Section~I sets out the model. Section~II derives the kingmaker set and Section~III what the kingmakers know. Section~IV explains why they think alike, and Section~V compares evidence with headcount. Section~VI places the kingmakers in a network. Section~VII discusses the scope of the model and possible extensions and Section~VIII concludes. Proofs are in Appendix~A, the calibration is in Appendix~B, and the computational verification audit is in Appendix~C.
+Section~I sets out the model. Section~II derives the kingmaker set and Section~III what the kingmakers know. Section~IV explains why they think alike, and Section~V compares evidence with headcount. Section~VI places the kingmakers in a network. Section~VII discusses the scope of the model and possible extensions and Section~VIII concludes. Proofs are in Appendix~A, the calibration is in Appendix~B, the computational verification audit is in Appendix~C, and formalized Section~VII theoretical, network, and empirical extensions are in Appendix~D.
 
 % =============================================================================
 \jsec{I}{Setup}
@@ -532,7 +532,7 @@ which is smaller than $1/(a + \phi)$ because $(n_c\phi + a)((n_c - 1)\phi + a) >
 
 \vspace{6pt}\noindent\textbf{Network parameters.} Section~VI uses a core of ten allocators, the order of magnitude of the five firms that raised $73.1\%$ of first-quarter 2026 commitments and the ten funds that raised a third of 2025 commitments, with $\rho_0 = 0.2$, the baseline correlation of Sections~II and~III, and $\phi = 0.3$, so that the correlation within the core is the upper value $0.5$. These values are illustrative; the comparison in Proposition~8(ii) does not depend on them.
 
-\vspace{6pt}\noindent\textbf{Replication.} Every number and figure in the paper is produced and verified by the Python scripts distributed with this replication package: \texttt{script0\_symbolic\_proofs.py} proves Equations~(1)--(16) and Appendix~A symbolically via SymPy; \texttt{script1\_propositions\_and\_calibration.py} verifies Propositions~1 to~6 and Section~VII extensions by exact quadrature, numerical differentiation, and Monte Carlo simulation and computes the calibration; \texttt{script2\_figures\_1\_to\_4.py} draws Figures~1 to~4; \texttt{script3\_network\_and\_figure5.py} verifies Propositions~7 and~8 and the Section~VI Remark and draws Figure~5; and \texttt{script4\_generate\_pdf.py} populates and compiles this manuscript.
+{\sloppy\vspace{6pt}\noindent\textbf{Replication.} Every number and figure in the paper is produced and verified automatically from \texttt{main.py} (and the modular \texttt{kingmaking/} Python package): \texttt{script0\_\allowbreak symbolic\_\allowbreak proofs.py} proves Equations~(1)--(20), Appendix~A, and Propositions~D1--D4 symbolically via SymPy; \texttt{script1\_\allowbreak propositions\_\allowbreak and\_\allowbreak calibration.py} verifies Propositions~1 to~6 and Section~VII benchmarks by exact quadrature, numerical differentiation, and Monte Carlo simulation and computes Tables~I and~BI; \texttt{script2\_\allowbreak figures\_\allowbreak 1\_\allowbreak to\_\allowbreak 4.py} draws Figures~1 to~4; \texttt{script3\_\allowbreak network\_\allowbreak and\_\allowbreak figure5.py} verifies Propositions~7 and~8 and the Section~VI Remark and draws Figure~5; \texttt{script5\_\allowbreak extensions\_\allowbreak networks\_\allowbreak empirical.py} executes the formalized Section~VII extensions, network topologies, Shapley attribution, and empirical bootstrap (Figures~6 to~9); and \texttt{script4\_\allowbreak generate\_\allowbreak pdf.py} populates and compiles this manuscript via \texttt{pdflatex} and \texttt{bibtex}.\par}
 
 % =============================================================================
 \clearpage
@@ -576,7 +576,7 @@ Suppose running a pilot of precision gain $\Delta > 0$ delays commitment by $\ta
 with $\partial\tau^*/\partial\Delta > 0$, $\partial\tau^*/\partial\lambda_{\mathrm{race}} < 0$, and $\lim_{r \to 1^-} \tau^*(\Delta, r, n) = 0$.
 \propend
 
-Figure~\ref{fig:fig6} plots both results: at $\Delta/\pi_p = +50\%$ and $\lambda_{\mathrm{race}} = 0.25/\text{yr}$, $\tau^*$ equals \ExtTauFiftyRZero{} months at $r=0$ (\ExtTauFiftyRFive{} months at $r=0.5$) and collapses to zero as $r \to 1$.
+Figure~\ref{fig:fig6} plots both results: as $F$ rises from \$100m to \$2.5bn, marginal public-background pass-through in $b^*(y_j, x; n)$ rises from \ExtAucPassLow\% to \ExtAucPassHigh\% (while $S_{\mathrm{bg}}$ at $F=\$1\text{bn}$ reaches \ExtAucBgRZeroOneBn\% at $r=0$ and \ExtAucBgRFiveOneBn\% at $r=0.5$), and at $\Delta/\pi_p = +50\%$ ($\lambda_{\mathrm{race}} = 0.25/\text{yr}$), $\tau^*$ equals \ExtTauFiftyRZero{} months at $r=0$ (\ExtTauFiftyRFive{} months at $r=0.5$) and collapses to zero as $r \to 1$.
 
 \begin{figure}[htbp]
 \centering
@@ -600,7 +600,7 @@ Comparing upfront commitment $F$ against a pilot $\psi F$ followed by scale-up o
 \begin{equation}\label{eq:20}
 P_{\mathrm{abandon}}(\mu, s, K_{\mathrm{scale}}) = (K_{\mathrm{scale}} - \mu)\,\Phi\!\left(\frac{K_{\mathrm{scale}} - \mu}{s}\right) + s\,\phi\!\left(\frac{K_{\mathrm{scale}} - \mu}{s}\right) > 0,
 \end{equation}
-satisfying $\partial P_{\mathrm{abandon}}/\partial K_{\mathrm{scale}} = \Phi((K_{\mathrm{scale}}-\mu)/s)$ and $\partial P_{\mathrm{abandon}}/\partial s = \phi((K_{\mathrm{scale}}-\mu)/s) > 0$.
+satisfying $\partial P_{\mathrm{abandon}}/\partial K_{\mathrm{scale}} = \Phi((K_{\mathrm{scale}}-\mu)/s)$ and $\partial P_{\mathrm{abandon}}/\partial s = \phi((K_{\mathrm{scale}}-\mu)/s) > 0$ (yielding \$\ExtOptSelectOneBn m selection gain plus \$\ExtOptPutOneBn m abandonment option value per slot at $F=\$1\text{bn}, \psi=12\%$).
 \propend
 
 \begin{figure}[htbp]
@@ -611,7 +611,7 @@ satisfying $\partial P_{\mathrm{abandon}}/\partial K_{\mathrm{scale}} = \Phi((K_
 \end{figure}
 
 \jsubsec{C}{Generalized Co-Investment Topologies, Shapley Attribution, and Empirical Uncertainty}
-Figure~\ref{fig:fig8} and Tables~\ref{tab:topologies}--\ref{tab:shapley} extend Section~VI to multi-community VC cliques \citep{BubnaDasPrabhala2020}, scale-free graphs \citep{BarabasiAlbert1999}, and strategic cloud hub-and-spoke networks \citep{FTC2025}, comparing exact $2^{12}$ Shapley values $\psi_i^{\mathrm{Shapley}}$ against marginal losses $\Delta_i$ and tracking category-bias fragility. Figure~\ref{fig:fig9} and Table~\ref{tab:nvca_boot} report 2015--2026 NVCA bootstrap confidence intervals: frontier $\alpha$ spans $[\ExtAlphaCILo, \ExtAlphaCIHi]$ (95\% CI), placing $F^*$ at \$1,099m (95\% CI: [\$\ExtFStarCILoM m, \$\ExtFStarCIHiM m]) across \ExtDealsCount{} pre-product rounds (median valuation-to-round multiple $\ExtDealsMedianMult\times$).
+Figure~\ref{fig:fig8} and Tables~\ref{tab:topologies}--\ref{tab:shapley} extend Section~VI to multi-community VC cliques \citep{BubnaDasPrabhala2020}, scale-free graphs \citep{BarabasiAlbert1999}, and strategic cloud hub-and-spoke networks \citep{FTC2025}, comparing exact $2^{12}$ Shapley values $\psi_i^{\mathrm{Shapley}}$ against marginal losses $\Delta_i$ and tracking category-bias fragility (where preserving $50\%$ peripheral syndicate participation raises winner discovery at $F=\$1\text{bn}$ from \ExtCatBiasedOneBn\% to \ExtCatOutsiderOneBn\%). Figure~\ref{fig:fig9} and Table~\ref{tab:nvca_boot} report 2015--2026 NVCA bootstrap confidence intervals: frontier $\alpha$ spans $[\ExtAlphaCILo, \ExtAlphaCIHi]$ (95\% CI), placing $F^*$ at \$\ExtFStarPointM m (95\% CI: [\$\ExtFStarCILoM m, \$\ExtFStarCIHiM m]) across \ExtDealsCount{} pre-product rounds (median valuation-to-round multiple $\ExtDealsMedianMult\times$).
 
 \begin{figure}[htbp]
 \centering

@@ -471,22 +471,29 @@ def simulate_category_bias_across_peeling(
         top_unb = np.argpartition(s_unb, -m, axis=1)[:, -m:]
         win_prob_peeling_unbiased.append(float(np.mean(np.any(top_unb == best_team, axis=1))))
 
-        # 3. Counterfactual policy: preserve 50% outsider syndicate participation (keeps gamma low & periphery active)
+        # 3. Counterfactual policy: preserve at least 50% outsider syndicate participation
+        # while strictly conserving total active headcount (nc_div + np_div == n_tot for all F)
         np_div = max(np_act, 0.5 * n_tot)
-        nc_div = n_tot - min(n_tot, np_div) + min(float(n_core), 0.5 * n_tot)
-        neff_div = analytical_core_periphery_neff(min(float(n_core), 0.5 * n_tot), 0.5 * n_tot, rho0=rho0, phi=phi)
-        Pc_d = core_conditional_precision_f(min(float(n_core), 0.5 * n_tot), rho0=rho0, phi=phi)
-        Pp_d = (0.5 * n_tot) / (1.0 - rho0)
+        nc_div = n_tot - np_div
+        neff_div = analytical_core_periphery_neff(nc_div, np_div, rho0=rho0, phi=phi)
+        Pc_d = core_conditional_precision_f(nc_div, rho0=rho0, phi=phi)
+        Pp_d = np_div / (1.0 - rho0)
         wc_d = Pc_d / max(Pc_d + Pp_d, 1e-12)
         bias_d = (wc_d * core_bias_loading + (1.0 - wc_d) * periph_bias_loading) * category_bias_theta
         s_div = q_all + bias_d * is_cat_A + z_std / np.sqrt(max(neff_div, 1e-6))
         top_div = np.argpartition(s_div, -m, axis=1)[:, -m:]
         win_prob_diverse_outsiders.append(float(np.mean(np.any(top_div == best_team, axis=1))))
 
+    idx_1bn = int(np.argmin(np.abs(np.asarray(F_grid, dtype=float) - 1000.0)))
     return {
         "F_grid": F_grid.tolist(),
         "effective_category_bias": effective_bias_curve,
         "win_prob_biased_peeling": win_prob_peeling_het,
         "win_prob_unbiased_benchmark": win_prob_peeling_unbiased,
         "win_prob_outsider_syndicate_policy": win_prob_diverse_outsiders,
+        "at_F1bn": {
+            "win_prob_biased_pct": float(win_prob_peeling_het[idx_1bn] * 100.0),
+            "win_prob_outsider_policy_pct": float(win_prob_diverse_outsiders[idx_1bn] * 100.0),
+            "win_prob_unbiased_pct": float(win_prob_peeling_unbiased[idx_1bn] * 100.0),
+        },
     }
