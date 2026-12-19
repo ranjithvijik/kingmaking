@@ -111,43 +111,72 @@ python3 main.py \
 
 When you run `python3 main.py` (or `python3 run_all.py`), the orchestrator first runs `prepare_clean_build()` (purging any prior `replication_results.json`, stale LaTeX `.aux`/`.bbl`/`.blg`/`.log`/`.out` intermediates, and old PDF/HTML targets so every run builds the final paper fresh from scratch), serializes `KingmakingConfig` into the subprocess environment (`KINGMAKING_CONFIG_JSON`), executes Stages 1 through 7 in strict topological dependency order, and runs `verify_final_artifacts()` to verify fresh build timestamps (`mtime`) and clean PDF citation resolution across all 21 core deliverables:
 
+![End-to-End 7-Stage Execution & Verification Pipeline](outputs/diagrams/pipeline_process_flow.svg)
+
+<details>
+<summary><strong>View editable multicolor Mermaid diagram source</strong></summary>
+
 ```mermaid
 flowchart TD
-    CLI["User Command: python3 main.py (or run_all.py)"] --> CLEAN["Clean Build Prep & Initialize KingmakingConfig"]
-    CLEAN --> S1["Stage 1: script0_symbolic_proofs.py (SymPy Proofs Eqs 1-20 & D1-D4)"]
+    CLI["python3 main.py (or run_all.py)"] --> CLEAN["Clean Build Prep & KingmakingConfig"]
+    CLEAN --> S1["Stage 1: script0_symbolic_proofs.py (SymPy Eqs 1-20 & D1-D4)"]
     S1 --> BUS[("Shared State Bus: outputs/replication_results.json")]
 
     S1 --> S2["Stage 2: script1_propositions_and_calibration.py (Quadrature, MC, Tables I & BI)"]
     S2 --> BUS
     S2 --> CSV1["outputs/table1_calibration.csv & table_BI_thresholds.csv"]
 
-    DATA1[("data/frontier_ai_rounds.csv")] --> S3["Stage 3: script2_figures_1_to_4.py (Figures 1-4 + Overlays & 95% CIs)"]
+    DATA1[("data/frontier_ai_rounds.csv")] --> S3["Stage 3: script2_figures_1_to_4.py (Figures 1-4 + 95% CIs)"]
     DATA2[("data/nvca_concentration_2015_2026.csv")] --> S3
     S2 --> S3
-    S3 --> FIGS14["outputs/figure1..4.{pdf,png}"]
+    S3 --> FIGS14["outputs/figure1..4 (PDF & PNG)"]
 
     S3 --> S4["Stage 4: script3_network_and_figure5.py (Core-Periphery GLS, Props 7-8, Fig 5)"]
     DATA1 --> S4
     S4 --> BUS
-    S4 --> FIG5["outputs/figure5_kingmakers_in_network.{pdf,png}"]
+    S4 --> FIG5["outputs/figure5_kingmakers_in_network (PDF & PNG)"]
 
-    S4 --> S5["Stage 5: script5_extensions_networks_empirical.py (Props D1-D4, Topologies, Shapley, Figs 6-9)"]
+    S4 --> S5["Stage 5: script5_extensions_networks_empirical.py (Props D1-D4, Shapley, Figs 6-9)"]
     DATA1 --> S5
     DATA2 --> S5
     S5 --> BUS
-    S5 --> FIGS69["outputs/figure6..9.{pdf,png} & outputs/table_D_*.csv"]
+    S5 --> FIGS69["outputs/figure6..9 (PDF & PNG) + Table D CSVs"]
 
-    BUS --> S6["Stage 6: script4_generate_pdf.py (Macro/Table Emitter + BibTeX + 3x pdflatex)"]
+    BUS --> S6["Stage 6: script4_generate_pdf.py (LaTeX Macros, BibTeX & HTML Compiler)"]
     FIGS14 --> S6
     FIG5 --> S6
     FIGS69 --> S6
     S6 --> PDF["outputs/Kingmaking_Replication_Report.pdf (31-page Journal PDF)"]
-    S6 --> HTML["outputs/kingmaking_simulator.html (Interactive Browser Explorer)"]
+    S6 --> HTML["outputs/kingmaking_simulator.html (Interactive Simulator)"]
 
-    PDF --> S7["Stage 7: test_replication.py (8 Unit Suites + 2,500-Draw Property Grid + File Audit)"]
+    PDF --> S7["Stage 7: test_replication.py (8 Unit Suites + 2,500-Draw Property Grid)"]
     HTML --> S7
     BUS --> S7
+
+    classDef cli fill:#0f172a,stroke:#0f172a,color:#ffffff,stroke-width:2px;
+    classDef prep fill:#eef2ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px;
+    classDef data fill:#ecfdf5,stroke:#059669,color:#064e3b,stroke-width:2px;
+    classDef proof fill:#f5f3ff,stroke:#7c3aed,color:#3b0764,stroke-width:2px;
+    classDef compute fill:#f0f9ff,stroke:#0072B2,color:#0c4a6e,stroke-width:2px;
+    classDef net fill:#faf5ff,stroke:#9333ea,color:#3b0764,stroke-width:2px;
+    classDef bus fill:#fffbeb,stroke:#d97706,color:#78350f,stroke-width:2.5px;
+    classDef comp fill:#fff7ed,stroke:#D55E00,color:#7c2d12,stroke-width:2px;
+    classDef out fill:#fff1f2,stroke:#be123c,color:#881337,stroke-width:2px;
+    classDef verify fill:#ecfdf5,stroke:#008B65,color:#064e3b,stroke-width:2px;
+
+    class CLI cli;
+    class CLEAN prep;
+    class DATA1,DATA2 data;
+    class S1 proof;
+    class S2,S3,CSV1,FIGS14 compute;
+    class S4,S5,FIG5,FIGS69 net;
+    class BUS bus;
+    class S6 comp;
+    class PDF,HTML out;
+    class S7 verify;
 ```
+
+</details>
 
 ### Why the Stage Order Matters
 
@@ -164,6 +193,11 @@ The codebase is organized into **three decoupled tiers**:
 - **Tier 1 — Orchestration & Verification (`main.py`, `run_all.py`, `test_replication.py`):** CLI configuration, stage sequencing, timing diagnostics, and automated regression/property testing.
 - **Tier 2 — Pipeline Stage Scripts (`script0` through `script5`):** Thin, self-contained executable stages corresponding to paper sections and output groups. Each script can be run standalone (`python3 script3_network_and_figure5.py`) or via `main.py`.
 - **Tier 3 — Core Domain Package (`kingmaking/`) & Empirical Datasets (`data/`):** Pure, reusable analytical, quadrature, matrix/Shapley, extension, bootstrap, plotting, and BibTeX modules with zero circular dependencies.
+
+![Three-Tier Modular Codebase Architecture](outputs/diagrams/architecture_tiers.svg)
+
+<details>
+<summary><strong>View editable multicolor Mermaid diagram source</strong></summary>
 
 ```mermaid
 flowchart LR
@@ -184,7 +218,7 @@ flowchart LR
     end
 
     subgraph Tier3["Tier 3: kingmaking/ Core Package & data/"]
-        INIT["kingmaking/__init__.py (KingmakingConfig)"]
+        CFG["kingmaking/ package config (KingmakingConfig)"]
         CORE["kingmaking/core.py (Props 1-6, Tables I & BI, JSON Bus)"]
         QUAD["kingmaking/quadrature.py (Gauss-Hermite & Order Stats)"]
         NET["kingmaking/networks.py (GLS, 4 Topologies, Shapley)"]
@@ -192,25 +226,64 @@ flowchart LR
         EMP["kingmaking/empirical.py (Deal Audit & Pareto Bootstrap)"]
         PLOT["kingmaking/plotting.py (STIX Theme & Type-42 PDF Saver)"]
         BIB["kingmaking/bibtex_db.py (52-Entry BibTeX Generator)"]
+        DIAG["kingmaking/readme_diagrams.py (Multicolor SVG Generator)"]
         SIMT["kingmaking/simulator_template.html"]
-        CSVS[("data/*.csv")]
+        CSVS[("data/ CSV datasets")]
     end
 
-    MAIN --> SC0 & SC1 & SC2 & SC3 & SC5 & SC4 & TESTS
-    MAIN --> INIT
+    MAIN --> SC0
+    MAIN --> SC1
+    MAIN --> SC2
+    MAIN --> SC3
+    MAIN --> SC5
+    MAIN --> SC4
+    MAIN --> TESTS
+    MAIN --> CFG
 
     SC0 --> CORE
-    SC1 --> CORE & QUAD
-    SC2 --> INIT & CORE & EMP & PLOT
-    SC3 --> CORE & NET & EMP & PLOT
-    SC5 --> INIT & CORE & NET & EXT & EMP & PLOT
-    SC4 --> BIB & SIMT
+    SC1 --> CORE
+    SC1 --> QUAD
+    SC2 --> CFG
+    SC2 --> CORE
+    SC2 --> EMP
+    SC2 --> PLOT
+    SC3 --> CORE
+    SC3 --> NET
+    SC3 --> EMP
+    SC3 --> PLOT
+    SC5 --> CFG
+    SC5 --> CORE
+    SC5 --> NET
+    SC5 --> EXT
+    SC5 --> EMP
+    SC5 --> PLOT
+    SC4 --> BIB
+    SC4 --> DIAG
+    SC4 --> SIMT
 
     CORE --> QUAD
-    EXT --> CORE & QUAD
-    EMP --> CORE & CSVS
-    TESTS --> CORE & QUAD & NET & EXT & EMP & SC0 & SC1 & SC3 & MAIN
+    EXT --> CORE
+    EXT --> QUAD
+    EMP --> CORE
+    EMP --> CSVS
+    TESTS --> CORE
+    TESTS --> NET
+    TESTS --> EXT
+    TESTS --> EMP
+
+    style Tier1 fill:#eef2ff,stroke:#4f46e5,stroke-width:2px,color:#1e1b4b
+    style Tier2 fill:#f0f9ff,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+    style Tier3 fill:#ecfdf5,stroke:#059669,stroke-width:2px,color:#064e3b
+
+    classDef t1 fill:#ffffff,stroke:#4338ca,color:#1e1b4b,stroke-width:1.8px;
+    classDef t2 fill:#ffffff,stroke:#0284c7,color:#0c4a6e,stroke-width:1.8px;
+    classDef t3 fill:#ffffff,stroke:#059669,color:#064e3b,stroke-width:1.8px;
+    class MAIN,RUNALL,TESTS t1;
+    class SC0,SC1,SC2,SC3,SC5,SC4 t2;
+    class CFG,CORE,QUAD,NET,EXT,EMP,PLOT,BIB,DIAG,SIMT,CSVS t3;
 ```
+
+</details>
 
 ### Internal Package Dependency Hierarchy (`kingmaking/`)
 
@@ -238,32 +311,47 @@ Level 2 (Depends on Level 0 & Level 1):
 
 A central design principle of this repository is **zero hardcoded numbers in the compiled PDF report**. Every calibrated threshold, quadrature integral, Monte Carlo check, symbolic proof status, Shapley share, and bootstrap confidence interval in [outputs/Kingmaking_Replication_Report.pdf](outputs/Kingmaking_Replication_Report.pdf) is injected dynamically from Python computations through `outputs/replication_results.json`:
 
+![Shared State Bus & Zero-Hardcoding Code-to-PDF Sequence](outputs/diagrams/code_to_pdf_sequence.svg)
+
+<details>
+<summary><strong>View editable multicolor Mermaid diagram source</strong></summary>
+
 ```mermaid
 sequenceDiagram
+    autonumber
     participant Main as main.py
-    participant Stages as script0 / script1 / script3 / script5
-    participant Figs as script2 / script3 / script5
+    participant Stages as Math Solvers (script0/1/3/5)
+    participant Figs as Figure Engines (script2/3/5)
     participant Bus as outputs/replication_results.json
     participant PDFGen as script4_generate_pdf.py
-    participant LaTeX as pdflatex + bibtex
-    participant Report as outputs/Kingmaking_Replication_Report.pdf
+    participant LaTeX as pdflatex and bibtex
+    participant Report as Final PDF and HTML Simulator
 
-    Main->>Stages: Execute symbolic, quadrature, network & extension solvers
-    Stages->>Bus: save_results_manifest(partial_dict) (atomic JSON merge)
-    Main->>Figs: Render Figures 1-9 with STIX fonts & empirical overlays
-    Figs-->>PDFGen: Write vector outputs/figure1..9.pdf
+    rect rgb(239, 246, 255)
+        Note over Main,Bus: Phase 1 - Symbolic, Numerical and Figure Computation
+        Main->>Stages: Execute SymPy proofs, quadrature, network and bootstrap solvers
+        Stages->>Bus: save_results_manifest(partial_dict) atomic JSON merge
+        Main->>Figs: Render Figures 1-9 with STIX math and empirical overlays
+        Figs-->>PDFGen: Write vector PDFs outputs/figure1..9.pdf
+    end
 
-    Main->>PDFGen: Trigger Stage 6 code-to-PDF build
-    PDFGen->>Bus: Load complete verified computational & symbolic manifest
-    PDFGen->>PDFGen: Emit outputs/latex/generated_macros.tex (dynamic macro values)
-    PDFGen->>PDFGen: Emit outputs/latex/table_*.tex (11 booktabs LaTeX tables)
-    PDFGen->>PDFGen: Emit outputs/latex/references.bib (52 BibTeX entries)
-    PDFGen->>PDFGen: Emit outputs/latex/Kingmaking_Replication_Report.tex
-    PDFGen->>LaTeX: Pass 1 - pdflatex (collect citation keys into .aux)
-    PDFGen->>LaTeX: Pass 2 - bibtex (compile references.bib to .bbl)
-    PDFGen->>LaTeX: Passes 3 and 4 - pdflatex x2 (resolve citations and cross-refs)
-    LaTeX-->>Report: Copy compiled 31-page PDF & export kingmaking_simulator.html
+    rect rgb(255, 251, 235)
+        Note over Main,PDFGen: Phase 2 - Dynamic LaTeX Macro, Table, BibTeX and Simulator Generation
+        Main->>PDFGen: Trigger Stage 6 code-to-PDF and simulator build
+        PDFGen->>Bus: Load complete verified computational and symbolic manifest
+        PDFGen->>PDFGen: Emit generated_macros.tex, 11 booktabs tables and references.bib
+        PDFGen->>PDFGen: Inject compact JSON manifest into outputs/kingmaking_simulator.html
+    end
+
+    rect rgb(236, 253, 245)
+        Note over PDFGen,Report: Phase 3 - 4-Pass Native BibTeX and pdflatex Compilation
+        PDFGen->>LaTeX: Pass 1 pdflatex (.aux) and Pass 2 bibtex (.bbl)
+        PDFGen->>LaTeX: Passes 3 and 4 pdflatex x2 (resolve citations and cross-refs)
+        LaTeX-->>Report: Export 31-page Kingmaking_Replication_Report.pdf and SVG diagrams
+    end
 ```
+
+</details>
 
 ---
 
@@ -295,6 +383,7 @@ sequenceDiagram
 | [kingmaking/empirical.py](kingmaking/empirical.py) | `load_and_audit_frontier_deals()`, `annotate_deals_with_model_metrics()`, `estimate_historical_nvca_trajectory()` | `script2`, `script3`, `script5`, `test_replication.py` |
 | [kingmaking/plotting.py](kingmaking/plotting.py) | `configure_style()` (STIX serif math + Type-42 TrueType vector PDFs), `style_axes()`, `save_figure()`, colorblind-safe Okabe–Ito palette constants | `script2`, `script3`, `script5` |
 | [kingmaking/bibtex_db.py](kingmaking/bibtex_db.py) | `build_references_bib()` (52 standards-compliant BibTeX entries) | `script4_generate_pdf.py` |
+| [kingmaking/readme_diagrams.py](kingmaking/readme_diagrams.py) | `export_all_readme_diagrams()` (3 multicolor GitHub-safe vector SVG architecture/flow diagrams) | `script4_generate_pdf.py` -> `outputs/diagrams/*.svg` |
 | [kingmaking/simulator_template.html](kingmaking/simulator_template.html) | Self-contained white-theme HTML5/CSS/SVG/JS interactive atlas covering all 17 figure panels (`Figures 1–9`), 8 scenarios, and all 11 tables (`Tables I, BI, CI–CV, DI–DIII` + 16 deals) | Injected with live JSON manifest & exported fresh to `outputs/kingmaking_simulator.html` by `script4_generate_pdf.py` |
 | [data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv) | 16 pre-product frontier AI financing rounds (2023–2025: Mistral, World Labs, Poolside, Magic, SSI, Thinking Machines Lab, etc.) | `empirical.py` -> `script2`, `script3`, `script5` |
 | [data/nvca_concentration_2015_2026.csv](data/nvca_concentration_2015_2026.csv) | 12 annual NVCA/PitchBook US VC fund-concentration vintages (2015–2026 Q1) | `empirical.py` -> `script2`, `script5` |
@@ -417,6 +506,7 @@ kingmaking/
 │   ├── empirical.py                                  # Deal CSV audit & 2015-2026 Pareto bootstrap CIs
 │   ├── plotting.py                                   # STIX serif math + Type-42 vector PDF Matplotlib style
 │   ├── bibtex_db.py                                  # 52-entry native BibTeX database builder
+│   ├── readme_diagrams.py                            # Multicolor vector SVG diagram generator for README.md
 │   └── simulator_template.html                       # Zero-dependency interactive HTML simulator template
 ├── data/
 │   ├── frontier_ai_rounds.csv                        # 16 frontier pre-product AI rounds (2023-2025)
@@ -447,6 +537,10 @@ kingmaking/
     ├── table_D_network_topologies.csv                # Peeling comparison across 4 co-investment topologies
     ├── table_D_shapley_attribution.csv               # Exact Shapley vs. marginal removal loss Delta_i
     ├── table_D_nvca_bootstrap_2015_2026.csv          # Historical alpha_hat_t & F* 95% bootstrap intervals
+    ├── diagrams/                                     # Multicolor vector SVG architecture & flow diagrams
+    │   ├── pipeline_process_flow.svg                 # End-to-end 7-stage execution & verification flow
+    │   ├── architecture_tiers.svg                    # Three-tier modular codebase dependency graph
+    │   └── code_to_pdf_sequence.svg                  # Shared JSON bus & 4-pass code-to-PDF sequence
     └── latex/
         ├── Kingmaking_Replication_Report.tex         # Master LaTeX manuscript source
         ├── Kingmaking_Replication_Report.bbl         # Compiled BibTeX bibliography

@@ -27,6 +27,7 @@ import shutil
 import subprocess
 
 from kingmaking.bibtex_db import build_references_bib
+from kingmaking.readme_diagrams import export_all_readme_diagrams
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_DIR = os.path.join(BASE_DIR, "outputs")
@@ -1416,6 +1417,7 @@ def main():
         res = json.load(f)
 
     os.makedirs(LATEX_DIR, exist_ok=True)
+    export_all_readme_diagrams(os.path.join(OUTPUT_DIR, "diagrams"))
     sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
     if os.path.isfile(sim_tpl):
         rendered_sim = build_simulator_html(res, sim_tpl)

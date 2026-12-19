@@ -264,6 +264,9 @@ class TestKingmakingReplication(unittest.TestCase):
             "figure7_spawning_and_real_options.pdf",
             "figure8_topologies_and_category_bias.pdf",
             "figure9_empirical_nvca_and_deals.pdf",
+            os.path.join("diagrams", "pipeline_process_flow.svg"),
+            os.path.join("diagrams", "architecture_tiers.svg"),
+            os.path.join("diagrams", "code_to_pdf_sequence.svg"),
         ]
         for fname in expected_outputs:
             fpath = os.path.join(OUTPUT_DIR, fname)

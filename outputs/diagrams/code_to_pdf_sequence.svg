@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 646" width="1100" height="646" role="img" aria-label="Automated Code-to-PDF and Interactive Simulator Sequence Diagram">
+  <rect x="1" y="1" width="1098" height="644" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="2" y="2" width="1096" height="56" rx="13" fill="#f8fafc"/>
+  <line x1="1" y1="58" x2="1099" y2="58" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="28" y="27" font-family="'STIX Two Text', 'Palatino Linotype', Palatino, Georgia, serif" font-size="17.5" font-weight="700" fill="#0f172a">Shared State Bus &amp; Zero-Hardcoding Code-to-PDF / Simulator Sequence</text>
+  <text x="28" y="46" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">Every macro, table cell, citation, vector figure, and interactive HTML dataset flows dynamically through outputs/replication_results.json</text>
+  <rect x="24" y="128" width="1052" height="156" rx="10" fill="#eff6ff" fill-opacity="0.65" stroke="#bfdbfe" stroke-width="1.2"/>
+  <text x="38" y="147" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#1e40af">PHASE 1 — SYMBOLIC, NUMERICAL &amp; FIGURE COMPUTATION</text>
+  <rect x="24" y="296" width="1052" height="166" rx="10" fill="#fffbeb" fill-opacity="0.65" stroke="#fde68a" stroke-width="1.2"/>
+  <text x="38" y="315" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#92400e">PHASE 2 — DYNAMIC LATEX MACRO, TABLE, BIBTEX &amp; SIMULATOR GENERATION</text>
+  <rect x="24" y="474" width="1052" height="150" rx="10" fill="#ecfdf5" fill-opacity="0.65" stroke="#a7f3d0" stroke-width="1.2"/>
+  <text x="38" y="493" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#065f46">PHASE 3 — 4-PASS NATIVE BIBTEX + PDFLATEX COMPILATION &amp; AUDIT</text>
+  <line x1="104" y1="116" x2="104" y2="626" stroke="#0f172a" stroke-width="1.3" stroke-dasharray="4,4" stroke-opacity="0.45"/>
+  <rect x="30" y="70" width="148" height="46" rx="8" fill="#f8fafc" stroke="#0f172a" stroke-width="1.7"/>
+  <text x="104" y="90" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.4" font-weight="700" fill="#0f172a">main.py</text>
+  <text x="104" y="106" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#0f172a">Orchestrator</text>
+  <line x1="282" y1="116" x2="282" y2="626" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="4,4" stroke-opacity="0.45"/>
+  <rect x="208" y="70" width="148" height="46" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.7"/>
+  <text x="282" y="90" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.4" font-weight="700" fill="#0f172a">script0/1/3/5</text>
+  <text x="282" y="106" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#7c3aed">Math Solvers</text>
+  <line x1="460" y1="116" x2="460" y2="626" stroke="#0d9488" stroke-width="1.3" stroke-dasharray="4,4" stroke-opacity="0.45"/>
+  <rect x="386" y="70" width="148" height="46" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.7"/>
+  <text x="460" y="90" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.4" font-weight="700" fill="#0f172a">script2/3/5</text>
+  <text x="460" y="106" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#0d9488">Figure Engines</text>
+  <line x1="638" y1="116" x2="638" y2="626" stroke="#d97706" stroke-width="1.3" stroke-dasharray="4,4" stroke-opacity="0.45"/>
+  <rect x="564" y="70" width="148" height="46" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.7"/>
+  <text x="638" y="90" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.4" font-weight="700" fill="#0f172a">results.json</text>
+  <text x="638" y="106" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#d97706">JSON State Bus</text>
+  <line x1="816" y1="116" x2="816" y2="626" stroke="#D55E00" stroke-width="1.3" stroke-dasharray="4,4" stroke-opacity="0.45"/>
+  <rect x="742" y="70" width="148" height="46" rx="8" fill="#fff7ed" stroke="#D55E00" stroke-width="1.7"/>
+  <text x="816" y="90" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.4" font-weight="700" fill="#0f172a">script4_pdf</text>
+  <text x="816" y="106" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#D55E00">TeX &amp; HTML Gen</text>
+  <line x1="994" y1="116" x2="994" y2="626" stroke="#059669" stroke-width="1.3" stroke-dasharray="4,4" stroke-opacity="0.45"/>
+  <rect x="920" y="70" width="148" height="46" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.7"/>
+  <text x="994" y="90" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.4" font-weight="700" fill="#0f172a">pdflatex+bibtex</text>
+  <text x="994" y="106" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#059669">TeX Toolchain</text>
+  <path d="M 104.0 174.0 L 279.5 174.0" fill="none" stroke="#7c3aed" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="282.0,174.0 273.8,178.2 273.8,169.8" fill="#7c3aed"/>
+  <rect x="38.0" y="155" width="381.7" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="48.0" cy="163" r="7.5" fill="#7c3aed"/>
+  <text x="48.0" y="166.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">1</text>
+  <text x="61.0" y="167" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">Execute SymPy proofs, quadrature, network &amp; bootstrap solvers</text>
+  <path d="M 282.0 207.0 L 635.5 207.0" fill="none" stroke="#d97706" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="638.0,207.0 629.8,211.2 629.8,202.8" fill="#d97706"/>
+  <rect x="266.3" y="188" width="387.4" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="276.3" cy="196" r="7.5" fill="#d97706"/>
+  <text x="276.3" y="199.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">2</text>
+  <text x="289.3" y="200" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">save_results_manifest(partial_dict)  [atomic read-merge-write]</text>
+  <path d="M 104.0 240.0 L 457.5 240.0" fill="none" stroke="#0d9488" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="460.0,240.0 451.8,244.2 451.8,235.8" fill="#0d9488"/>
+  <rect x="91.2" y="221" width="381.7" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="101.2" cy="229" r="7.5" fill="#0d9488"/>
+  <text x="101.2" y="232.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">3</text>
+  <text x="114.2" y="233" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">Render publication Figures 1-9 with STIX math &amp; deal overlays</text>
+  <path d="M 460.0 272.0 L 813.5 272.0" fill="none" stroke="#0d9488" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5,3"/>
+  <polygon points="816.0,272.0 807.8,276.2 807.8,267.8" fill="#0d9488"/>
+  <rect x="455.7" y="253" width="364.6" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="465.7" cy="261" r="7.5" fill="#0d9488"/>
+  <text x="465.7" y="264.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">4</text>
+  <text x="478.7" y="265" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">Write Type-42 vector PDFs &amp; PNGs  (outputs/figure1..9.pdf)</text>
+  <path d="M 104.0 342.0 L 813.5 342.0" fill="none" stroke="#D55E00" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="816.0,342.0 807.8,346.2 807.8,337.8" fill="#D55E00"/>
+  <rect x="272.0" y="323" width="376.0" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="282.0" cy="331" r="7.5" fill="#D55E00"/>
+  <text x="282.0" y="334.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">5</text>
+  <text x="295.0" y="335" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">Trigger Stage 6 automated code-to-PDF &amp; HTML simulator build</text>
+  <path d="M 638.0 376.0 L 813.5 376.0" fill="none" stroke="#d97706" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5,3"/>
+  <polygon points="816.0,376.0 807.8,380.2 807.8,371.8" fill="#d97706"/>
+  <rect x="530.5" y="357" width="393.1" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="540.5" cy="365" r="7.5" fill="#d97706"/>
+  <text x="540.5" y="368.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">6</text>
+  <text x="553.5" y="369" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">Load verified computational, symbolic, Shapley &amp; empirical JSON</text>
+  <path d="M 816.0 407.0 L 854.0 407.0 L 854.0 423.0 L 820.5 423.0" fill="none" stroke="#D55E00" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="818.0,423.0 826.2,418.8 826.2,427.2" fill="#D55E00"/>
+  <rect x="363.3" y="393" width="438.7" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="373.3" cy="401" r="7.5" fill="#D55E00"/>
+  <text x="373.3" y="404.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">7</text>
+  <text x="386.3" y="405" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">Emit generated_macros.tex, 11 booktabs tables &amp; 52-entry references.bib</text>
+  <path d="M 816.0 443.0 L 854.0 443.0 L 854.0 459.0 L 820.5 459.0" fill="none" stroke="#D55E00" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="818.0,459.0 826.2,454.8 826.2,463.2" fill="#D55E00"/>
+  <rect x="397.5" y="429" width="404.5" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="407.5" cy="437" r="7.5" fill="#D55E00"/>
+  <text x="407.5" y="440.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">8</text>
+  <text x="420.5" y="441" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">Inject compact JSON manifest -&gt; outputs/kingmaking_simulator.html</text>
+  <path d="M 816.0 520.0 L 991.5 520.0" fill="none" stroke="#059669" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="994.0,520.0 985.8,524.2 985.8,515.8" fill="#059669"/>
+  <rect x="651.8" y="501" width="410.2" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="661.8" cy="509" r="7.5" fill="#059669"/>
+  <text x="661.8" y="512.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">9</text>
+  <text x="674.8" y="513" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">Pass 1: pdflatex (.aux)  -&gt;  Pass 2: bibtex (compile .bib -&gt; .bbl)</text>
+  <path d="M 816.0 558.0 L 991.5 558.0" fill="none" stroke="#059669" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="994.0,558.0 985.8,562.2 985.8,553.8" fill="#059669"/>
+  <rect x="663.2" y="539" width="398.8" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="673.2" cy="547" r="7.5" fill="#059669"/>
+  <text x="673.2" y="550.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">10</text>
+  <text x="686.2" y="551" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">Passes 3 &amp; 4: pdflatex x2  (resolve citations, equations &amp; refs)</text>
+  <path d="M 994.0 598.0 L 106.5 598.0" fill="none" stroke="#059669" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5,3"/>
+  <polygon points="104.0,598.0 112.2,593.8 112.2,602.2" fill="#059669"/>
+  <rect x="321.1" y="579" width="455.8" height="16" rx="4" fill="#ffffff" fill-opacity="0.94"/>
+  <circle cx="331.1" cy="587" r="7.5" fill="#059669"/>
+  <text x="331.1" y="590.5" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#ffffff">11</text>
+  <text x="344.1" y="591" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#0f172a">Deliver 31-page Kingmaking_Replication_Report.pdf -&gt; Stage 7 PyMuPDF audit</text>
+  </svg>

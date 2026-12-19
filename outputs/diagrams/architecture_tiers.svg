@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 585" width="1100" height="585" role="img" aria-label="Three-Tier Modular Codebase Architecture">
+  <rect x="1" y="1" width="1098" height="583" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="2" y="2" width="1096" height="56" rx="13" fill="#f8fafc"/>
+  <line x1="1" y1="58" x2="1099" y2="58" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="28" y="27" font-family="'STIX Two Text', 'Palatino Linotype', Palatino, Georgia, serif" font-size="17.5" font-weight="700" fill="#0f172a">Three-Tier Modular Codebase Architecture &amp; Package Dependency Graph</text>
+  <text x="28" y="46" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">Strict top-down decoupling: CLI Orchestration (Tier 1)  →  Stage Executables (Tier 2)  →  Reusable Domain Modules &amp; Datasets (Tier 3)</text>
+  <rect x="24" y="72" width="1052" height="110" rx="12" fill="#eef2ff" fill-opacity="0.65" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="40" y="91" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#3730a3">TIER 1 — ORCHESTRATION, CLI ENTRY-POINTS &amp; AUTOMATED VERIFICATION</text>
+  <rect x="42" y="103" width="312" height="70" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="40" y="100" width="312" height="70" rx="10" fill="#ffffff" stroke="#4338ca" stroke-width="1.6"/>
+  <rect x="40" y="100" width="6" height="70" rx="3" fill="#4338ca"/>
+  <text x="54" y="121" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.6" font-weight="700" fill="#0f172a">main.py</text>
+  <text x="54" y="137" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Master 7-stage runner, CLI parser &amp; mtime verifier</text>
+  <rect x="396" y="103" width="312" height="70" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="394" y="100" width="312" height="70" rx="10" fill="#ffffff" stroke="#6366f1" stroke-width="1.6"/>
+  <rect x="394" y="100" width="6" height="70" rx="3" fill="#6366f1"/>
+  <text x="408" y="121" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.6" font-weight="700" fill="#0f172a">run_all.py</text>
+  <text x="408" y="137" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Backward-compatible CLI alias forwarding to main.py</text>
+  <rect x="750" y="103" width="312" height="70" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="748" y="100" width="312" height="70" rx="10" fill="#ffffff" stroke="#008B65" stroke-width="1.6"/>
+  <rect x="748" y="100" width="6" height="70" rx="3" fill="#008B65"/>
+  <text x="762" y="121" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.6" font-weight="700" fill="#0f172a">test_replication.py</text>
+  <text x="762" y="137" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">8 unittest suites + 2,500-draw property-based tests</text>
+  <path d="M 394.0 135.0 L 355.5 135.0" fill="none" stroke="#4338ca" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="353.0,135.0 361.2,130.8 361.2,139.2" fill="#4338ca"/>
+  <path d="M 196.0 182.0 L 196.0 210.5" fill="none" stroke="#4338ca" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="196.0,213.0 191.8,204.8 200.2,204.8" fill="#4338ca"/>
+  <path d="M 550.0 182.0 L 550.0 210.5" fill="none" stroke="#4338ca" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="550.0,213.0 545.8,204.8 554.2,204.8" fill="#4338ca"/>
+  <path d="M 904.0 182.0 L 904.0 210.5" fill="none" stroke="#059669" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5,3"/>
+  <polygon points="904.0,213.0 899.8,204.8 908.2,204.8" fill="#059669"/>
+  <rect x="248" y="188" width="256" height="19" rx="9.5" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1"/>
+  <text x="376" y="201" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="9.8" font-weight="600" fill="#3730a3">KINGMAKING_CONFIG_JSON subprocesses</text>
+  <rect x="24" y="214" width="1052" height="114" rx="12" fill="#f0f9ff" fill-opacity="0.75" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="40" y="233" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#075985">TIER 2 — SELF-CONTAINED PIPELINE STAGE SCRIPTS (EXECUTABLE STANDALONE OR VIA MAIN.PY)</text>
+  <rect x="42" y="246" width="162" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="40" y="243" width="162" height="72" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6"/>
+  <rect x="40" y="243" width="6" height="72" rx="3" fill="#7c3aed"/>
+  <rect x="54" y="252" width="60.1" height="17" rx="8.5" fill="#7c3aed" fill-opacity="0.14"/>
+  <text x="84.0" y="264" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#7c3aed">STAGE 1</text>
+  <text x="54" y="284" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.2" font-weight="700" fill="#0f172a">script0_symbolic</text>
+  <text x="54" y="300" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">SymPy Proofs (Eqs 1-20)</text>
+  <rect x="213" y="246" width="162" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="211" y="243" width="162" height="72" rx="10" fill="#ffffff" stroke="#0072B2" stroke-width="1.6"/>
+  <rect x="211" y="243" width="6" height="72" rx="3" fill="#0072B2"/>
+  <rect x="225" y="252" width="60.1" height="17" rx="8.5" fill="#0072B2" fill-opacity="0.14"/>
+  <text x="255.1" y="264" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#0072B2">STAGE 2</text>
+  <text x="225" y="284" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.2" font-weight="700" fill="#0f172a">script1_props_cal</text>
+  <text x="225" y="300" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Props 1-6, Quad &amp; Tables</text>
+  <rect x="384" y="246" width="162" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="382" y="243" width="162" height="72" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="1.6"/>
+  <rect x="382" y="243" width="6" height="72" rx="3" fill="#0284c7"/>
+  <rect x="396" y="252" width="60.1" height="17" rx="8.5" fill="#0284c7" fill-opacity="0.14"/>
+  <text x="426.1" y="264" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#0284c7">STAGE 3</text>
+  <text x="396" y="284" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.2" font-weight="700" fill="#0f172a">script2_figs_1_4</text>
+  <text x="396" y="300" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Vector Figures 1-4 &amp; CIs</text>
+  <rect x="555" y="246" width="162" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="553" y="243" width="162" height="72" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.6"/>
+  <rect x="553" y="243" width="6" height="72" rx="3" fill="#0d9488"/>
+  <rect x="567" y="252" width="60.1" height="17" rx="8.5" fill="#0d9488" fill-opacity="0.14"/>
+  <text x="597.0" y="264" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#0d9488">STAGE 4</text>
+  <text x="567" y="284" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.2" font-weight="700" fill="#0f172a">script3_net_fig5</text>
+  <text x="567" y="300" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Props 7-8 &amp; Figure 5</text>
+  <rect x="726" y="246" width="162" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="724" y="243" width="162" height="72" rx="10" fill="#ffffff" stroke="#9333ea" stroke-width="1.6"/>
+  <rect x="724" y="243" width="6" height="72" rx="3" fill="#9333ea"/>
+  <rect x="738" y="252" width="60.1" height="17" rx="8.5" fill="#9333ea" fill-opacity="0.14"/>
+  <text x="768.0" y="264" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#9333ea">STAGE 5</text>
+  <text x="738" y="284" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.2" font-weight="700" fill="#0f172a">script5_extensions</text>
+  <text x="738" y="300" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">D1-D4, Shapley, Figs 6-9</text>
+  <rect x="897" y="246" width="162" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="895" y="243" width="162" height="72" rx="10" fill="#ffffff" stroke="#D55E00" stroke-width="1.6"/>
+  <rect x="895" y="243" width="6" height="72" rx="3" fill="#D55E00"/>
+  <rect x="909" y="252" width="60.1" height="17" rx="8.5" fill="#D55E00" fill-opacity="0.14"/>
+  <text x="939.0" y="264" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#D55E00">STAGE 6</text>
+  <text x="909" y="284" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.2" font-weight="700" fill="#0f172a">script4_gen_pdf</text>
+  <text x="909" y="300" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">BibTeX PDF &amp; Simulator</text>
+  <path d="M 121.0 328.0 L 121.0 358.5" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="121.0,361.0 116.8,352.8 125.2,352.8" fill="#0284c7"/>
+  <path d="M 292.0 328.0 L 292.0 358.5" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="292.0,361.0 287.8,352.8 296.2,352.8" fill="#0284c7"/>
+  <path d="M 463.0 328.0 L 463.0 358.5" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="463.0,361.0 458.8,352.8 467.2,352.8" fill="#0284c7"/>
+  <path d="M 634.0 328.0 L 634.0 358.5" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="634.0,361.0 629.8,352.8 638.2,352.8" fill="#0284c7"/>
+  <path d="M 805.0 328.0 L 805.0 358.5" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="805.0,361.0 800.8,352.8 809.2,352.8" fill="#0284c7"/>
+  <path d="M 976.0 328.0 L 976.0 358.5" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <polygon points="976.0,361.0 971.8,352.8 980.2,352.8" fill="#0284c7"/>
+  <rect x="380" y="335" width="340" height="19" rx="9.5" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+  <text x="550" y="348" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="600" fill="#065f46">Direct Python package imports &amp; validated CSV / template reads</text>
+  <rect x="24" y="362" width="1052" height="200" rx="12" fill="#ecfdf5" fill-opacity="0.5" stroke="#059669" stroke-width="1.5"/>
+  <text x="40" y="381" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#065f46">TIER 3 — MODULAR DOMAIN PACKAGE (kingmaking/) &amp; VERIFIED EMPIRICAL DATASETS (data/)</text>
+  <rect x="42" y="395" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="40" y="392" width="196" height="72" rx="10" fill="#ffffff" stroke="#475569" stroke-width="1.6"/>
+  <rect x="40" y="392" width="6" height="72" rx="3" fill="#475569"/>
+  <text x="54" y="413" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">kingmaking/__init__.py</text>
+  <text x="54" y="429" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">KingmakingConfig dataclass</text>
+  <rect x="248" y="395" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="246" y="392" width="196" height="72" rx="10" fill="#ffffff" stroke="#0072B2" stroke-width="1.6"/>
+  <rect x="246" y="392" width="6" height="72" rx="3" fill="#0072B2"/>
+  <text x="260" y="413" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">kingmaking/core.py</text>
+  <text x="260" y="429" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Props 1-6, Tables I/BI, Bus</text>
+  <rect x="454" y="395" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="452" y="392" width="196" height="72" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="1.6"/>
+  <rect x="452" y="392" width="6" height="72" rx="3" fill="#0284c7"/>
+  <text x="466" y="413" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">kingmaking/quadrature.py</text>
+  <text x="466" y="429" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Gauss-Hermite &amp; Order Stats</text>
+  <rect x="660" y="395" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="658" y="392" width="196" height="72" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.6"/>
+  <rect x="658" y="392" width="6" height="72" rx="3" fill="#0d9488"/>
+  <text x="672" y="413" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">kingmaking/networks.py</text>
+  <text x="672" y="429" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">GLS, 4 Topologies, Shapley</text>
+  <rect x="866" y="395" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="864" y="392" width="196" height="72" rx="10" fill="#ffffff" stroke="#9333ea" stroke-width="1.6"/>
+  <rect x="864" y="392" width="6" height="72" rx="3" fill="#9333ea"/>
+  <text x="878" y="413" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">kingmaking/extensions.py</text>
+  <text x="878" y="429" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Auctions, Race, Spawn, Put</text>
+  <rect x="42" y="479" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="40" y="476" width="196" height="72" rx="10" fill="#ffffff" stroke="#059669" stroke-width="1.6"/>
+  <rect x="40" y="476" width="6" height="72" rx="3" fill="#059669"/>
+  <text x="54" y="497" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">kingmaking/empirical.py</text>
+  <text x="54" y="513" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Deal Audit &amp; 2k Bootstrap</text>
+  <rect x="248" y="479" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="246" y="476" width="196" height="72" rx="10" fill="#ffffff" stroke="#0369a1" stroke-width="1.6"/>
+  <rect x="246" y="476" width="6" height="72" rx="3" fill="#0369a1"/>
+  <text x="260" y="497" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">kingmaking/plotting.py</text>
+  <text x="260" y="513" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">STIX Math &amp; Type-42 PDF</text>
+  <rect x="454" y="479" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="452" y="476" width="196" height="72" rx="10" fill="#ffffff" stroke="#b45309" stroke-width="1.6"/>
+  <rect x="452" y="476" width="6" height="72" rx="3" fill="#b45309"/>
+  <text x="466" y="497" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">kingmaking/bibtex_db.py</text>
+  <text x="466" y="513" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">52-Entry BibTeX Builder</text>
+  <rect x="660" y="479" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="658" y="476" width="196" height="72" rx="10" fill="#ffffff" stroke="#D55E00" stroke-width="1.6"/>
+  <rect x="658" y="476" width="6" height="72" rx="3" fill="#D55E00"/>
+  <text x="672" y="497" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">simulator_template.html</text>
+  <text x="672" y="513" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">17-Chart / 11-Table UI</text>
+  <rect x="866" y="479" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
+  <rect x="864" y="476" width="196" height="72" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.6"/>
+  <rect x="864" y="476" width="6" height="72" rx="3" fill="#15803d"/>
+  <text x="878" y="497" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">data/*.csv</text>
+  <text x="878" y="513" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">16 AI Deals &amp; 12 Vintages</text>
+  </svg>
