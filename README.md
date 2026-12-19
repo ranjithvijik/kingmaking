@@ -292,7 +292,7 @@ sequenceDiagram
 | [kingmaking/empirical.py](kingmaking/empirical.py) | `load_and_audit_frontier_deals()`, `annotate_deals_with_model_metrics()`, `estimate_historical_nvca_trajectory()` | `script2`, `script3`, `script5`, `test_replication.py` |
 | [kingmaking/plotting.py](kingmaking/plotting.py) | `configure_style()` (STIX serif math + Type-42 TrueType vector PDFs), `style_axes()`, `save_figure()`, colorblind-safe Okabe–Ito palette constants | `script2`, `script3`, `script5` |
 | [kingmaking/bibtex_db.py](kingmaking/bibtex_db.py) | `build_references_bib()` (52 standards-compliant BibTeX entries) | `script4_generate_pdf.py` |
-| [kingmaking/simulator_template.html](kingmaking/simulator_template.html) | Self-contained HTML5/CSS/SVG/JS interactive simulator with offline `:root`/dark-mode CSS fallbacks and client-side Gauss–Hermite quadrature | Exported fresh to `outputs/kingmaking_simulator.html` by `script4_generate_pdf.py` |
+| [kingmaking/simulator_template.html](kingmaking/simulator_template.html) | Self-contained white-theme HTML5/CSS/SVG/JS interactive atlas covering all 17 figure panels (`Figures 1–9`), 8 scenarios, and all 11 tables (`Tables I, BI, CI–CV, DI–DIII` + 16 deals) | Injected with live JSON manifest & exported fresh to `outputs/kingmaking_simulator.html` by `script4_generate_pdf.py` |
 | [data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv) | 16 pre-product frontier AI financing rounds (2023–2025: Mistral, World Labs, Poolside, Magic, SSI, Thinking Machines Lab, etc.) | `empirical.py` -> `script2`, `script3`, `script5` |
 | [data/nvca_concentration_2015_2026.csv](data/nvca_concentration_2015_2026.csv) | 12 annual NVCA/PitchBook US VC fund-concentration vintages (2015–2026 Q1) | `empirical.py` -> `script2`, `script5` |
 
@@ -318,12 +318,12 @@ sequenceDiagram
 
 ## 8. Interactive HTML Explorer & Verification Test Suite
 
-### Standalone Interactive Simulator ([outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html))
+### Standalone Interactive Atlas ([outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html))
 
-Open `outputs/kingmaking_simulator.html` directly in any modern browser (includes embedded offline `:root` / dark-mode CSS custom-property fallbacks so it runs cleanly from `file://` without a local server):
-- **8 Real-Time Parameter Sliders:** Experiment cost $F$, Pareto exponent $\alpha$, baseline correlation $\rho_0$, core excess correlation $\phi$, financing-risk weight $r$, public precision $\pi_y$, pilot boost $\Delta/\pi_p$, and reference headcount $n_{\mathrm{ref}}$.
-- **Live Client-Side Gauss–Hermite Quadrature:** Computes $\Pr(\text{winner funded})$, $Q - \bar{q}$, $F^*$, $n_{\mathrm{eff}}(F)$, $\tau^*(\Delta, r)$, Bachelier real-option put values, and Corollary 2 policy rankings instantaneously in JavaScript.
-- **4 Interactive Views + Scenario Presets:** Switch across *1. Kingmaker Set & Knowledge (Figs 1–2)*, *2. Beauty Contest & Policy Ranking (Figs 3–4)*, *3. Network Topologies & Peeling (Figs 5 & 8)*, and *4. Section VII Extensions (Figs 6–7)* or click presets (*Paper Baseline*, *Q1 2026 Fat Tail*, *High Financing Risk*, *NAIRR Pilot*).
+Open `outputs/kingmaking_simulator.html` directly in any modern browser (pure `#ffffff` white editorial theme with `STIX Two Text` / `Palatino`, mathematical italics, `Inter`, and tabular-numeral monospace fonts; runs cleanly from `file://` without a local server):
+- **8 Real-Time Parameter Sliders & 8 Curated Scenarios:** Experiment cost $F$, Pareto exponent $\alpha$, baseline correlation $\rho_0$, core excess correlation $\phi$, financing-risk weight $r$, public precision $\pi_y$, pilot boost $\Delta/\pi_p$, and reference headcount $n_{\mathrm{ref}}$, plus one-click scenario presets (*Paper Baseline*, *2021 Pre-AI Thin Tail*, *2025 NVCA Yearbook*, *Q1 2026 Mega-Funds*, *Beauty-Contest Risk*, *Pedigree Trap*, *NAIRR / EuroHPC Pilot*, and *Cloud-Core Frontier*).
+- **100% Interactive Coverage of Every Figure & Sub-Panel (17 SVG Charts):** Includes `Figure 1`, `Figure 2(a)–(b)`, `Figure 3(a)–(b)`, `Figure 4(a)–(b)` (shared $y$-axis), `Figure 5` (all 3 exact core vs. homogeneous vs. outside-core curves), `Figure 6(a)–(b)`, `Figure 7(a)–(b)` (including $+1\sigma_q$ apparent ex-post winner & Bachelier put decomposition), `Figure 8(a)–(b)` (all 4 topologies including Barabási–Albert Scale-Free & 2-category consensus error) + `Table DII` grouped Shapley bar chart, and `Figure 9(a)–(b)` (2015–2026 NVCA trajectory & log–log frontier AI deal scatter), with live hover crosshairs, floating readout tooltips, and click-to-set-$F$/$r$/$\alpha$.
+- **100% Interactive Coverage of All 11 Paper & Appendix Tables:** Live-recomputed **Table I**, **Table BI**, **Table CI**, **Table CII**, **Table CIII**, **Table CIV**, **Table CV**, **Table DI**, **Table DII**, **Table DIII** (click any vintage row to load $\hat{\alpha}_t$), and the searchable **16 Frontier Pre-Product AI Rounds Table** (click any deal row to set $F$), organized across **6 accessible tabs** plus a one-click **"Expand All 6 Sections"** full-paper atlas view.
 
 ### Automated Unit & Property-Based Verification ([test_replication.py](test_replication.py))
 

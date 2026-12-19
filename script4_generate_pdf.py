@@ -22,6 +22,7 @@ section of Kingmaking.pdf:
 
 import json
 import os
+import re
 import shutil
 import subprocess
 
@@ -1359,6 +1360,51 @@ def generate_fallback_matplotlib_pdf(res):
                 plt.close(f_page)
 
 
+def build_simulator_html(res: dict, template_path: str) -> str:
+    """Injects live replication_results.json data into simulator_template.html."""
+    with open(template_path, "r", encoding="utf-8") as tf:
+        tpl = tf.read()
+    ext = res.get("formalized_extensions", {})
+    net_top = ext.get("network_topologies", {})
+    sf_curve = []
+    if net_top:
+        fg = net_top.get("F_grid", [])
+        sfc = net_top.get("curves", {}).get("Scale-Free Graph (Barabasi-Albert)", [])
+        sf_curve = [[round(float(x), 2), round(float(y), 4)] for x, y in zip(fg[::2], sfc[::2])]
+
+    compact = {
+        "sympy_version": res.get("symbolic_proofs", {}).get("sympy_version", "1.14"),
+        "pareto_and_prop1": res["pareto_and_prop1"],
+        "lemma1_and_rules": res["lemma1_and_rules"],
+        "prop2_and_wtm": res["prop2_and_wtm"],
+        "prop3_and_cor1": res["prop3_and_cor1"],
+        "prop4_and_sec4": res["prop4_and_sec4"],
+        "prop5_prop6_cor2": res["prop5_prop6_cor2"],
+        "section7_extensions": res["section7_extensions"],
+        "prop7_network": res["prop7_network"],
+        "prop8_peeling": res["prop8_peeling"],
+        "section6_remark": res["section6_remark"],
+        "shapley_attribution": ext.get("shapley_attribution", {}),
+        "topology_summary": net_top.get("summary_records", []),
+        "scale_free_curve": sf_curve,
+        "nvca_bootstrap_records": ext.get("nvca_bootstrap_records", []),
+        "empirical_deals_records": ext.get("empirical_deals_records", []),
+        "frontier_uncertainty_bands": {
+            "alpha_frontier_ci95": ext.get("frontier_uncertainty_bands", {}).get("alpha_frontier_ci95", [1.11, 1.48]),
+            "F_star_rho02_point_m": ext.get("frontier_uncertainty_bands", {}).get("F_star_rho02_point_m", 1098.56),
+            "F_star_rho02_ci95_m": ext.get("frontier_uncertainty_bands", {}).get("F_star_rho02_ci95_m", [603.0, 1608.0]),
+        },
+    }
+    json_blob = json.dumps(compact, separators=(",", ":"))
+    replacement = f"/*__MANIFEST_START__*/{json_blob}/*__MANIFEST_END__*/"
+    return re.sub(
+        r"/\*__MANIFEST_START__\*/[\s\S]*?/\*__MANIFEST_END__\*/",
+        lambda _: replacement,
+        tpl,
+        count=1,
+    )
+
+
 def main():
     if not os.path.isfile(RESULTS_JSON_PATH):
         raise FileNotFoundError(
@@ -1370,7 +1416,9 @@ def main():
     os.makedirs(LATEX_DIR, exist_ok=True)
     sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
     if os.path.isfile(sim_tpl):
-        shutil.copyfile(sim_tpl, os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"))
+        rendered_sim = build_simulator_html(res, sim_tpl)
+        with open(os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"), "w", encoding="utf-8") as sf:
+            sf.write(rendered_sim)
 
     artifacts = {
         "references.bib": build_references_bib(),

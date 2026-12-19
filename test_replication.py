@@ -270,6 +270,28 @@ class TestKingmakingReplication(unittest.TestCase):
             self.assertTrue(os.path.isfile(fpath), f"Missing expected output: {fpath}")
             self.assertGreater(os.path.getsize(fpath), 200, f"Unexpectedly small output: {fpath}")
 
+        with open(os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"), "r", encoding="utf-8") as sim_f:
+            sim_html = sim_f.read()
+        self.assertIn("background-color: #ffffff", sim_html)
+        self.assertIn("STIX Two Text", sim_html)
+        for stage_id in (
+            "stage-fig1", "stage-fig2a", "stage-fig2b",
+            "stage-fig3a", "stage-fig3b", "stage-fig4a", "stage-fig4b",
+            "stage-fig5", "stage-fig6a", "stage-fig6b",
+            "stage-fig7a", "stage-fig7b", "stage-fig8a", "stage-fig8b",
+            "stage-shapley", "stage-fig9a", "stage-fig9b",
+        ):
+            self.assertIn(f'id="{stage_id}"', sim_html, f"Missing chart stage {stage_id} in simulator HTML")
+
+        for tbody_id in (
+            "tbody-table1", "tbody-table-bi", "tbody-table-ci", "tbody-table-cii",
+            "tbody-policy", "tbody-table-civ", "tbody-table-cv",
+            "tbody-table-di", "tbody-table-dii", "tbody-table-diii", "tbody-deals",
+        ):
+            self.assertIn(f'id="{tbody_id}"', sim_html, f"Missing table body {tbody_id} in simulator HTML")
+        self.assertIn('"empirical_deals_records"', sim_html)
+        self.assertIn('"nvca_bootstrap_records"', sim_html)
+
         # Verify native BibTeX artifacts
         bib_path = os.path.join(LATEX_DIR, "references.bib")
         bbl_path = os.path.join(LATEX_DIR, "Kingmaking_Replication_Report.bbl")
