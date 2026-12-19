@@ -227,7 +227,14 @@ class TestKingmakingReplication(unittest.TestCase):
         self.assertGreater(bands["F_star_rho02_ci95_m"][1], bands["F_star_rho02_point_m"])
 
     def test_bibtex_pdf_compilation_figures_1_to_9_and_simulator(self):
-        """Verifies BibTeX .bib/.bbl, Figures 1-9, Equations (1)-(20), Appendix D, and HTML simulator."""
+        """Verifies main.py entry-point, BibTeX .bib/.bbl, Figures 1-9, Equations (1)-(20), Appendix D, and HTML simulator."""
+        main_py = os.path.join(BASE_DIR, "main.py")
+        self.assertTrue(os.path.isfile(main_py), "Missing single main entry-point main.py")
+        import main as master_runner
+        parsed_defaults = master_runner.build_arg_parser().parse_args([])
+        self.assertAlmostEqual(parsed_defaults.alpha, 1.25)
+        self.assertEqual(len(master_runner.PIPELINE_STAGES), 6)
+
         expected_outputs = [
             "replication_results.json",
             "Kingmaking_Replication_Report.pdf",

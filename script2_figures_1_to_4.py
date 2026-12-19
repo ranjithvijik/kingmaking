@@ -14,6 +14,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FixedFormatter, FixedLocator, FormatStrFormatter
 
+from kingmaking import KingmakingConfig
 from kingmaking.core import (
     OUTPUT_DIR,
     ceiling_precision,
@@ -167,7 +168,8 @@ def generate_figure2(show_overlays: bool = True):
     style_axes(ax2)
 
     if show_overlays:
-        _, bands = estimate_historical_nvca_trajectory(n_boot=2000, seed=2026)
+        cfg = KingmakingConfig.from_env_or_defaults()
+        _, bands = estimate_historical_nvca_trajectory(n_boot=cfg.bootstrap_draws, seed=cfg.seed)
         F_b = np.asarray(bands["F_grid"], dtype=float)
         ax1.fill_between(
             F_b,
