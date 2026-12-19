@@ -600,6 +600,8 @@ def build_table_D3_nvca_bootstrap_tex(res):
     lines.extend([
         r"\bottomrule",
         r"\end{tabular}",
+        r"\vspace{3pt}",
+        r"\parbox{0.96\textwidth}{\footnotesize \emph{Notes:} The 2025 ($10/585$ funds, $32.9\%$ of \$67.0bn; \citealt{NVCA2026}) and 2026-Q1 ($5/172$ funds, $73.1\%$ of \$47.8bn; \citealt{PitchBookNVCA2026}) rows---together with the 2021 top-ten share of $13.0\%$ evaluated at the $N=585$ reference denominator---are exact published moments cited in Section~II and Appendix~B; intermediate 2015--2024 vintages pair official NVCA Yearbook US commitment totals with calibrated top-10 concentration benchmarks.}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"

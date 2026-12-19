@@ -273,6 +273,8 @@ class TestKingmakingReplication(unittest.TestCase):
         with open(os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"), "r", encoding="utf-8") as sim_f:
             sim_html = sim_f.read()
         self.assertIn("background-color: #ffffff", sim_html)
+        self.assertIn("<title>Kingmaking Interactive Simulator</title>", sim_html)
+        self.assertIn("Kingmaking Interactive Simulator", sim_html)
         self.assertIn("STIX Two Text", sim_html)
         for stage_id in (
             "stage-fig1", "stage-fig2a", "stage-fig2b",

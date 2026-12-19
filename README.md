@@ -15,7 +15,7 @@ Complete symbolic (`SymPy`), numerical, network, empirical, BibTeX-to-PDF, and i
 5. [Shared State Bus & Automated Code-to-PDF Sequence](#5-shared-state-bus--automated-code-to-pdf-sequence)
 6. [File-by-File Interaction & Dataflow Reference](#6-file-by-file-interaction--dataflow-reference)
 7. [Paper-to-Code Mathematical Mapping & Key Results](#7-paper-to-code-mathematical-mapping--key-results)
-8. [Interactive HTML Explorer & Verification Test Suite](#8-interactive-html-explorer--verification-test-suite)
+8. [Kingmaking Interactive Simulator — User Guide & Test Suite](#8-kingmaking-interactive-simulator--user-guide--test-suite)
 9. [Complete Repository Layout & Output Catalog](#9-complete-repository-layout--output-catalog)
 
 ---
@@ -70,6 +70,9 @@ python3 main.py
 
 # Equivalent backward-compatible alias
 python3 run_all.py
+
+# Open the generated standalone interactive simulator in your default browser (no server required)
+open outputs/kingmaking_simulator.html        # macOS (use xdg-open on Linux, start on Windows)
 ```
 
 ### Parameterized CLI Options
@@ -316,14 +319,65 @@ sequenceDiagram
 
 ---
 
-## 8. Interactive HTML Explorer & Verification Test Suite
+## 8. Kingmaking Interactive Simulator — User Guide & Test Suite
 
-### Standalone Interactive Atlas ([outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html))
+### Kingmaking Interactive Simulator ([outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html))
 
-Open `outputs/kingmaking_simulator.html` directly in any modern browser (pure `#ffffff` white editorial theme with `STIX Two Text` / `Palatino`, mathematical italics, `Inter`, and tabular-numeral monospace fonts; runs cleanly from `file://` without a local server):
-- **8 Real-Time Parameter Sliders & 8 Curated Scenarios:** Experiment cost $F$, Pareto exponent $\alpha$, baseline correlation $\rho_0$, core excess correlation $\phi$, financing-risk weight $r$, public precision $\pi_y$, pilot boost $\Delta/\pi_p$, and reference headcount $n_{\mathrm{ref}}$, plus one-click scenario presets (*Paper Baseline*, *2021 Pre-AI Thin Tail*, *2025 NVCA Yearbook*, *Q1 2026 Mega-Funds*, *Beauty-Contest Risk*, *Pedigree Trap*, *NAIRR / EuroHPC Pilot*, and *Cloud-Core Frontier*).
-- **100% Interactive Coverage of Every Figure & Sub-Panel (17 SVG Charts):** Includes `Figure 1`, `Figure 2(a)–(b)`, `Figure 3(a)–(b)`, `Figure 4(a)–(b)` (shared $y$-axis), `Figure 5` (all 3 exact core vs. homogeneous vs. outside-core curves), `Figure 6(a)–(b)`, `Figure 7(a)–(b)` (including $+1\sigma_q$ apparent ex-post winner & Bachelier put decomposition), `Figure 8(a)–(b)` (all 4 topologies including Barabási–Albert Scale-Free & 2-category consensus error) + `Table DII` grouped Shapley bar chart, and `Figure 9(a)–(b)` (2015–2026 NVCA trajectory & log–log frontier AI deal scatter), with live hover crosshairs, floating readout tooltips, and click-to-set-$F$/$r$/$\alpha$.
-- **100% Interactive Coverage of All 11 Paper & Appendix Tables:** Live-recomputed **Table I**, **Table BI**, **Table CI**, **Table CII**, **Table CIII**, **Table CIV**, **Table CV**, **Table DI**, **Table DII**, **Table DIII** (click any vintage row to load $\hat{\alpha}_t$), and the searchable **16 Frontier Pre-Product AI Rounds Table** (click any deal row to set $F$), organized across **6 accessible tabs** plus a one-click **"Expand All 6 Sections"** full-paper atlas view.
+`outputs/kingmaking_simulator.html` is a self-contained, zero-server interactive HTML5/SVG application styled in a pure `#ffffff` white academic theme (`STIX Two Text` / `Palatino` headings, mathematical italics, `Inter` UI controls, and tabular-numeral monospace data). It embeds the latest live JSON output from `outputs/replication_results.json` together with fast client-side Gauss–Hermite, Gauss–Legendre, and order-statistic quadrature solvers.
+
+#### 1. Launching & Refreshing the Simulator
+
+No web server or build step is needed—open the file directly via `file://` in Chrome, Safari, Edge, or Firefox:
+
+```bash
+# macOS
+open outputs/kingmaking_simulator.html
+
+# Linux
+xdg-open outputs/kingmaking_simulator.html
+
+# Windows (PowerShell / CMD)
+start outputs/kingmaking_simulator.html
+```
+
+Whenever you modify datasets in `data/` or run `python3 main.py` (or `python3 script4_generate_pdf.py` standalone), `outputs/kingmaking_simulator.html` is automatically regenerated with the updated JSON manifest.
+
+#### 2. Step-by-Step Usage Instructions
+
+1. **Load One-Click Economic & Empirical Scenarios (Top Header Strip):**
+   Click any of the **8 scenario pills** at the top of the page to snap all 8 sliders to a calibrated regime and read the accompanying economic interpretation banner:
+   - **1. Paper Baseline ($\alpha = 1.25$, \$1bn):** Sections II–VI baseline at SSI Seed scale ($F = \$1.00\text{bn}$, just below $F^* = \$1.10\text{bn}$).
+   - **2. 2021 Pre-AI Thin Tail ($\alpha = 2.01$):** Pre-AI boom venture distribution (13.0% top-10 share, $F = \$150\text{m}$).
+   - **3. 2025 NVCA Yearbook ($\alpha = 1.38$):** Calibrated to 2025 US VC fundraising (top 10 of 585 funds = 32.9%, $F = \$500\text{m}$).
+   - **4. Q1 2026 Mega-Funds ($\alpha = 1.10$, \$2bn):** Mega-fund wave (5 firms = 73.1% across 172 funds) at \$2.00bn pre-product scale.
+   - **5. Beauty-Contest Risk ($r = 0.50$):** Next-round valuation weight $r = 0.50$, doubling endogenous correlation $\rho(r)$ from $0.20$ to $0.50$.
+   - **6. Pedigree Trap ($r = 0.80, \pi_y = 0.50$):** High resale risk plus prominent founder pedigree ($\rho(r) \to 0.93$), crowding out private diligence.
+   - **7. NAIRR / EuroHPC Pilot ($+75\%\ \pi_p$):** Pre-round public pilot compute lifting ranking precision $\Pi(n)$ above the $n \to \infty$ headcount ceiling.
+   - **8. Cloud-Core Frontier ($\phi = 0.38$, \$1.25bn):** Peripheral outsiders peeled away, leaving tightly correlated cloud hyperscalers and core VCs.
+
+2. **Adjust the 8 Real-Time Parameter Sliders & Monitor Live KPIs:**
+   - Drag (or focus and use arrow keys on) **Experiment Cost $F$** (`$100m–$5.00bn`, log scale), **Pareto Tail Exponent $\alpha$** (`1.05–2.10`), **Baseline Correlation $\rho_0$** (`0.05–0.60`), **Core Excess Correlation $\phi$** (`0.00–0.45`), **Next-Round Risk Weight $r$** (`0.00–0.88`), **Pedigree Precision $\pi_y$** (`0.05–1.00`), **Pilot Precision Gain $\Delta/\pi_p$** (`+5%` to `+150%`), and **Normalization $n_{\mathrm{ref}}$** (`40–220`).
+   - All **6 top KPI cards**—Kingmakers $n(F)$, Effective Judgments $n_{\mathrm{eff}}$, Critical Threshold $F^*$, Market Precision $\Pi(n)$, True Winner Unfunded (%), and Required Pilot $\Delta^*/\pi_p$ (with critical wait $\tau^*$)—recompute instantaneously on every slider tick. On narrow/mobile viewports, use **Hide Sliders / Show Sliders** to reclaim vertical screen space.
+
+3. **Navigate the 6 Paper Tabs or Toggle Full-Paper Mode:**
+   - Click any of the **6 section tabs** (or focus the tab bar and press `ArrowLeft`, `ArrowRight`, `Home`, or `End`; browser `Cmd/Ctrl+F` text searches also auto-open matching hidden panels):
+     1. *Kingmaker Set (`Figs 1–2`, `Tables I & BI`)*
+     2. *Beauty Contest & Pilots (`Figs 3–4`, `Tables CII–CIII`)*
+     3. *Networks & Shapley (`Figs 5 & 8`, `Tables DI–DII`)*
+     4. *Section VII Extensions (`Figs 6–7`, `Table CIV`)*
+     5. *Empirical NVCA & AI Deals (`Fig 9`, `Table DIII` & 16 Deals)*
+     6. *Quadrature & Proof Audit (`Tables CI & CV`)*
+   - Click **"Expand All 6 Sections"** (top-right of the tab bar) to stack all **17 interactive SVG charts** and **11 live tables** into a single continuous scrollable page; click **"Return to Tabbed View"** to collapse back.
+
+4. **Hover, Click-to-Scrub, and Filter Directly on Charts & Empirical Tables:**
+   - **Hover Inspection:** Move your cursor across any chart to display a synchronized vertical crosshair and floating readout tooltip across all active curves (or deal metadata on `Figure 9b`).
+   - **Click-to-Set Parameters on Charts:**
+     - Click anywhere on cost-axis charts (`Figures 1, 2a, 2b, 5, 6a, 7b, 8a, 8b, 9b`) to set **Experiment Cost $F$** directly to that point.
+     - Click anywhere on `Figures 3(a)` or `3(b)` to set **Next-Round Risk Weight $r$**.
+     - Click any year on `Figure 9(a)` to load that vintage's estimated **Pareto Exponent $\hat{\alpha}_t$**.
+   - **Interactive Deal Search & Vintage Selection (Tab 5):**
+     - Type in the **"Filter by company, backer, or paradigm..."** search box above the 16-deal table (e.g., `SSI`, `Nvidia`, `Sequoia`, `World Model`) to filter deals live, and **click any deal row** to set $F$ to that round's dollar size.
+     - **Click any row in `Table DIII`** (`2015` through `2026-Q1`, complete with provenance badges distinguishing `Exact NVCA/PB` moments from calibrated historical benchmarks) to load its $\hat{\alpha}_t$ into the simulator.
 
 ### Automated Unit & Property-Based Verification ([test_replication.py](test_replication.py))
 

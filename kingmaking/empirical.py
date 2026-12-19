@@ -159,6 +159,8 @@ def estimate_historical_nvca_trajectory(
             "total_funds": int(row["total_funds"]),
             "top_k_count": int(row["top_k_count"]),
             "top_k_capital_share": float(row["top_k_capital_share"]),
+            "total_commitments_usd_bn": float(row["total_commitments_usd_bn"]),
+            "data_provenance": str(row.get("data_provenance", "calibrated_historical_benchmark")),
             "alpha_hat": b_res["alpha_hat"],
             "alpha_se": b_res["alpha_se"],
             "alpha_ci95_lo": b_res["alpha_ci95_lo"],
