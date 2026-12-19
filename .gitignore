@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Python bytecode & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+.env
+
+# LaTeX build scratch files (keep .tex, .bib, .bbl, and top-level outputs/*.pdf)
+outputs/latex/*.aux
+outputs/latex/*.log
+outputs/latex/*.out
+outputs/latex/*.blg
+outputs/latex/*.fls
+outputs/latex/*.fdb_latexmk
+outputs/latex/*.synctex.gz
+outputs/latex/*.toc
+outputs/latex/Kingmaking_Replication_Report.pdf

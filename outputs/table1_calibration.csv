@@ -1,0 +1,13 @@
+alpha,Metric,$100m,$300m,$1bn,$2bn,Threshold F*
+1.10,"Kingmakers, n(F)",100.0,29.9,7.9,3.7,$1.52bn
+,"Effective judgments, n_eff",4.81,4.41,3.33,2.40,
+,"Share of ceiling, rho * n_eff",0.96,0.88,0.67,0.48,
+,"Elasticity, |e(F)|",0.04,0.13,0.37,0.57,
+1.25,"Kingmakers, n(F)",100.0,25.3,5.6,2.4,$1.10bn
+,"Effective judgments, n_eff",4.81,4.32,2.92,1.86,
+,"Share of ceiling, rho * n_eff",0.96,0.86,0.58,0.37,
+,"Elasticity, |e(F)|",0.05,0.17,0.52,0.79,
+1.40,"Kingmakers, n(F)",100.0,21.5,4.0,1.5,$0.85bn
+,"Effective judgments, n_eff",4.81,4.22,2.49,1.37,
+,"Share of ceiling, rho * n_eff",0.96,0.84,0.50,0.27,
+,"Elasticity, |e(F)|",0.05,0.22,0.70,1.02,

@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kingmaking Interactive Model Explorer — Zava (2026)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @property --fade-start {
+      syntax: "<length>";
+      inherits: false;
+      initial-value: 0px;
+    }
+    @property --fade-end {
+      syntax: "<length>";
+      inherits: false;
+      initial-value: 0px;
+    }
+
+    body {
+      color-scheme: light dark;
+      accent-color: var(--primary, #0072B2);
+    }
+
+    /* Progressive enhancement fallback when accent-color is unsupported */
+    @supports not (accent-color: auto) {
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        background: transparent;
+      }
+      input[type="range"]::-webkit-slider-runnable-track {
+        width: 100%;
+        height: 6px;
+        background: linear-gradient(to right, var(--primary, #0072B2) var(--progress, 50%), #88888844 var(--progress, 50%));
+        border-radius: 3px;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        height: 15px;
+        width: 15px;
+        border-radius: 50%;
+        background: var(--primary, #0072B2);
+        cursor: pointer;
+        margin-top: -4.5px;
+      }
+      input[type="range"]::-moz-range-track {
+        width: 100%;
+        height: 6px;
+        background: #88888844;
+        border-radius: 3px;
+      }
+      input[type="range"]::-moz-range-progress {
+        background-color: var(--primary, #0072B2);
+        height: 6px;
+        border-radius: 3px;
+      }
+      input[type="range"]::-moz-range-thumb {
+        height: 15px;
+        width: 15px;
+        border-radius: 50%;
+        background: var(--primary, #0072B2);
+        cursor: pointer;
+      }
+    }
+
+    /* Modern accessible scrollable tablist with non-color underline indicator */
+    .tablist-scroller {
+      display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
+      scroll-snap-type: inline proximity;
+      scroll-padding-inline: 2.5rem;
+      --fade-size: 2.5rem;
+      --fade-dir: right;
+      --fade-start-pos: 0;
+      --fade-end-pos: 100%;
+      mask:
+        linear-gradient(black, black) no-clip subtract,
+        linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
+        linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat no-clip;
+      animation: reveal-fade-start linear both, hide-fade-end linear both;
+      animation-timeline: scroll(self inline);
+      animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+    }
+    .tablist-scroller::-webkit-scrollbar {
+      display: none;
+    }
+    @keyframes reveal-fade-start {
+      to { --fade-start: var(--fade-size); }
+    }
+    @keyframes hide-fade-end {
+      from { --fade-end: var(--fade-size); }
+    }
+    .tablist-scroller.more-start { --fade-start: var(--fade-size); }
+    .tablist-scroller.more-end { --fade-end: var(--fade-size); }
+
+    [role="tab"] {
+      position: relative;
+      flex: none;
+      scroll-snap-align: start;
+      padding: 0.6rem 0.95rem;
+      font-size: 0.8125rem;
+      color: var(--muted-foreground);
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+    [role="tab"]:hover {
+      color: var(--foreground);
+    }
+    [role="tab"]:focus-visible {
+      outline: 2px solid var(--primary, #0072B2);
+      outline-offset: -2px;
+    }
+    [role="tab"][aria-selected="true"] {
+      color: var(--foreground);
+    }
+    [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--primary, #0072B2);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-5 m-0">
+  <div class="max-w-6xl mx-auto space-y-4 min-w-0">
+
+    <!-- Header & Scenario Presets -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="text-base sm:text-lg font-semibold tracking-tight text-[var(--foreground)]">
+          Kingmaking: Venture Capital AI Winner Selection Simulator
+        </h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          Interactive equilibrium, quadrature &amp; network explorer for Marta Zava (SDA Bocconi, Nov 2026)
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <span class="text-[var(--muted-foreground)] mr-1">Presets:</span>
+        <button type="button" data-preset="baseline" class="preset-btn px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer">
+          Paper Baseline
+        </button>
+        <button type="button" data-preset="q12026" class="preset-btn px-2.5 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">
+          Q1 2026 Fat Tail (α=1.10)
+        </button>
+        <button type="button" data-preset="beauty" class="preset-btn px-2.5 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">
+          High Financing Risk (r=0.5)
+        </button>
+        <button type="button" data-preset="nairr" class="preset-btn px-2.5 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">
+          NAIRR Pilot (+75% π_p)
+        </button>
+      </div>
+    </header>
+
+    <!-- Live KPI Readout Strip -->
+    <section aria-label="Live equilibrium metrics" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Kingmakers n(F)</div>
+        <div id="kpi-n" class="text-base font-semibold font-mono tabular-nums mt-0.5">5.62</div>
+        <div id="kpi-n-sub" class="text-xs text-[var(--muted-foreground)]">Syndicate (5): 26.9</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Effective Judgments n_eff</div>
+        <div id="kpi-neff" class="text-base font-semibold font-mono tabular-nums mt-0.5">2.92</div>
+        <div id="kpi-ceil-sub" class="text-xs text-[var(--muted-foreground)]">58.5% of ceiling 5.00</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Threshold Cost F*</div>
+        <div id="kpi-fstar" class="text-base font-semibold font-mono tabular-nums mt-0.5">$1,099m</div>
+        <div id="kpi-elast-sub" class="text-xs text-[var(--muted-foreground)]">|ε(F)| = 0.52</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Endogenous ρ(r) &amp; Π(n)</div>
+        <div id="kpi-pi" class="text-base font-semibold font-mono tabular-nums mt-0.5">Π = 3.55</div>
+        <div id="kpi-rho-sub" class="text-xs text-[var(--muted-foreground)]">ρ(r) = 0.20 | Π̄ = 6.25</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">True Winner Unfunded</div>
+        <div id="kpi-unfunded" class="text-base font-semibold font-mono tabular-nums mt-0.5">15.2%</div>
+        <div id="kpi-eff-sub" class="text-xs text-[var(--muted-foreground)]">vs. 4.9% efficient pool</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+        <div class="text-xs text-[var(--muted-foreground)]">Pilot Edge Δ*/π_p</div>
+        <div id="kpi-pilot" class="text-base font-semibold font-mono tabular-nums mt-0.5">+28.9%</div>
+        <div id="kpi-tau-sub" class="text-xs text-[var(--muted-foreground)]">Max wait τ* = 1.9 mos</div>
+      </div>
+    </section>
+
+    <!-- Parameter Control Grid -->
+    <form id="controls-form" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4" onsubmit="return false;">
+      <div class="flex items-center justify-between mb-2.5">
+        <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Model Primitives &amp; Policy Levers</span>
+        <button type="button" id="toggle-controls" class="sm:hidden text-xs text-[var(--link)] underline cursor-pointer">
+          Toggle Sliders
+        </button>
+      </div>
+      <div id="sliders-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-3 text-xs">
+        <label for="sl-F" class="flex flex-col gap-1 min-w-0">
+          <span class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Experiment Cost F</span>
+            <span id="val-F" class="font-mono tabular-nums font-medium">$1,000m</span>
+          </span>
+          <input id="sl-F" type="range" min="2.0" max="3.69897" step="0.01" value="3.0" class="w-full cursor-pointer" />
+        </label>
+
+        <label for="sl-alpha" class="flex flex-col gap-1 min-w-0">
+          <span class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Pareto Tail Exponent α</span>
+            <span id="val-alpha" class="font-mono tabular-nums font-medium">1.25</span>
+          </span>
+          <input id="sl-alpha" type="range" min="1.05" max="2.00" step="0.01" value="1.25" class="w-full cursor-pointer" />
+        </label>
+
+        <label for="sl-rho0" class="flex flex-col gap-1 min-w-0">
+          <span class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">SF Consensus Correlation ρ₀</span>
+            <span id="val-rho0" class="font-mono tabular-nums font-medium">0.20</span>
+          </span>
+          <input id="sl-rho0" type="range" min="0.05" max="0.60" step="0.01" value="0.20" class="w-full cursor-pointer" />
+        </label>
+
+        <label for="sl-phi" class="flex flex-col gap-1 min-w-0">
+          <span class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Core Excess Correlation ϕ</span>
+            <span id="val-phi" class="font-mono tabular-nums font-medium">0.30</span>
+          </span>
+          <input id="sl-phi" type="range" min="0.00" max="0.45" step="0.01" value="0.30" class="w-full cursor-pointer" />
+        </label>
+
+        <label for="sl-r" class="flex flex-col gap-1 min-w-0">
+          <span class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Next-Round Financing Risk r</span>
+            <span id="val-r" class="font-mono tabular-nums font-medium">0.00</span>
+          </span>
+          <input id="sl-r" type="range" min="0.00" max="0.88" step="0.02" value="0.00" class="w-full cursor-pointer" />
+        </label>
+
+        <label for="sl-piy" class="flex flex-col gap-1 min-w-0">
+          <span class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Background Precision π_y (π_p=1)</span>
+            <span id="val-piy" class="font-mono tabular-nums font-medium">0.25</span>
+          </span>
+          <input id="sl-piy" type="range" min="0.05" max="1.00" step="0.05" value="0.25" class="w-full cursor-pointer" />
+        </label>
+
+        <label for="sl-delta" class="flex flex-col gap-1 min-w-0">
+          <span class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Pilot Evidence Boost Δ/π_p</span>
+            <span id="val-delta" class="font-mono tabular-nums font-medium">+50%</span>
+          </span>
+          <input id="sl-delta" type="range" min="0.05" max="1.50" step="0.05" value="0.50" class="w-full cursor-pointer" />
+        </label>
+
+        <label for="sl-nref" class="flex flex-col gap-1 min-w-0">
+          <span class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Normalization n_ref ($100m)</span>
+            <span id="val-nref" class="font-mono tabular-nums font-medium">100</span>
+          </span>
+          <input id="sl-nref" type="range" min="40" max="220" step="10" value="100" class="w-full cursor-pointer" />
+        </label>
+      </div>
+    </form>
+
+    <!-- Accessible Single-Row Tablist & Panels -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+      <div class="border-b border-[var(--border)] px-2">
+        <div id="main-tablist" class="tablist-scroller" role="tablist" focusgroup="tablist nomemory" aria-label="Kingmaking model interactive panels">
+          <button type="button" role="tab" id="tab-regime" aria-selected="true" focusgroupstart>1. Kingmaker Set &amp; Knowledge (Figs 1–2)</button>
+          <button type="button" role="tab" id="tab-policy" aria-selected="false">2. Beauty Contest &amp; Policy Ranking (Figs 3–4)</button>
+          <button type="button" role="tab" id="tab-network" aria-selected="false">3. Network Topologies &amp; Peeling (Figs 5 &amp; 8)</button>
+          <button type="button" role="tab" id="tab-extensions" aria-selected="false">4. Section VII Extensions (Figs 6–7)</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <!-- Panel 1: Core Regime -->
+        <div role="tabpanel" id="panel-regime" aria-labelledby="tab-regime" tabindex="0">
+          <div class="p-4 space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="border border-[var(--border)] rounded-lg p-3 min-w-0">
+                <div class="text-xs font-semibold mb-1">Figure 1 &amp; 2(a): Kingmakers n(F) and Effective Judgments n_eff(F)</div>
+                <div id="svg-fig12a" class="w-full overflow-x-auto"></div>
+              </div>
+              <div class="border border-[var(--border)] rounded-lg p-3 min-w-0">
+                <div class="text-xs font-semibold mb-1">Figure 2(b): Information Lost per 1% Rise in Cost, |ε(F)|</div>
+                <div id="svg-fig2b" class="w-full overflow-x-auto"></div>
+              </div>
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)]">
+              Diamond markers denote observed 2023–2025 pre-product frontier AI rounds (Mistral €105m, World Labs $230m, Poolside $500m, SSI $1bn, SSI &amp; Thinking Machines Lab $2bn). Vertical dashed line marks F* where n(F*) = 1/ρ₀.
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 2: Beauty Contest & Policy -->
+        <div role="tabpanel" id="panel-policy" aria-labelledby="tab-policy" hidden="until-found">
+          <div class="p-4 space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="border border-[var(--border)] rounded-lg p-3 min-w-0">
+                <div class="text-xs font-semibold mb-1">Figure 3(b): Ranking Precision Π(n) vs. Financing Risk r</div>
+                <div id="svg-fig3b" class="w-full overflow-x-auto"></div>
+              </div>
+              <div class="border border-[var(--border)] rounded-lg p-3 min-w-0">
+                <div class="text-xs font-semibold mb-1">Figure 4: Evidence (Pilot +Δ) vs. Investor Headcount n</div>
+                <div id="svg-fig4" class="w-full overflow-x-auto"></div>
+              </div>
+            </div>
+            <div class="overflow-x-auto border border-[var(--border)] rounded-lg">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                    <th class="py-2 px-3 font-semibold">Corollary 2 Policy Instrument (at current F, r, π_y)</th>
+                    <th class="py-2 px-3 font-semibold text-right">Kingmakers n</th>
+                    <th class="py-2 px-3 font-semibold text-right">Precision Π(n)</th>
+                    <th class="py-2 px-3 font-semibold text-right">Ceiling Π̄</th>
+                    <th class="py-2 px-3 font-semibold text-right">Selection Gain Q−q̄</th>
+                    <th class="py-2 px-3 font-semibold text-right">Winner Unfunded</th>
+                  </tr>
+                </thead>
+                <tbody id="policy-tbody" class="divide-y divide-[var(--border)] font-mono tabular-nums"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 3: Networks -->
+        <div role="tabpanel" id="panel-network" aria-labelledby="tab-network" hidden="until-found">
+          <div class="p-4 space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="border border-[var(--border)] rounded-lg p-3 min-w-0">
+                <div class="text-xs font-semibold mb-1">Figures 5 &amp; 8(a): Network Peeling Across Co-Investment Topologies</div>
+                <div id="svg-fig5" class="w-full overflow-x-auto"></div>
+              </div>
+              <div class="border border-[var(--border)] rounded-lg p-3 min-w-0 space-y-2.5">
+                <div class="text-xs font-semibold">Network Diagnostics at Current Cost F</div>
+                <div id="network-cards" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"></div>
+                <div class="text-xs text-[var(--muted-foreground)] pt-1">
+                  As F rises, smaller peripheral funds lose the capacity to write checks first (Proposition 8), leaving a densely connected core of flagship VCs and strategic cloud hyperscalers whose judgments are strongly correlated (ρ₀ + ϕ).
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 4: Section VII Extensions -->
+        <div role="tabpanel" id="panel-extensions" aria-labelledby="tab-extensions" hidden="until-found">
+          <div class="p-4 space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="border border-[var(--border)] rounded-lg p-3 min-w-0">
+                <div class="text-xs font-semibold mb-1">Proposition D2 (Speed): Critical Pilot Wait τ*(Δ, r) (Months)</div>
+                <div id="svg-ext-speed" class="w-full overflow-x-auto"></div>
+              </div>
+              <div class="border border-[var(--border)] rounded-lg p-3 min-w-0">
+                <div class="text-xs font-semibold mb-1">Proposition D3 &amp; D4: Dynamic Spawning ρ_t &amp; Real-Option Put Value</div>
+                <div id="svg-ext-options" class="w-full overflow-x-auto"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // Exact Mathematical & Gauss-Hermite Quadrature Engine (Matches Python)
+    // =========================================================================
+    const LAMBDA_5_100 = 2.018205;
+    const DEALS = [
+      { name: "Mistral", F: 113 },
+      { name: "World Labs", F: 230 },
+      { name: "Poolside", F: 500 },
+      { name: "SSI ($1bn)", F: 1000 },
+      { name: "SSI/TML ($2bn)", F: 2000 }
+    ];
+
+    // 16-point Gauss-Hermite nodes (sqrt(2)*x_i) and normalized probability weights (w_i / sqrt(pi))
+    const GH_Z = [
+      -6.630878, -5.472226, -4.492955, -3.600874, -2.760245, -1.951980, -1.163829, -0.386761,
+       0.386761,  1.163829,  1.951980,  2.760245,  3.600874,  4.492955,  5.472226,  6.630878
+    ];
+    const GH_P = [
+      1.50051e-10, 8.58777e-8, 9.74415e-6, 3.55092e-4, 5.47376e-3, 4.02654e-2, 1.54251e-1, 2.99645e-1,
+      2.99645e-1,  1.54251e-1, 4.02654e-2, 5.47376e-3, 3.55092e-4, 9.74415e-6, 8.58777e-8, 1.50051e-10
+    ];
+    // 16-point Gauss-Legendre on [-1, 1]
+    const GL_X = [
+      -0.9894009, -0.9445750, -0.8656312, -0.7554044, -0.6178762, -0.4580168, -0.2816036, -0.0950125,
+       0.0950125,  0.2816036,  0.4580168,  0.6178762,  0.7554044,  0.8656312,  0.9445750,  0.9894009
+    ];
+    const GL_W = [
+      0.0271525, 0.0622535, 0.0951585, 0.1246290, 0.1495960, 0.1691565, 0.1826034, 0.1894506,
+      0.1894506, 0.1826034, 0.1691565, 0.1495960, 0.1246290, 0.0951585, 0.0622535, 0.0271525
+    ];
+    const BINOM_99 = [1, 99, 4851, 156849, 3764376]; // C(99, 0..4) for M=100, m=5
+
+    function normPdf(x) {
+      return 0.3989422804014327 * Math.exp(-0.5 * x * x);
+    }
+    function normCdf(x) {
+      if (x < -8.5) return 0.0;
+      if (x > 8.5) return 1.0;
+      const t = 1.0 / (1.0 + 0.2316419 * Math.abs(x));
+      const d = 0.3989422804014327 * Math.exp(-0.5 * x * x);
+      const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+      return x >= 0 ? 1.0 - p : p;
+    }
+
+    function kingmakersN(F, alpha, nRef, c = 1, gamma = 1) {
+      return Math.pow(c * gamma, alpha) * nRef * Math.pow(F / 100.0, -alpha);
+    }
+    function effectiveJudgments(n, rho) {
+      return n / (1.0 + (n - 1.0) * rho);
+    }
+    function absElasticity(n, rho, alpha) {
+      return alpha * (1.0 - rho) / (1.0 + (n - 1.0) * rho);
+    }
+    function thresholdFStar(alpha, rho, nRef) {
+      return 100.0 * Math.pow(nRef * rho, 1.0 / alpha);
+    }
+    function rhoEq(piY, piP, r) {
+      const u = 1.0 - r;
+      return piY / (piY + u * u * piP);
+    }
+    function precisionPi(n, piY, piP, r) {
+      const u = 1.0 - r;
+      const d = piY + u * piP;
+      return (n * d * d) / (n * piY + u * u * piP);
+    }
+    function ceilingPi(piY, piP, r) {
+      const u = 1.0 - r;
+      return Math.pow(piY + u * piP, 2) / piY;
+    }
+    function expectedGainQ(Pi) {
+      return LAMBDA_5_100 * Math.sqrt(Pi / (1.0 + Pi));
+    }
+    function requiredPilotDelta(n, piY, piP, r) {
+      const u = Math.max(1e-4, 1.0 - r);
+      const piBar0 = ceilingPi(piY, piP, r);
+      const A = n * u * u;
+      const B = u * (2.0 * n * piY - u * piBar0);
+      const C = n * piY * (piY - piBar0);
+      const disc = Math.max(0, B * B - 4.0 * A * C);
+      return (-B + Math.sqrt(disc)) / (2.0 * A) - piP;
+    }
+    function probWinnerFunded(Pi) {
+      if (Pi <= 0) return 0.05;
+      const tau = 1.0 / Math.sqrt(Pi);
+      const lower = -8.5;
+      let total = 0.0;
+      for (let i = 0; i < 16; i++) {
+        const z1 = GH_Z[i];
+        const cdfZ1 = Math.max(1e-15, normCdf(z1));
+        const cdfPow99 = Math.pow(cdfZ1, 99);
+        if (cdfPow99 < 1e-14) continue;
+        const half = 0.5 * (z1 - lower);
+        const mid = 0.5 * (z1 + lower);
+        for (let j = 0; j < 16; j++) {
+          const s1 = z1 + tau * GH_Z[j];
+          let pPlus = 0.0;
+          for (let k = 0; k < 16; k++) {
+            const x = mid + half * GL_X[k];
+            pPlus += GL_W[k] * normPdf(x) * normCdf((x - s1) / tau);
+          }
+          pPlus *= half;
+          const th = Math.min(1.0, Math.max(0.0, pPlus / cdfZ1));
+          const omt = 1.0 - th;
+          // Exact I_{1 - th}(95, 5) = sum_{r=0}^4 C(99, r) th^r (1-th)^(99-r)
+          let betainc = 0.0;
+          let thPow = 1.0;
+          for (let r = 0; r < 5; r++) {
+            betainc += BINOM_99[r] * thPow * Math.pow(omt, 99 - r);
+            thPow *= th;
+          }
+          total += GH_P[i] * GH_P[j] * cdfPow99 * betainc;
+        }
+      }
+      return Math.min(1.0, Math.max(0.0, 100.0 * total));
+    }
+
+    // Network Topologies
+    function coreCondF(nc, rho0, phi) {
+      if (nc <= 0) return 0;
+      const b = 1.0 - rho0;
+      const phiSafe = Math.min(phi, b - 0.02);
+      if (nc <= 1.0) return nc / b;
+      const a = 1.0 - rho0 - phiSafe;
+      return nc / (nc * phiSafe + a);
+    }
+    function corePeripheryNeff(nc, np, rho0, phi) {
+      const b = 1.0 - rho0;
+      const P = coreCondF(nc, rho0, phi) + Math.max(0, np) / b;
+      return P <= 0 ? 0 : 1.0 / (rho0 + 1.0 / P);
+    }
+    function multiCliqueNeff(nTot, rho0, phi) {
+      const sizes = [10, 14, 18, 24, 34];
+      const scales = [1.0, 0.8, 0.6, 0.4, 0.2];
+      let rem = nTot;
+      let P = 0.0;
+      for (let k = 0; k < 5; k++) {
+        const nk = Math.min(sizes[k], Math.max(0, rem));
+        rem -= nk;
+        P += coreCondF(nk, rho0, phi * scales[k]);
+      }
+      if (rem > 0) P += rem / (1.0 - rho0);
+      return P <= 0 ? 0 : 1.0 / (rho0 + 1.0 / P);
+    }
+    function cloudHubSpokeNeff(nTot, rho0, phi) {
+      const nh = Math.min(4.0, nTot);
+      const nc = Math.min(10.0, Math.max(0, nTot - 4.0));
+      const np = Math.max(0, nTot - 14.0);
+      const phiCloud = Math.min(1.0 - rho0 - 0.03, phi * 1.25);
+      const P = coreCondF(nh + 0.45 * nc, rho0, phiCloud) + coreCondF(0.55 * nc, rho0, phi * 0.9) + np / (1.0 - rho0);
+      return P <= 0 ? 0 : 1.0 / (rho0 + 1.0 / P);
+    }
+    function bachelierPut(mu, s, K) {
+      if (s <= 1e-9) return Math.max(0, K - mu);
+      const z = (K - mu) / s;
+      return (K - mu) * normCdf(z) + s * normPdf(z);
+    }
+
+    // =========================================================================
+    // Theme-Aware Vector SVG Line Chart Builder (12px+ accessible typography)
+    // =========================================================================
+    function themeColors() {
+      const cs = getComputedStyle(document.documentElement);
+      const get = (v, fb) => (cs.getPropertyValue(v) || "").trim() || fb;
+      return {
+        fg: get("--foreground", "#1f2937"),
+        muted: get("--muted-foreground", "#6b7280"),
+        border: get("--border", "#e5e7eb"),
+        c1: get("--chart-1", "#0072B2"),
+        c2: get("--chart-2", "#D55E00"),
+        c3: get("--chart-3", "#009E73"),
+        c4: get("--chart-4", "#CC79A7"),
+        primary: get("--primary", "#0072B2")
+      };
+    }
+
+    function buildSvgChart({
+      width = 480, height = 250, logX = false, xMin, xMax, yMin, yMax,
+      xTicks, yTicks, xLabel, yLabel, series, vLines = [], hLines = [], markers = []
+    }) {
+      const tc = themeColors();
+      const pad = { l: 50, r: 18, t: 16, b: 40 };
+      const pw = width - pad.l - pad.r;
+      const ph = height - pad.t - pad.b;
+
+      const mapX = (x) => {
+        const u = logX
+          ? (Math.log10(x) - Math.log10(xMin)) / (Math.log10(xMax) - Math.log10(xMin))
+          : (x - xMin) / (xMax - xMin);
+        return pad.l + Math.min(1, Math.max(0, u)) * pw;
+      };
+      const mapY = (y) => {
+        const u = (y - yMin) / (yMax - yMin);
+        return pad.t + ph - Math.min(1.04, Math.max(-0.02, u)) * ph;
+      };
+
+      let parts = [`<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto select-none" role="img" aria-label="${yLabel} vs ${xLabel}">`];
+
+      // Grid & ticks
+      for (const yt of yTicks) {
+        const py = mapY(yt.v);
+        parts.push(`<line x1="${pad.l}" y1="${py}" x2="${width - pad.r}" y2="${py}" stroke="${tc.border}" stroke-width="0.9" />`);
+        parts.push(`<text x="${pad.l - 6}" y="${py + 4}" text-anchor="end" fill="${tc.muted}" font-size="12">${yt.l}</text>`);
+      }
+      for (const xt of xTicks) {
+        const px = mapX(xt.v);
+        parts.push(`<line x1="${px}" y1="${pad.t}" x2="${px}" y2="${pad.t + ph}" stroke="${tc.border}" stroke-width="0.8" />`);
+        parts.push(`<text x="${px}" y="${pad.t + ph + 16}" text-anchor="middle" fill="${tc.muted}" font-size="12">${xt.l}</text>`);
+      }
+
+      // Reference lines
+      for (const hl of hLines) {
+        if (hl.y >= yMin && hl.y <= yMax) {
+          const py = mapY(hl.y);
+          parts.push(`<line x1="${pad.l}" y1="${py}" x2="${width - pad.r}" y2="${py}" stroke="${hl.color}" stroke-width="1.1" stroke-dasharray="3,3" />`);
+          if (hl.label) {
+            parts.push(`<text x="${width - pad.r - 4}" y="${py - 4}" text-anchor="end" fill="${tc.muted}" font-size="12">${hl.label}</text>`);
+          }
+        }
+      }
+      for (const vl of vLines) {
+        if (vl.x >= xMin && vl.x <= xMax) {
+          const px = mapX(vl.x);
+          parts.push(`<line x1="${px}" y1="${pad.t}" x2="${px}" y2="${pad.t + ph}" stroke="${vl.color}" stroke-width="1.3" stroke-dasharray="4,3" />`);
+          if (vl.label) {
+            parts.push(`<text x="${Math.min(width - pad.r - 4, px + 5)}" y="${pad.t + 13}" text-anchor="${px > width * 0.72 ? 'end' : 'start'}" fill="${vl.color}" font-size="12">${vl.label}</text>`);
+          }
+        }
+      }
+
+      // Series paths
+      for (const s of series) {
+        const d = s.pts.map((p, idx) => `${idx === 0 ? "M" : "L"}${mapX(p[0]).toFixed(1)},${mapY(p[1]).toFixed(1)}`).join(" ");
+        const dash = s.dash ? `stroke-dasharray="${s.dash}"` : "";
+        parts.push(`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2.2}" ${dash} />`);
+      }
+
+      // Point markers
+      for (const m of markers) {
+        if (m.x >= xMin && m.x <= xMax && m.y >= yMin && m.y <= yMax) {
+          const cx = mapX(m.x);
+          const cy = mapY(m.y);
+          if (m.diamond) {
+            parts.push(`<polygon points="${cx},${cy - 4.5} ${cx + 4.5},${cy} ${cx},${cy + 4.5} ${cx - 4.5},${cy}" fill="var(--card, #fff)" stroke="${m.color}" stroke-width="1.4"><title>${m.title || ""}</title></polygon>`);
+          } else {
+            parts.push(`<circle cx="${cx}" cy="${cy}" r="${m.r || 4.2}" fill="${m.color}"><title>${m.title || ""}</title></circle>`);
+          }
+        }
+      }
+
+      // Axes frame & titles
+      parts.push(`<line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${pad.t + ph}" stroke="${tc.fg}" stroke-width="1" />`);
+      parts.push(`<line x1="${pad.l}" y1="${pad.t + ph}" x2="${width - pad.r}" y2="${pad.t + ph}" stroke="${tc.fg}" stroke-width="1" />`);
+      parts.push(`<text x="${pad.l + pw / 2}" y="${height - 4}" text-anchor="middle" fill="${tc.fg}" font-size="12">${xLabel}</text>`);
+      parts.push(`<text transform="translate(14, ${pad.t + ph / 2}) rotate(-90)" text-anchor="middle" fill="${tc.fg}" font-size="12">${yLabel}</text>`);
+
+      // Inline compact legend
+      let lx = pad.l + 8;
+      let ly = pad.t + 13;
+      for (const s of series) {
+        if (!s.label) continue;
+        const dash = s.dash ? `stroke-dasharray="${s.dash}"` : "";
+        parts.push(`<line x1="${lx}" y1="${ly - 4}" x2="${lx + 16}" y2="${ly - 4}" stroke="${s.color}" stroke-width="2.2" ${dash} />`);
+        parts.push(`<text x="${lx + 20}" y="${ly}" fill="${tc.fg}" font-size="12">${s.label}</text>`);
+        ly += 15;
+      }
+
+      parts.push(`</svg>`);
+      return parts.join("");
+    }
+
+    // =========================================================================
+    // State Read & Full Dashboard Update
+    // =========================================================================
+    function getParams() {
+      const logF = parseFloat(document.getElementById("sl-F").value);
+      return {
+        F: Math.pow(10, logF),
+        alpha: parseFloat(document.getElementById("sl-alpha").value),
+        rho0: parseFloat(document.getElementById("sl-rho0").value),
+        phi: parseFloat(document.getElementById("sl-phi").value),
+        r: parseFloat(document.getElementById("sl-r").value),
+        piY: parseFloat(document.getElementById("sl-piy").value),
+        piP: 1.0,
+        delta: parseFloat(document.getElementById("sl-delta").value),
+        nRef: parseFloat(document.getElementById("sl-nref").value)
+      };
+    }
+
+    function renderAll() {
+      const p = getParams();
+      const tc = themeColors();
+
+      // Format slider labels
+      document.getElementById("val-F").textContent = p.F >= 1000 ? `$${(p.F / 1000).toFixed(2)}bn` : `$${Math.round(p.F)}m`;
+      document.getElementById("val-alpha").textContent = p.alpha.toFixed(2);
+      document.getElementById("val-rho0").textContent = p.rho0.toFixed(2);
+      document.getElementById("val-phi").textContent = p.phi.toFixed(2);
+      document.getElementById("val-r").textContent = p.r.toFixed(2);
+      document.getElementById("val-piy").textContent = p.piY.toFixed(2);
+      document.getElementById("val-delta").textContent = `+${Math.round(p.delta * 100)}%`;
+      document.getElementById("val-nref").textContent = `${Math.round(p.nRef)}`;
+
+      // Core KPIs
+      const nCur = Math.max(1.0, kingmakersN(p.F, p.alpha, p.nRef));
+      const nSyn = kingmakersN(p.F, p.alpha, p.nRef, 5, 0.7);
+      const neffCur = effectiveJudgments(nCur, p.rho0);
+      const ceilRho = 1.0 / p.rho0;
+      const fStar = thresholdFStar(p.alpha, p.rho0, p.nRef);
+      const elastCur = absElasticity(nCur, p.rho0, p.alpha);
+
+      const rhoEndog = rhoEq(p.piY, p.piP, p.r);
+      const piCur = precisionPi(nCur, p.piY, p.piP, p.r);
+      const piCeil = ceilingPi(p.piY, p.piP, p.r);
+      const piEff = p.piY + nCur * p.piP;
+
+      const unfundedCur = (1.0 - probWinnerFunded(piCur)) * 100.0;
+      const unfundedEff = (1.0 - probWinnerFunded(piEff)) * 100.0;
+      const deltaStarPct = requiredPilotDelta(nCur, p.piY, p.piP, p.r) * 100.0;
+
+      const r0Corr = Math.sqrt(piCur / (1.0 + piCur));
+      const piPilot = precisionPi(nCur, p.piY, p.piP + p.delta, p.r);
+      const r1Corr = Math.sqrt(piPilot / (1.0 + piPilot));
+      const tauMonths = (Math.log(r1Corr / Math.max(1e-12, r0Corr)) / 0.25) * 12.0;
+
+      document.getElementById("kpi-n").textContent = nCur.toFixed(2);
+      document.getElementById("kpi-n-sub").textContent = `Syndicate (5): ${nSyn.toFixed(1)}`;
+      document.getElementById("kpi-neff").textContent = neffCur.toFixed(2);
+      document.getElementById("kpi-ceil-sub").textContent = `${((neffCur / ceilRho) * 100).toFixed(1)}% of ceiling ${ceilRho.toFixed(1)}`;
+      document.getElementById("kpi-fstar").textContent = fStar >= 1000 ? `$${(fStar / 1000).toFixed(2)}bn` : `$${Math.round(fStar)}m`;
+      document.getElementById("kpi-elast-sub").textContent = `|ε(F)| = ${elastCur.toFixed(2)}`;
+      document.getElementById("kpi-pi").textContent = `Π = ${piCur.toFixed(2)}`;
+      document.getElementById("kpi-rho-sub").textContent = `ρ(r) = ${rhoEndog.toFixed(2)} | Π̄ = ${piCeil.toFixed(2)}`;
+      document.getElementById("kpi-unfunded").textContent = `${unfundedCur.toFixed(1)}%`;
+      document.getElementById("kpi-eff-sub").textContent = `vs. ${unfundedEff.toFixed(1)}% efficient pool`;
+      document.getElementById("kpi-pilot").textContent = `+${deltaStarPct.toFixed(1)}%`;
+      document.getElementById("kpi-tau-sub").textContent = `Max wait τ* = ${tauMonths.toFixed(1)} mos`;
+
+      // Grid over F in [100, 5000]
+      const fGrid = [];
+      for (let i = 0; i <= 70; i++) fGrid.push(100.0 * Math.pow(50.0, i / 70));
+
+      // Tab 1 Charts
+      const neffPts = fGrid.map((f) => [f, effectiveJudgments(kingmakersN(f, p.alpha, p.nRef), p.rho0)]);
+      const neffSyndPts = fGrid.map((f) => [f, effectiveJudgments(kingmakersN(f, p.alpha, p.nRef, 5, 0.7), p.rho0)]);
+      const dealMarkers = DEALS.map((d) => ({
+        x: d.F,
+        y: effectiveJudgments(kingmakersN(d.F, p.alpha, p.nRef), p.rho0),
+        color: tc.c2,
+        diamond: true,
+        title: `${d.name}: F=$${d.F}m`
+      }));
+      dealMarkers.push({ x: p.F, y: neffCur, color: tc.c1, r: 5, title: `Selected F=$${Math.round(p.F)}m` });
+
+      const yMax1 = Math.max(6.0, Math.min(22.0, Math.ceil(ceilRho * 1.15)));
+      document.getElementById("svg-fig12a").innerHTML = buildSvgChart({
+        logX: true, xMin: 100, xMax: 5000, yMin: 0, yMax: yMax1,
+        xTicks: [{ v: 100, l: "100" }, { v: 300, l: "300" }, { v: 1000, l: "1,000" }, { v: 3000, l: "3,000" }],
+        yTicks: [0, 0.25, 0.5, 0.75, 1].map((u) => ({ v: u * yMax1, l: (u * yMax1).toFixed(1) })),
+        xLabel: "Experiment cost F ($ millions, log scale)",
+        yLabel: "Effective judgments n_eff",
+        series: [
+          { pts: neffPts, color: tc.c1, label: `Solo n_eff (α=${p.alpha.toFixed(2)}, ρ₀=${p.rho0.toFixed(2)})` },
+          { pts: neffSyndPts, color: tc.c3, dash: "5,3", label: "Syndicates of 5 (γ=0.7)" }
+        ],
+        hLines: [{ y: ceilRho, color: tc.c1, label: `ceiling 1/ρ₀ = ${ceilRho.toFixed(1)}` }],
+        vLines: [
+          { x: fStar, color: tc.c2, label: `F* ($${Math.round(fStar)}m)` },
+          { x: p.F, color: tc.muted }
+        ],
+        markers: dealMarkers
+      });
+
+      const elastPts = fGrid.map((f) => [f, absElasticity(kingmakersN(f, p.alpha, p.nRef), p.rho0, p.alpha)]);
+      const yMaxE = Math.max(1.2, Math.ceil(p.alpha * 10) / 10 + 0.15);
+      document.getElementById("svg-fig2b").innerHTML = buildSvgChart({
+        logX: true, xMin: 100, xMax: 5000, yMin: 0, yMax: yMaxE,
+        xTicks: [{ v: 100, l: "100" }, { v: 300, l: "300" }, { v: 1000, l: "1,000" }, { v: 3000, l: "3,000" }],
+        yTicks: [0, 0.33, 0.66, 1.0].map((u) => ({ v: u * yMaxE, l: (u * yMaxE).toFixed(2) })),
+        xLabel: "Experiment cost F ($ millions, log scale)",
+        yLabel: "Elasticity |ε(F)|",
+        series: [{ pts: elastPts, color: tc.c2, label: "|ε(F)| info lost per 1% rise in F" }],
+        hLines: [{ y: p.alpha * (1.0 - p.rho0), color: tc.muted, label: `bound α(1−ρ₀) = ${(p.alpha * (1 - p.rho0)).toFixed(2)}` }],
+        vLines: [{ x: fStar, color: tc.c2, label: "F*" }],
+        markers: [{ x: p.F, y: elastCur, color: tc.c2, r: 5 }]
+      });
+
+      // Tab 2: Beauty Contest & Policy Table
+      const rGrid = [];
+      for (let i = 0; i <= 50; i++) rGrid.push(i * 0.019);
+      const piVsR = rGrid.map((rv) => [rv, precisionPi(nCur, p.piY, p.piP, rv)]);
+      const ceilVsR = rGrid.map((rv) => [rv, ceilingPi(p.piY, p.piP, rv)]);
+      const yMax3 = Math.min(25, Math.max(8, Math.ceil(Math.max(piEff, ceilingPi(p.piY, p.piP, 0)) * 1.08)));
+
+      document.getElementById("svg-fig3b").innerHTML = buildSvgChart({
+        logX: false, xMin: 0, xMax: 0.95, yMin: 0, yMax: yMax3,
+        xTicks: [{ v: 0, l: "0.0" }, { v: 0.25, l: "0.25" }, { v: 0.5, l: "0.50" }, { v: 0.75, l: "0.75" }, { v: 0.95, l: "0.95" }],
+        yTicks: [0, 0.25, 0.5, 0.75, 1].map((u) => ({ v: u * yMax3, l: (u * yMax3).toFixed(1) })),
+        xLabel: "Next-round financing risk weight r",
+        yLabel: "Market ranking precision Π",
+        series: [
+          { pts: piVsR, color: tc.c1, label: `Avg. valuation Π(n=${nCur.toFixed(1)})` },
+          { pts: ceilVsR, color: tc.c2, dash: "5,3", label: "Ceiling Π̄ (n → ∞)" }
+        ],
+        hLines: [{ y: piEff, color: tc.muted, label: `Efficient pool = ${piEff.toFixed(1)}` }],
+        vLines: [{ x: p.r, color: tc.c1 }],
+        markers: [{ x: p.r, y: piCur, color: tc.c1, r: 5 }]
+      });
+
+      const nGrid = [];
+      for (let nv = 1; nv <= 60; nv += 1.5) nGrid.push(nv);
+      const baseN = nGrid.map((nv) => [nv, precisionPi(nv, p.piY, p.piP, p.r)]);
+      const pilotN = nGrid.map((nv) => [nv, precisionPi(nv, p.piY, p.piP + p.delta, p.r)]);
+      const bg2xN = nGrid.map((nv) => [nv, precisionPi(nv, 2.0 * p.piY, p.piP, p.r)]);
+      const ceilPilot = ceilingPi(p.piY, p.piP + p.delta, p.r);
+      const yMax4 = Math.max(8, Math.ceil(Math.max(ceilPilot, piCeil) * 1.08));
+
+      document.getElementById("svg-fig4").innerHTML = buildSvgChart({
+        logX: false, xMin: 1, xMax: 60, yMin: 0, yMax: yMax4,
+        xTicks: [{ v: 1, l: "1" }, { v: 15, l: "15" }, { v: 30, l: "30" }, { v: 45, l: "45" }, { v: 60, l: "60" }],
+        yTicks: [0, 0.25, 0.5, 0.75, 1].map((u) => ({ v: u * yMax4, l: (u * yMax4).toFixed(1) })),
+        xLabel: "Number of kingmakers n",
+        yLabel: "Ranking precision Π(n)",
+        series: [
+          { pts: baseN, color: tc.c1, label: "Baseline" },
+          { pts: pilotN, color: tc.c2, dash: "5,3", label: `Pilot compute (+${Math.round(p.delta * 100)}% π_p)` },
+          { pts: bg2xN, color: tc.c3, dash: "2,3", label: "Sharper background (2× π_y)" }
+        ],
+        hLines: [{ y: piCeil, color: tc.c1, label: `Baseline Π̄ = ${piCeil.toFixed(1)}` }],
+        markers: [{ x: Math.min(60, nCur), y: piCur, color: tc.c1, r: 4.5 }]
+      });
+
+      // Live Corollary 2 Table
+      const nSub50 = Math.max(1.0, kingmakersN(0.5 * p.F, p.alpha, p.nRef));
+      const rows = [
+        { name: "Status quo", n: nCur, pi: piCur, ceil: piCeil },
+        { name: "(a) Syndication of 5 (γ = 0.7)", n: Math.max(1, nSyn), pi: precisionPi(Math.max(1, nSyn), p.piY, p.piP, p.r), ceil: piCeil },
+        { name: "(b) 50% full-scale compute subsidy", n: nSub50, pi: precisionPi(nSub50, p.piY, p.piP, p.r), ceil: piCeil },
+        { name: "Asymptotic headcount bound (n → ∞)", n: Infinity, pi: piCeil, ceil: piCeil },
+        { name: `(c) Public pilot compute (+${Math.round(p.delta * 100)}% π_p)`, n: nCur, pi: piPilot, ceil: ceilPilot },
+        { name: "(d) Public leaderboard (2× π_y)", n: nCur, pi: precisionPi(nCur, 2 * p.piY, p.piP, p.r), ceil: ceilingPi(2 * p.piY, p.piP, p.r) }
+      ];
+      document.getElementById("policy-tbody").innerHTML = rows.map((rw) => {
+        const qGain = expectedGainQ(rw.pi);
+        const unf = (1.0 - probWinnerFunded(rw.pi)) * 100.0;
+        const nTxt = Number.isFinite(rw.n) ? rw.n.toFixed(1) : "∞";
+        return `<tr>
+          <td class="py-2 px-3 font-sans">${rw.name}</td>
+          <td class="py-2 px-3 text-right">${nTxt}</td>
+          <td class="py-2 px-3 text-right">${rw.pi.toFixed(2)}</td>
+          <td class="py-2 px-3 text-right">${rw.ceil.toFixed(2)}</td>
+          <td class="py-2 px-3 text-right">${qGain.toFixed(4)}</td>
+          <td class="py-2 px-3 text-right">${unf.toFixed(2)}%</td>
+        </tr>`;
+      }).join("");
+
+      // Tab 3: Network Topologies
+      const fMaxNet = Math.min(5000, 100.0 * Math.pow(p.nRef, 1.0 / p.alpha));
+      const fNetGrid = [];
+      for (let i = 0; i <= 60; i++) fNetGrid.push(100.0 * Math.pow(fMaxNet / 100.0, i / 60));
+
+      const avgRho = (45 * (p.rho0 + Math.min(p.phi, 1 - p.rho0 - 0.02)) + (4950 - 45) * p.rho0) / 4950;
+      const cpCurve = fNetGrid.map((f) => {
+        const nt = kingmakersN(f, p.alpha, p.nRef);
+        return [f, corePeripheryNeff(Math.min(10, nt), Math.max(0, nt - 10), p.rho0, p.phi)];
+      });
+      const cliqueCurve = fNetGrid.map((f) => [f, multiCliqueNeff(kingmakersN(f, p.alpha, p.nRef), p.rho0, p.phi)]);
+      const cloudCurve = fNetGrid.map((f) => [f, cloudHubSpokeNeff(kingmakersN(f, p.alpha, p.nRef), p.rho0, p.phi)]);
+      const homogCurve = fNetGrid.map((f) => [f, effectiveJudgments(kingmakersN(f, p.alpha, p.nRef), avgRho)]);
+
+      const fCoreOnly = 100.0 * Math.pow(p.nRef / 10.0, 1.0 / p.alpha);
+      const yMax5 = Math.max(5.2, Math.ceil((1.0 / p.rho0) * 1.05));
+      document.getElementById("svg-fig5").innerHTML = buildSvgChart({
+        logX: true, xMin: 100, xMax: Math.max(1200, fMaxNet), yMin: 0, yMax: yMax5,
+        xTicks: [{ v: 100, l: "100" }, { v: 300, l: "300" }, { v: 1000, l: "1,000" }, { v: 3000, l: "3,000" }],
+        yTicks: [0, 0.25, 0.5, 0.75, 1].map((u) => ({ v: u * yMax5, l: (u * yMax5).toFixed(1) })),
+        xLabel: "Experiment cost F ($ millions, log scale)",
+        yLabel: "Network effective judgments n_eff(R)",
+        series: [
+          { pts: homogCurve, color: tc.muted, dash: "6,2,2,2", label: "Homogeneous avg. ρ̄" },
+          { pts: cliqueCurve, color: tc.c3, dash: "5,3", label: "Multi-Community Cliques" },
+          { pts: cpCurve, color: tc.c1, label: "Core-Periphery (Prop. 8)" },
+          { pts: cloudCurve, color: tc.c2, dash: "2,2.5", label: "Cloud Hub-and-Spoke (FTC)" }
+        ],
+        vLines: [{ x: fCoreOnly, color: tc.c1, label: `Core-only $${Math.round(fCoreOnly)}m` }]
+      });
+
+      const curCP = corePeripheryNeff(Math.min(10, nCur), Math.max(0, nCur - 10), p.rho0, p.phi);
+      const curClique = multiCliqueNeff(nCur, p.rho0, p.phi);
+      const curCloud = cloudHubSpokeNeff(nCur, p.rho0, p.phi);
+      const curHomog = effectiveJudgments(nCur, avgRho);
+
+      document.getElementById("network-cards").innerHTML = [
+        { t: "Core-Periphery (Prop. 8)", v: curCP, ratio: curHomog / Math.max(1e-6, curCP) },
+        { t: "Cloud Hub-and-Spoke (FTC)", v: curCloud, ratio: curHomog / Math.max(1e-6, curCloud) },
+        { t: "Multi-Community VC Cliques", v: curClique, ratio: curHomog / Math.max(1e-6, curClique) },
+        { t: "Homogeneous Avg-ρ̄ Model", v: curHomog, ratio: 1.0 }
+      ].map((c) => `
+        <div class="border border-[var(--border)] rounded-lg p-2.5">
+          <div class="text-[var(--muted-foreground)]">${c.t}</div>
+          <div class="text-sm font-semibold font-mono tabular-nums mt-0.5">n_eff = ${c.v.toFixed(2)}</div>
+          <div class="text-xs text-[var(--muted-foreground)]">Avg-ρ̄ overstatement: ${c.ratio.toFixed(2)}×</div>
+        </div>
+      `).join("");
+
+      // Tab 4: Section VII Extensions
+      const dGrid = [];
+      for (let d = 0.05; d <= 1.501; d += 0.05) dGrid.push(d);
+      const tauCurveCur = dGrid.map((d) => {
+        const p0 = precisionPi(nCur, p.piY, p.piP, p.r);
+        const p1 = precisionPi(nCur, p.piY, p.piP + d, p.r);
+        const t = (0.5 * Math.log((p1 * (1 + p0)) / (p0 * (1 + p1))) / 0.25) * 12.0;
+        return [d * 100, t];
+      });
+      const tauCurveR05 = dGrid.map((d) => {
+        const p0 = precisionPi(nCur, p.piY, p.piP, 0.5);
+        const p1 = precisionPi(nCur, p.piY, p.piP + d, 0.5);
+        const t = (0.5 * Math.log((p1 * (1 + p0)) / (p0 * (1 + p1))) / 0.25) * 12.0;
+        return [d * 100, t];
+      });
+      const yMaxTau = Math.max(4.0, tauCurveCur[tauCurveCur.length - 1][1] * 1.15, tauCurveR05[tauCurveR05.length - 1][1] * 1.15);
+
+      document.getElementById("svg-ext-speed").innerHTML = buildSvgChart({
+        logX: false, xMin: 5, xMax: 150, yMin: 0, yMax: yMaxTau,
+        xTicks: [{ v: 10, l: "10%" }, { v: 50, l: "50%" }, { v: 100, l: "100%" }, { v: 150, l: "150%" }],
+        yTicks: [0, 0.33, 0.66, 1].map((u) => ({ v: u * yMaxTau, l: (u * yMaxTau).toFixed(1) })),
+        xLabel: "Pilot diligence precision boost Δ/π_p (%)",
+        yLabel: "Critical wait τ* (months, λ=0.25/yr)",
+        series: [
+          { pts: tauCurveCur, color: tc.c1, label: `Current r = ${p.r.toFixed(2)}` },
+          { pts: tauCurveR05, color: tc.c2, dash: "5,3", label: "Benchmark r = 0.50" }
+        ],
+        markers: [{ x: p.delta * 100, y: tauMonths, color: tc.c1, r: 5 }]
+      });
+
+      // Staged real options decomposition across F
+      const fOptGrid = [];
+      for (let i = 0; i <= 50; i++) fOptGrid.push(100.0 * Math.pow(30.0, i / 50));
+      const psi = 0.12;
+      const selGainCurve = [];
+      const totGainCurve = [];
+      for (const fv of fOptGrid) {
+        const nUp = Math.max(1.0, kingmakersN(fv, p.alpha, p.nRef));
+        const nSt = Math.max(1.0, kingmakersN(psi * fv, p.alpha, p.nRef));
+        const piU = precisionPi(nUp, p.piY, p.piP, p.r);
+        const piS = precisionPi(nSt, p.piY, p.piP + p.delta, p.r);
+        const muU = 650.0 * expectedGainQ(piU);
+        const muS = 650.0 * expectedGainQ(piS);
+        const dSel = muS - muU;
+        const varRem = 1.0 / (1.0 + piS);
+        const sRev = Math.sqrt(650 * 650 * (varRem * varRem / (varRem + 0.5)) + 600 * 600 * (2.0 / 3.0));
+        const dOpt = bachelierPut(muS, sRev, (1.0 - psi) * fv);
+        selGainCurve.push([fv, dSel]);
+        totGainCurve.push([fv, dSel + dOpt]);
+      }
+      const yMaxOpt = Math.max(250, totGainCurve[totGainCurve.length - 1][1] * 1.08);
+      document.getElementById("svg-ext-options").innerHTML = buildSvgChart({
+        logX: true, xMin: 100, xMax: 3000, yMin: 0, yMax: yMaxOpt,
+        xTicks: [{ v: 100, l: "100" }, { v: 300, l: "300" }, { v: 1000, l: "1,000" }, { v: 3000, l: "3,000" }],
+        yTicks: [0, 0.33, 0.66, 1].map((u) => ({ v: u * yMaxOpt, l: `$${Math.round(u * yMaxOpt)}m` })),
+        xLabel: "Experiment cost F ($ millions, log scale)",
+        yLabel: "Staged pilot welfare gain ($m / slot)",
+        series: [
+          { pts: selGainCurve, color: tc.c1, dash: "5,3", label: "Ex-ante pilot selection gain" },
+          { pts: totGainCurve, color: tc.c2, label: "Selection + Abandonment Put Option" }
+        ],
+        vLines: [{ x: Math.min(3000, p.F), color: tc.muted }]
+      });
+    }
+
+    // =========================================================================
+    // Accessible Tab Management, Presets, Slider Progress & Theme Change Sync
+    // =========================================================================
+    const tablist = document.getElementById("main-tablist");
+    const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+    const panels = tabs.map((t) => document.getElementById(t.id.replace("tab-", "panel-")));
+
+    function selectTab(targetTab, moveFocus = false) {
+      for (let i = 0; i < tabs.length; i++) {
+        const isSel = tabs[i] === targetTab;
+        tabs[i].setAttribute("aria-selected", String(isSel));
+        tabs[i].toggleAttribute("focusgroupstart", isSel);
+        tabs[i].tabIndex = isSel ? 0 : -1;
+        if (isSel) {
+          panels[i].removeAttribute("hidden");
+          panels[i].tabIndex = 0;
+        } else {
+          panels[i].hidden = "until-found";
+          panels[i].removeAttribute("tabindex");
+        }
+      }
+      if (moveFocus) targetTab.focus();
+      targetTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+
+    tabs.forEach((tab, idx) => {
+      tab.tabIndex = idx === 0 ? 0 : -1;
+      tab.addEventListener("click", () => selectTab(tab, false));
+      panels[idx].addEventListener("beforematch", () => selectTab(tab, false));
+    });
+
+    // Keyboard roving focus fallback when native focusgroup is unavailable
+    if (!Object.hasOwn(HTMLElement.prototype, "focusGroup")) {
+      tablist.addEventListener("keydown", (e) => {
+        const curIdx = tabs.indexOf(document.activeElement);
+        if (curIdx === -1) return;
+        let nextIdx = curIdx;
+        if (e.key === "ArrowRight") nextIdx = (curIdx + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = tabs.length - 1;
+        else return;
+        e.preventDefault();
+        selectTab(tabs[nextIdx], true);
+      });
+    }
+
+    // Scroll edge fade IntersectionObserver fallback
+    if (!CSS.supports("animation-timeline", "scroll()")) {
+      const first = tablist.firstElementChild;
+      const last = tablist.lastElementChild;
+      if (first && last) {
+        const obs = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            tablist.classList.toggle(entry.target === first ? "more-start" : "more-end", entry.intersectionRatio < 1);
+          }
+        }, { root: tablist, threshold: 1, rootMargin: "1px" });
+        obs.observe(first);
+        obs.observe(last);
+      }
+    }
+
+    // Slider input handlers + Webkit fallback progress fill
+    const supportsAccent = CSS.supports("accent-color", "auto");
+    document.querySelectorAll('input[type="range"]').forEach((sl) => {
+      const syncProgress = () => {
+        if (!supportsAccent) {
+          const min = parseFloat(sl.min);
+          const max = parseFloat(sl.max);
+          const pct = ((parseFloat(sl.value) - min) / (max - min)) * 100;
+          sl.style.setProperty("--progress", `${pct}%`);
+        }
+      };
+      syncProgress();
+      sl.addEventListener("input", () => {
+        syncProgress();
+        renderAll();
+      });
+    });
+
+    // Presets
+    const PRESETS = {
+      baseline: { F: 3.0, alpha: 1.25, rho0: 0.20, phi: 0.30, r: 0.00, piy: 0.25, delta: 0.50, nref: 100 },
+      q12026:   { F: 3.301, alpha: 1.10, rho0: 0.20, phi: 0.30, r: 0.00, piy: 0.25, delta: 0.50, nref: 100 },
+      beauty:   { F: 3.0, alpha: 1.25, rho0: 0.20, phi: 0.30, r: 0.50, piy: 0.25, delta: 0.50, nref: 100 },
+      nairr:    { F: 2.8, alpha: 1.25, rho0: 0.20, phi: 0.30, r: 0.00, piy: 0.25, delta: 0.75, nref: 100 }
+    };
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cfg = PRESETS[btn.dataset.preset];
+        if (!cfg) return;
+        document.getElementById("sl-F").value = cfg.F;
+        document.getElementById("sl-alpha").value = cfg.alpha;
+        document.getElementById("sl-rho0").value = cfg.rho0;
+        document.getElementById("sl-phi").value = cfg.phi;
+        document.getElementById("sl-r").value = cfg.r;
+        document.getElementById("sl-piy").value = cfg.piy;
+        document.getElementById("sl-delta").value = cfg.delta;
+        document.getElementById("sl-nref").value = cfg.nref;
+        renderAll();
+      });
+    });
+
+    // Mobile slider collapse toggle
+    document.getElementById("toggle-controls").addEventListener("click", () => {
+      document.getElementById("sliders-grid").classList.toggle("hidden");
+    });
+
+    window.addEventListener("themechange", renderAll);
+    renderAll();
+  </script>
+</body>
+</html>

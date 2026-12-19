@@ -1,0 +1,13 @@
+period,year_numeric,total_funds,top_k_count,top_k_capital_share,total_commitments_usd_bn,unit_type,source_note
+2015,2015.0,512,10,0.165,36.2,funds,NVCA Historical Yearbook benchmark
+2016,2016.0,534,10,0.172,41.8,funds,NVCA Historical Yearbook benchmark
+2017,2017.0,558,10,0.158,38.9,funds,NVCA Historical Yearbook benchmark
+2018,2018.0,615,10,0.184,58.4,funds,NVCA Historical Yearbook benchmark
+2019,2019.0,640,10,0.179,56.1,funds,NVCA Historical Yearbook benchmark
+2020,2020.0,695,10,0.195,86.7,funds,NVCA Historical Yearbook benchmark
+2021,2021.0,585,10,0.130,154.1,funds,"NVCA 2026 Yearbook (cited in Appendix B: top-ten share 13%, alpha=2.01)"
+2022,2022.0,610,10,0.238,172.5,funds,NVCA Historical Yearbook mega-fund wave
+2023,2023.0,540,10,0.265,81.4,funds,NVCA Historical Yearbook consolidation
+2024,2024.0,562,10,0.298,79.8,funds,NVCA Historical Yearbook AI mega-funds
+2025,2025.0,585,10,0.329,67.0,funds,"NVCA 2026 Yearbook (cited in Section II & Appendix B: 10/585 raised 32.9%, alpha=1.38)"
+2026-Q1,2026.2,172,5,0.731,47.8,firms,"PitchBook-NVCA Q1 2026 Venture Monitor (cited in Section II & Appendix B: 5/172 raised 73.1%, alpha=1.10)"
