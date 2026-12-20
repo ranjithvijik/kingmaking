@@ -1,5 +1,5 @@
 {
-  "run_id": "1bc5ab42c1af",
+  "run_id": "28c24ae19f91",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,9 +38,9 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "1bc5ab42c1af",
+    "run_id": "28c24ae19f91",
     "config_fingerprint": "9b627e2f73851d60",
-    "git_revision": "4b156bf3d97d",
+    "git_revision": "9811f025692f",
     "git_dirty": true,
     "python_version": "3.12.8",
     "packages": {
@@ -52,7 +52,7 @@
       "PyMuPDF": "1.26.4"
     },
     "dataset_sha256": {
-      "frontier_ai_rounds.csv": "a51713a1fc01b5e7a41be484254ee122ed73a1ac03cb89f7fab6cd176b72e2a3",
+      "frontier_ai_rounds.csv": "e7ab7bf0f7dd2d6912f51faca60521c662d0c18a49e53be8ab95628c86d86da1",
       "nvca_observed_moments.csv": "3be27d4a2ddf75ca3a77d89e05a016af32823bdf114c71c5e82726f65b64cad4",
       "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920"
     },
@@ -4430,6 +4430,7 @@
       "n_deals": 17,
       "n_verified_single_rounds": 15,
       "n_quarantined_multi_round": 2,
+      "n_sec_form_d_corroborated": 3,
       "n_distinct_companies_single_round": 11,
       "n_distinct_companies_strict_pre_tech": 8,
       "n_cited_in_paper": 4,
@@ -4441,14 +4442,57 @@
       "n_with_prior_technical_evidence": 5,
       "n_disclosed_priced_valuations": 10,
       "n_present_https_source_urls": 17,
-      "pre_product_classification_rule": "Records pre-commercial frontier AI financings with mandatory single_round, instrument_type, date_precision, and 4-level technical_evidence_status fields; combined multi-tranche announcements (single_round=False) are quarantined from single-round summary estimates.",
-      "measurement_caveat_round_vs_experiment_cost": "Observed fundraising round size exceeds the cost F of the first informative experiment whenever proceeds also finance multi-year compute reservations, research payroll, data acquisition, and follow-on training runs.",
+      "sample_restriction_robustness": {
+        "verified_single_rounds": {
+          "n_transactions": 15,
+          "n_companies": 11,
+          "median_usd_m": 220.0,
+          "n_above_paper_F_star": 2
+        },
+        "strict_no_prior_technical_disclosure": {
+          "n_transactions": 10,
+          "n_companies": 8,
+          "median_usd_m": 166.5,
+          "n_above_paper_F_star": 2
+        },
+        "priced_equity_no_prior_disclosure": {
+          "n_transactions": 9,
+          "n_companies": 7,
+          "median_usd_m": 113.0,
+          "n_above_paper_F_star": 2
+        },
+        "first_listed_single_round_per_company": {
+          "n_transactions": 11,
+          "n_companies": 11,
+          "median_usd_m": 214.0,
+          "n_above_paper_F_star": 1
+        },
+        "first_listed_no_prior_disclosure_per_company": {
+          "n_transactions": 8,
+          "n_companies": 8,
+          "median_usd_m": 166.5,
+          "n_above_paper_F_star": 1
+        },
+        "strict_no_disclosure_excluding_2bn_firms": {
+          "n_transactions": 7,
+          "n_companies": 6,
+          "median_usd_m": 105.0,
+          "n_above_paper_F_star": 0
+        }
+      },
+      "pre_product_classification_rule": "Records pre-commercial frontier AI financings with mandatory single_round, instrument_type, date_precision, SEC Form D first-sale / amount-sold fields, prior technical disclosure dates, and 4-level technical_evidence_status; combined multi-tranche announcements (single_round=False) are quarantined from single-round summary estimates.",
+      "measurement_caveat_round_vs_experiment_cost": "Cash proceeds from a single round bound first-experiment cash spending from that financing only under the maintained assumption that the round self-finances the entire experiment: multi-year payroll and follow-on training runs push proceeds above F, whereas prior cash reserves, compute subsidies, noncash infrastructure contributions, and investment-linked cloud commitments (FTC 2025) can allow total economic experiment cost to exceed cash round proceeds.",
       "null_counts_by_column": {
         "deal_id": 0,
         "company": 0,
         "round_type": 0,
         "date": 0,
         "date_precision": 0,
+        "sec_first_sale_date": 14,
+        "sec_form_d_sold_usd_millions": 14,
+        "sec_filing_url": 14,
+        "prior_technical_disclosure_date": 12,
+        "prior_technical_evidence_url": 12,
         "amount_usd_millions": 0,
         "valuation_usd_millions": 7,
         "category": 0,
@@ -4479,7 +4523,12 @@
         "company": "Mistral AI",
         "round_type": "Seed",
         "date": "2023-06",
-        "date_precision": "close_month",
+        "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 113.0,
         "valuation_usd_millions": 260.0,
         "category": "Foundation LLM",
@@ -4508,6 +4557,11 @@
         "round_type": "Seed (Combined)",
         "date": "2023-08",
         "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 126.0,
         "valuation_usd_millions": null,
         "category": "Code Foundation Model",
@@ -4535,7 +4589,12 @@
         "company": "Essential AI",
         "round_type": "Series A",
         "date": "2023-12",
-        "date_precision": "close_month",
+        "date_precision": "announcement_month",
+        "sec_first_sale_date": "2023-10-30",
+        "sec_form_d_sold_usd_millions": 36.5,
+        "sec_filing_url": "https://www.sec.gov/Archives/edgar/data/1999940/000199994023000001/xslFormDX01/primary_doc.xml",
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 56.5,
         "valuation_usd_millions": null,
         "category": "Enterprise LLM",
@@ -4547,9 +4606,9 @@
         "cited_in_paper": false,
         "lead_or_key_backers": "March Capital, AMD, Google, Nvidia",
         "overlay_featured": false,
-        "data_provenance": "public_press_verified",
+        "data_provenance": "public_press_and_sec_form_d",
         "source_url": "https://www.reuters.com/technology/ai-startup-essential-ai-raises-565-million-series-a-funding-2023-12-12/",
-        "audit_note": "Amount ($56.5m) confirmed; post-money valuation undisclosed.",
+        "audit_note": "Dec 12, 2023 announcement reports $56.5m Series A; Nov 2023 SEC Form D (first sale 2023-10-30) records $36.50m sold of $51.50m offered ($15.00m remaining)\u2014both amounts retained pending offering reconciliation; valuation undisclosed.",
         "valuation_missing": 1,
         "valuation_to_round_multiple": null,
         "implied_n_kingmakers": 204.1453256344611,
@@ -4564,6 +4623,11 @@
         "round_type": "Series B",
         "date": "2024-02",
         "date_precision": "close_month",
+        "sec_first_sale_date": "2024-02-09",
+        "sec_form_d_sold_usd_millions": 117.33,
+        "sec_filing_url": "https://www.sec.gov/Archives/edgar/data/1959571/000195957124000001/xslFormDX01/primary_doc.xml",
+        "prior_technical_disclosure_date": "2023-06-06",
+        "prior_technical_evidence_url": "https://magic.dev/blog/ltm-1",
         "amount_usd_millions": 117.0,
         "valuation_usd_millions": 500.0,
         "category": "Long-Context Code Model",
@@ -4575,9 +4639,9 @@
         "cited_in_paper": false,
         "lead_or_key_backers": "NFDG (Nat Friedman & Daniel Gross), CapitalG",
         "overlay_featured": false,
-        "data_provenance": "public_press_verified",
+        "data_provenance": "public_press_and_sec_form_d",
         "source_url": "https://news.crunchbase.com/ai/venture-magic-cognition-builder-unicorn/",
-        "audit_note": "Amount ($117m) and $500m post-money valuation corroborated by Reuters and Crunchbase prior to commercial release; preceded by Magic's June 6, 2023 official LTM-1 (5M-token trained model) announcement (magic.dev/blog/ltm-1).",
+        "audit_note": "Feb 2024 SEC Form D confirms $117.33m sold ($117m announced at $500m valuation); preceded by Magic's June 6, 2023 official LTM-1 (5M-token trained model) disclosure.",
         "valuation_missing": 0,
         "valuation_to_round_multiple": 4.273504273504273,
         "implied_n_kingmakers": 82.18029063178889,
@@ -4591,7 +4655,12 @@
         "company": "Physical Intelligence",
         "round_type": "Seed",
         "date": "2024-03",
-        "date_precision": "close_month",
+        "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 70.0,
         "valuation_usd_millions": 400.0,
         "category": "Robotics Foundation Model",
@@ -4619,7 +4688,12 @@
         "company": "H Company",
         "round_type": "Seed",
         "date": "2024-05",
-        "date_precision": "close_month",
+        "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 220.0,
         "valuation_usd_millions": null,
         "category": "Agentic Action Model",
@@ -4647,7 +4721,12 @@
         "company": "Magic",
         "round_type": "Strategic",
         "date": "2024-08",
-        "date_precision": "close_month",
+        "date_precision": "announcement_month",
+        "sec_first_sale_date": "2024-03-29",
+        "sec_form_d_sold_usd_millions": 320.75,
+        "sec_filing_url": "https://www.sec.gov/Archives/edgar/data/1959571/000195957124000006/xslFormDX01/primary_doc.xml",
+        "prior_technical_disclosure_date": "2023-06-06",
+        "prior_technical_evidence_url": "https://magic.dev/blog/100m-token-context-windows",
         "amount_usd_millions": 320.0,
         "valuation_usd_millions": null,
         "category": "Long-Context Code Model",
@@ -4659,9 +4738,9 @@
         "cited_in_paper": false,
         "lead_or_key_backers": "Eric Schmidt, Jane Street, Sequoia, Atlassian",
         "overlay_featured": false,
-        "data_provenance": "public_press_verified",
+        "data_provenance": "public_press_and_sec_form_d",
         "source_url": "https://magic.dev/blog/100m-token-context-windows",
-        "audit_note": "Company confirmed $320m raise alongside 100M-token LTM-2-mini research evaluation; $1.5bn pre-close valuation rumor withheld.",
+        "audit_note": "SEC Form D records $320.75m sold with first sale 2024-03-29 prior to Aug 2024 LTM-2-mini announcement (June 2023 LTM-1 disclosure predates first sale; $1.5bn valuation rumor withheld).",
         "valuation_missing": 1,
         "valuation_to_round_multiple": null,
         "implied_n_kingmakers": 23.36482470658157,
@@ -4676,6 +4755,11 @@
         "round_type": "Series A",
         "date": "2024-09",
         "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": "2024-03-20",
+        "prior_technical_evidence_url": "https://sakana.ai/evolutionary-model-merge/",
         "amount_usd_millions": 214.0,
         "valuation_usd_millions": 1500.0,
         "category": "Evolutionary Model Merging",
@@ -4704,6 +4788,11 @@
         "round_type": "Stealth Cumulative (2 Rounds)",
         "date": "2024-09",
         "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 230.0,
         "valuation_usd_millions": null,
         "category": "Spatial / World Model",
@@ -4731,7 +4820,12 @@
         "company": "Safe Superintelligence (SSI)",
         "round_type": "Seed",
         "date": "2024-09",
-        "date_precision": "close_month",
+        "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 1000.0,
         "valuation_usd_millions": 5000.0,
         "category": "Alignment / Superintelligence",
@@ -4759,7 +4853,12 @@
         "company": "Poolside",
         "round_type": "Series B",
         "date": "2024-10",
-        "date_precision": "close_month",
+        "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": "2024-10-02",
+        "prior_technical_evidence_url": "https://poolside.ai/blog/announcing-our-500-million-fundraise-to-make-progress-towards-agi",
         "amount_usd_millions": 500.0,
         "valuation_usd_millions": 3000.0,
         "category": "Code Foundation Model",
@@ -4788,6 +4887,11 @@
         "round_type": "Series A",
         "date": "2024-11",
         "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": "2024-10-31",
+        "prior_technical_evidence_url": "https://www.pi.website/blog/pi0",
         "amount_usd_millions": 400.0,
         "valuation_usd_millions": 2400.0,
         "category": "Robotics Foundation Model",
@@ -4816,6 +4920,11 @@
         "round_type": "Seed",
         "date": "2025-03",
         "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 25.0,
         "valuation_usd_millions": null,
         "category": "Autonomous Coding Agents",
@@ -4844,6 +4953,11 @@
         "round_type": "Series A",
         "date": "2025-03",
         "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 105.0,
         "valuation_usd_millions": 555.0,
         "category": "Autonomous Coding Agents",
@@ -4872,6 +4986,11 @@
         "round_type": "Series B",
         "date": "2025-04",
         "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 2000.0,
         "valuation_usd_millions": 32000.0,
         "category": "Alignment / Superintelligence",
@@ -4899,7 +5018,12 @@
         "company": "Thinking Machines Lab",
         "round_type": "Seed",
         "date": "2025-07",
-        "date_precision": "close_month",
+        "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 2000.0,
         "valuation_usd_millions": 12000.0,
         "category": "Multimodal / Frontier AI",
@@ -4913,7 +5037,7 @@
         "overlay_featured": true,
         "data_provenance": "paper_and_public_press",
         "source_url": "https://techcrunch.com/2025/07/15/mira-muratis-thinking-machines-lab-is-worth-12b-in-seed-round/",
-        "audit_note": "Closed 5 months post-founding with no product, revenue, or public technical release.",
+        "audit_note": "Announced July 2025 post-founding with no product, revenue, or public technical release.",
         "valuation_missing": 0,
         "valuation_to_round_multiple": 6.0,
         "implied_n_kingmakers": 2.3643540225079396,
@@ -4928,6 +5052,11 @@
         "round_type": "Seed",
         "date": "2025-09",
         "date_precision": "announcement_month",
+        "sec_first_sale_date": null,
+        "sec_form_d_sold_usd_millions": null,
+        "sec_filing_url": null,
+        "prior_technical_disclosure_date": null,
+        "prior_technical_evidence_url": null,
         "amount_usd_millions": 300.0,
         "valuation_usd_millions": null,
         "category": "Autonomous Physical Science AI",
@@ -5428,6 +5557,8 @@
       },
       "threshold_identification_and_syndication": {
         "F_star_solo_millions": 1098.560543306118,
+        "F_star_2025_lorenz_millions": 882.218167672875,
+        "F_star_2025_fs_millions": 1202.5610605974614,
         "c_syndicate_evaluated": 5.0,
         "gamma_syndicate_evaluated": 0.7,
         "F_star_syndicate_active_millions": 3844.961901571413,
@@ -5435,7 +5566,444 @@
         "syndicate_scale_factor": 3.5,
         "table_BI_full_grid_min_millions": 192.4167448516752,
         "table_BI_full_grid_max_millions": 6579.332246575679,
-        "table_BI_max_to_min_ratio": 34.19313766921569
+        "table_BI_max_to_min_ratio": 34.19313766921569,
+        "n_sensitivity_grid_cases": 54,
+        "sensitivity_grid_min_millions": 322.11031151193,
+        "sensitivity_grid_max_millions": 13304.596267443458,
+        "sensitivity_grid_54_cases": [
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.1,
+            "n_ref": 50.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 362.3898318388478
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.1,
+            "n_ref": 50.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 1268.3644114359672
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.1,
+            "n_ref": 100.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 630.9573444801933
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.1,
+            "n_ref": 100.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 2208.3507056806766
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.1,
+            "n_ref": 200.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 1098.560543306118
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.1,
+            "n_ref": 200.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 3844.961901571413
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.2,
+            "n_ref": 50.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 630.9573444801933
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.2,
+            "n_ref": 50.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 2208.3507056806766
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.2,
+            "n_ref": 100.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 1098.560543306118
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.2,
+            "n_ref": 100.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 3844.961901571413
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.2,
+            "n_ref": 200.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 1912.7049995800742
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.2,
+            "n_ref": 200.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 6694.46749853026
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.4,
+            "n_ref": 50.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 1098.560543306118
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.4,
+            "n_ref": 50.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 3844.961901571413
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.4,
+            "n_ref": 100.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 1912.7049995800742
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.4,
+            "n_ref": 100.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 6694.46749853026
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.4,
+            "n_ref": 200.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 3330.2128296074934
+          },
+          {
+            "alpha_source": "active_alpha",
+            "alpha": 1.25,
+            "rho": 0.4,
+            "n_ref": 200.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 11655.744903626226
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.1,
+            "n_ref": 50.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 322.11031151193
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.1,
+            "n_ref": 50.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 1127.386090291755
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.1,
+            "n_ref": 100.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 533.0774510430861
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.1,
+            "n_ref": 100.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 1865.7710786508012
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.1,
+            "n_ref": 200.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 882.218167672875
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.1,
+            "n_ref": 200.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 3087.7635868550624
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.2,
+            "n_ref": 50.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 533.0774510430861
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.2,
+            "n_ref": 50.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 1865.7710786508012
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.2,
+            "n_ref": 100.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 882.218167672875
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.2,
+            "n_ref": 100.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 3087.7635868550624
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.2,
+            "n_ref": 200.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 1460.02967082766
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.2,
+            "n_ref": 200.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 5110.10384789681
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.4,
+            "n_ref": 50.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 882.218167672875
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.4,
+            "n_ref": 50.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 3087.7635868550624
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.4,
+            "n_ref": 100.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 1460.02967082766
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.4,
+            "n_ref": 100.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 5110.10384789681
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.4,
+            "n_ref": 200.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 2416.2805956718303
+          },
+          {
+            "alpha_source": "nvca_2025_lorenz",
+            "alpha": 1.3759126709448255,
+            "rho": 0.4,
+            "n_ref": 200.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 8456.982084851406
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.1,
+            "n_ref": 50.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 380.4351341358754
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.1,
+            "n_ref": 50.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 1331.522969475564
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.1,
+            "n_ref": 100.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 676.3848596730827
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.1,
+            "n_ref": 100.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 2367.3470088557897
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.1,
+            "n_ref": 200.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 1202.5610605974614
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.1,
+            "n_ref": 200.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 4208.963712091115
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.2,
+            "n_ref": 50.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 676.3848596730827
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.2,
+            "n_ref": 50.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 2367.3470088557897
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.2,
+            "n_ref": 100.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 1202.5610605974614
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.2,
+            "n_ref": 100.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 4208.963712091115
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.2,
+            "n_ref": 200.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 2138.0625006364876
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.2,
+            "n_ref": 200.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 7483.218752227706
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.4,
+            "n_ref": 50.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 1202.5610605974614
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.4,
+            "n_ref": 50.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 4208.963712091115
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.4,
+            "n_ref": 100.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 2138.0625006364876
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.4,
+            "n_ref": 100.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 7483.218752227706
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.4,
+            "n_ref": 200.0,
+            "capacity_multiplier": 1.0,
+            "threshold_usd_m": 3801.3132192695593
+          },
+          {
+            "alpha_source": "nvca_2025_finite_sample",
+            "alpha": 1.2045379119935489,
+            "rho": 0.4,
+            "n_ref": 200.0,
+            "capacity_multiplier": 3.5,
+            "threshold_usd_m": 13304.596267443458
+          }
+        ]
       }
     },
     "frontier_sensitivity_bands": {

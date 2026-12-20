@@ -55,6 +55,7 @@ NVCA_BENCHMARKS_CSV_PATH = os.path.join(DATA_DIR, "nvca_synthetic_benchmarks.csv
 NVCA_CSV_PATH = NVCA_OBSERVED_CSV_PATH
 
 _ISO_YEAR_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+_ISO_FULL_DATE_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
 _DNS_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 _DNS_TLD_RE = re.compile(r"^[A-Za-z]{2,63}$")
 
@@ -132,6 +133,11 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
         "round_type",
         "date",
         "date_precision",
+        "sec_first_sale_date",
+        "sec_form_d_sold_usd_millions",
+        "sec_filing_url",
+        "prior_technical_disclosure_date",
+        "prior_technical_evidence_url",
         "amount_usd_millions",
         "valuation_usd_millions",
         "category",
@@ -245,12 +251,32 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
             "Disclosed post-money valuations must be finite and >= round amount raised.",
         )
 
-    # 5. Structurally validated https:// source URL (offline RFC host/scheme/character check; no live fetch)
+    # 5. Structurally validated https:// source URL & optional SEC Form D / technical-evidence provenance fields
     urls_valid = df["source_url"].notna() & df["source_url"].map(_is_valid_https_source_url)
     require(
         int(null_counts["source_url"]) == 0 and bool(urls_valid.all()),
         "Every deal in frontier_ai_rounds.csv must carry a well-formed https:// source_url with a valid domain host.",
     )
+    for opt_date_col in ("sec_first_sale_date", "prior_technical_disclosure_date"):
+        present_dates = df[opt_date_col].dropna().astype(str)
+        if len(present_dates) > 0:
+            require(
+                bool(present_dates.map(lambda s: bool(_ISO_FULL_DATE_RE.match(s))).all()),
+                f"Non-null values in '{opt_date_col}' must match ISO YYYY-MM-DD format.",
+            )
+    for opt_url_col in ("sec_filing_url", "prior_technical_evidence_url"):
+        present_urls = df[opt_url_col].dropna()
+        if len(present_urls) > 0:
+            require(
+                bool(present_urls.map(_is_valid_https_source_url).all()),
+                f"Non-null values in '{opt_url_col}' must be well-formed https:// URLs.",
+            )
+    sec_sold_present = df["sec_form_d_sold_usd_millions"].dropna().to_numpy(dtype=float)
+    if sec_sold_present.size > 0:
+        require(
+            bool(np.all(np.isfinite(sec_sold_present)) and np.all(sec_sold_present > 0.0)),
+            "Non-null values in 'sec_form_d_sold_usd_millions' must be finite and > 0.",
+        )
 
     df["valuation_missing"] = df["valuation_usd_millions"].isna().astype(int)
     df["valuation_to_round_multiple"] = np.where(
@@ -263,9 +289,35 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
     cited_min = float(cited_df["amount_usd_millions"].min()) if len(cited_df) > 0 else float(amts.min())
     cited_max = float(cited_df["amount_usd_millions"].max()) if len(cited_df) > 0 else float(amts.max())
 
-    single_df = df[df["single_round"]].copy()
+    single_df = df[df["single_round"]].sort_values(["date", "deal_id"]).copy()
     single_amts = single_df["amount_usd_millions"].to_numpy(dtype=float)
     strict_pre_df = single_df[single_df["pre_technical_evidence"]].copy()
+    priced_pre_df = strict_pre_df[strict_pre_df["instrument_type"].astype(str) == "priced_equity"].copy()
+    first_per_firm_df = single_df.drop_duplicates("company", keep="first").copy()
+    first_pre_per_firm_df = strict_pre_df.drop_duplicates("company", keep="first").copy()
+    two_bn_firms = set(strict_pre_df.loc[strict_pre_df["amount_usd_millions"] >= 2000.0, "company"].astype(str))
+    ex_two_bn_df = strict_pre_df[~strict_pre_df["company"].astype(str).isin(two_bn_firms)].copy()
+
+    fstar_paper_ref = float(threshold_F_star(1.25, 0.20, n_ref=100.0, F_ref=100.0))
+
+    def _subset_stats(sub: pd.DataFrame) -> dict:
+        s_amts = sub["amount_usd_millions"].to_numpy(dtype=float)
+        return {
+            "n_transactions": int(len(sub)),
+            "n_companies": int(sub["company"].nunique()),
+            "median_usd_m": float(np.median(s_amts)) if s_amts.size > 0 else float("nan"),
+            "n_above_paper_F_star": int(np.sum(s_amts >= fstar_paper_ref)),
+        }
+
+    sample_robustness = {
+        "verified_single_rounds": _subset_stats(single_df),
+        "strict_no_prior_technical_disclosure": _subset_stats(strict_pre_df),
+        "priced_equity_no_prior_disclosure": _subset_stats(priced_pre_df),
+        "first_listed_single_round_per_company": _subset_stats(first_per_firm_df),
+        "first_listed_no_prior_disclosure_per_company": _subset_stats(first_pre_per_firm_df),
+        "strict_no_disclosure_excluding_2bn_firms": _subset_stats(ex_two_bn_df),
+    }
+
     n_single = int(len(single_df))
     n_quarantined = int(len(df) - n_single)
     n_single_pre_tech = int(single_df["pre_technical_evidence"].sum())
@@ -282,6 +334,7 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
         "n_deals": int(len(df)),
         "n_verified_single_rounds": n_single,
         "n_quarantined_multi_round": n_quarantined,
+        "n_sec_form_d_corroborated": int(df["sec_filing_url"].notna().sum()),
         "n_distinct_companies_single_round": int(single_df["company"].nunique()),
         "n_distinct_companies_strict_pre_tech": int(strict_pre_df["company"].nunique()),
         "n_cited_in_paper": int(df["cited_in_paper"].sum()),
@@ -293,15 +346,19 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
         "n_with_prior_technical_evidence": n_single_partner_test + n_single_model_ann + n_single_public_demo,
         "n_disclosed_priced_valuations": int((single_df["valuation_missing"] == 0).sum()),
         "n_present_https_source_urls": int(df["source_url"].notna().sum()),
+        "sample_restriction_robustness": sample_robustness,
         "pre_product_classification_rule": (
             "Records pre-commercial frontier AI financings with mandatory single_round, instrument_type, "
-            "date_precision, and 4-level technical_evidence_status fields; combined multi-tranche "
-            "announcements (single_round=False) are quarantined from single-round summary estimates."
+            "date_precision, SEC Form D first-sale / amount-sold fields, prior technical disclosure dates, "
+            "and 4-level technical_evidence_status; combined multi-tranche announcements (single_round=False) "
+            "are quarantined from single-round summary estimates."
         ),
         "measurement_caveat_round_vs_experiment_cost": (
-            "Observed fundraising round size exceeds the cost F of the first informative experiment whenever "
-            "proceeds also finance multi-year compute reservations, research payroll, data acquisition, and "
-            "follow-on training runs."
+            "Cash proceeds from a single round bound first-experiment cash spending from that financing only "
+            "under the maintained assumption that the round self-finances the entire experiment: multi-year "
+            "payroll and follow-on training runs push proceeds above F, whereas prior cash reserves, compute "
+            "subsidies, noncash infrastructure contributions, and investment-linked cloud commitments (FTC 2025) "
+            "can allow total economic experiment cost to exceed cash round proceeds."
         ),
         "null_counts_by_column": {k: int(v) for k, v in null_counts.items()},
         "missing_handling_policy": (
@@ -1024,6 +1081,33 @@ def run_independent_empirical_diagnostics(
     fstar_synd = float(c_synd * gamma_synd * fstar_base)
     fstar_grid_lo = float(threshold_F_star(1.40, 0.05, n_ref=50.0, F_ref=F_ref))
     fstar_grid_hi = float(threshold_F_star(1.10, 0.50, n_ref=200.0, F_ref=F_ref))
+    alpha_2025_fs = float(
+        finite_sample_median_unbiased_pareto_alpha(
+            total_2025_funds, top_k_2025, s_2025, n_mc=1500, seed=int(seed) + 10 * 31
+        )
+    )
+    fstar_2025_lorenz = float(threshold_F_star(alpha_2025_lorenz, rho, n_ref=n_ref, F_ref=F_ref))
+    fstar_2025_fs = float(threshold_F_star(alpha_2025_fs, rho, n_ref=n_ref, F_ref=F_ref))
+
+    # 54-combination threshold sensitivity grid across (alpha estimator, rho, n_ref, solo vs syndicated capacity)
+    grid_54_cases = []
+    for a_tag, a_v in (
+        ("active_alpha", float(alpha_baseline)),
+        ("nvca_2025_lorenz", float(alpha_2025_lorenz)),
+        ("nvca_2025_finite_sample", float(alpha_2025_fs)),
+    ):
+        for r_v in (0.10, 0.20, 0.40):
+            for n_v in (50.0, 100.0, 200.0):
+                for cap_mult in (1.0, float(c_synd * gamma_synd)):
+                    f_th = float(cap_mult * threshold_F_star(a_v, r_v, n_ref=n_v, F_ref=F_ref))
+                    grid_54_cases.append({
+                        "alpha_source": a_tag,
+                        "alpha": a_v,
+                        "rho": r_v,
+                        "n_ref": n_v,
+                        "capacity_multiplier": cap_mult,
+                        "threshold_usd_m": f_th,
+                    })
 
     return {
         "evaluated_at_alpha": float(alpha_baseline),
@@ -1043,6 +1127,8 @@ def run_independent_empirical_diagnostics(
         "poisson_stochastic_availability": poisson_by_F,
         "threshold_identification_and_syndication": {
             "F_star_solo_millions": fstar_base,
+            "F_star_2025_lorenz_millions": fstar_2025_lorenz,
+            "F_star_2025_fs_millions": fstar_2025_fs,
             "c_syndicate_evaluated": float(c_synd),
             "gamma_syndicate_evaluated": float(gamma_synd),
             "F_star_syndicate_active_millions": fstar_synd,
@@ -1051,6 +1137,10 @@ def run_independent_empirical_diagnostics(
             "table_BI_full_grid_min_millions": fstar_grid_lo,
             "table_BI_full_grid_max_millions": fstar_grid_hi,
             "table_BI_max_to_min_ratio": fstar_grid_hi / fstar_grid_lo,
+            "n_sensitivity_grid_cases": len(grid_54_cases),
+            "sensitivity_grid_min_millions": float(min(x["threshold_usd_m"] for x in grid_54_cases)),
+            "sensitivity_grid_max_millions": float(max(x["threshold_usd_m"] for x in grid_54_cases)),
+            "sensitivity_grid_54_cases": grid_54_cases,
         },
     }
 

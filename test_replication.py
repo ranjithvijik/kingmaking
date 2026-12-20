@@ -1542,10 +1542,12 @@ process.stdout.write(JSON.stringify({{
             self.assertNotIn(126.0, panel_xs)
             self.assertNotIn(230.0, panel_xs)
 
-        # 5. Extended economic stress scenario HTML simulator parity (D4 pi_exec_signal=0.5, D3 pi_y0=0.40, theta=0.70, policy highlight)
+        # 5. Extended economic stress scenario HTML simulator parity (isolated baseline fixture + active-output parity)
         node_bin = shutil.which("node")
         if node_bin is not None:
-            base_manifest = copy.deepcopy(core.load_results_manifest())
+            active_disk_manifest = copy.deepcopy(core.load_results_manifest())
+            base_manifest = copy.deepcopy(active_disk_manifest)
+            base_manifest.update(mode="replicate", active_config=KingmakingConfig().to_dict())
             sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
             stress_cfg = KingmakingConfig(
                 mode="scenario",
@@ -1668,6 +1670,227 @@ process.stdout.write(JSON.stringify(captured));
             self.assertGreater(stress_sim["catBiasedMid"], base_sim["catBiasedMid"] + 15.0)
             self.assertIn("+0.25σ_q compute treatment boost", stress_sim["civHtml"])
             self.assertIn("+0.70σ_q category bias", stress_sim["civHtml"])
+
+            # Active disk manifest parity (passes identically under baseline OR any custom CLI scenario run)
+            act_cfg = KingmakingConfig(**active_disk_manifest["active_config"])
+            active_sim = _probe_simulator_charts(active_disk_manifest)
+            u_act = 1.0 - act_cfg.r_risk
+            exp_act_rho0 = 100.0 * act_cfg.pi_y0_spawn / (act_cfg.pi_y0_spawn + u_act * u_act * act_cfg.pi_p)
+            py_d4_act = extensions.evaluate_staged_real_options_across_F(
+                np.array([f_grid41]),
+                psi_pilot_share=act_cfg.psi_pilot,
+                delta_pi_p=act_cfg.pilot_boost * act_cfg.pi_p,
+                pi_exec_signal=act_cfg.pi_exec_signal,
+                sigma_V=act_cfg.sigma_V_scale,
+                sigma_arch=act_cfg.sigma_arch,
+                alpha=act_cfg.alpha,
+                n_ref=act_cfg.n_ref,
+                F_ref=act_cfg.F_ref,
+                pi_y=act_cfg.pi_y,
+                pi_p=act_cfg.pi_p,
+                r=act_cfg.r_risk,
+            )
+            exp_d4_act = float(
+                py_d4_act["selection_gain_millions"][0] + py_d4_act["abandonment_option_millions"][0]
+            )
+            self.assertAlmostEqual(active_sim["initialRho"], exp_act_rho0, places=6)
+            self.assertAlmostEqual(active_sim["staged41"], exp_d4_act, delta=0.05)
+
+    def test_round9_preset_reset_exact_f_and_vintage_gating(self):
+        """Covers 9811f02 re-audit: preset full reset, exact sub-$100m/$5bn F, raw n(F)<1, vintage gating, and Form D."""
+        import copy
+
+        # 1. SEC Form D provenance, progressive sample-restriction medians, and 54-case sensitivity grid
+        deals_df, audit = empirical.load_and_audit_frontier_deals()
+        self.assertEqual(audit["n_sec_form_d_corroborated"], 3)
+        ess = deals_df[deals_df["company"] == "Essential AI"].iloc[0]
+        self.assertEqual(str(ess["date_precision"]), "announcement_month")
+        self.assertEqual(str(ess["sec_first_sale_date"]), "2023-10-30")
+        self.assertAlmostEqual(float(ess["sec_form_d_sold_usd_millions"]), 36.50, places=2)
+        magic_320 = deals_df[(deals_df["company"] == "Magic") & (deals_df["amount_usd_millions"] == 320.0)].iloc[0]
+        self.assertEqual(str(magic_320["date_precision"]), "announcement_month")
+        self.assertEqual(str(magic_320["sec_first_sale_date"]), "2024-03-29")
+        self.assertAlmostEqual(float(magic_320["sec_form_d_sold_usd_millions"]), 320.75, places=2)
+
+        rob = audit["sample_restriction_robustness"]
+        self.assertEqual(
+            (rob["verified_single_rounds"]["n_transactions"], rob["verified_single_rounds"]["median_usd_m"]),
+            (15, 220.0),
+        )
+        self.assertEqual(
+            (
+                rob["strict_no_prior_technical_disclosure"]["n_transactions"],
+                rob["strict_no_prior_technical_disclosure"]["median_usd_m"],
+            ),
+            (10, 166.5),
+        )
+        self.assertEqual(
+            (
+                rob["priced_equity_no_prior_disclosure"]["n_transactions"],
+                rob["priced_equity_no_prior_disclosure"]["median_usd_m"],
+            ),
+            (9, 113.0),
+        )
+        self.assertEqual(
+            (
+                rob["first_listed_single_round_per_company"]["n_transactions"],
+                rob["first_listed_single_round_per_company"]["n_above_paper_F_star"],
+            ),
+            (11, 1),
+        )
+        self.assertEqual(
+            (
+                rob["strict_no_disclosure_excluding_2bn_firms"]["n_transactions"],
+                rob["strict_no_disclosure_excluding_2bn_firms"]["median_usd_m"],
+            ),
+            (7, 105.0),
+        )
+
+        diag = empirical.run_independent_empirical_diagnostics(n_pred_sims=500, seed=2026)
+        tid = diag["threshold_identification_and_syndication"]
+        self.assertEqual(tid["n_sensitivity_grid_cases"], 54)
+        self.assertAlmostEqual(tid["F_star_2025_lorenz_millions"], 882.2182, places=2)
+        self.assertGreater(tid["F_star_2025_fs_millions"], 1150.0)
+
+        # 2. Simulator preset full-config reset, exact transaction F ($25m/$56.5m/$70m/$113m/$5bn), raw n<1, and vintage gating
+        sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+        with open(sim_tpl, "r", encoding="utf-8") as tf:
+            tpl_raw = tf.read()
+        self.assertNotIn("18 Disaggregated Frontier AI Rounds", tpl_raw)
+
+        node_bin = shutil.which("node")
+        if node_bin is not None:
+            synd_manifest = copy.deepcopy(core.load_results_manifest())
+            synd_manifest.update(
+                mode="scenario",
+                active_config=KingmakingConfig(
+                    mode="scenario", c_syndicate=3.0, gamma_syndicate=0.50, pi_p=2.0
+                ).to_dict(),
+            )
+            rendered_synd = s4.build_simulator_html(synd_manifest, sim_tpl)
+            with tempfile.TemporaryDirectory() as tmp_d:
+                hp = os.path.join(tmp_d, "round9_sim.html")
+                with open(hp, "w", encoding="utf-8") as hf:
+                    hf.write(rendered_synd)
+                js_r9 = rf"""
+const fs = require("fs");
+const vm = require("vm");
+const html = fs.readFileSync({json.dumps(hp)}, "utf8");
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const elements = new Map();
+function makeEl(id, initProps = {{}}) {{
+  const el = Object.assign({{
+    id, value: "1.25", min: "", max: "", step: "", innerHTML: "", textContent: "",
+    style: {{ setProperty(){{}} }}, dataset: {{}},
+    setAttribute(k, v){{ this[k] = String(v); }}, getAttribute(k){{ return this[k] || ""; }},
+    appendChild(){{}}, remove(){{}},
+    classList: {{ toggle(){{}}, add(){{}}, remove(){{}}, contains(){{ return false; }} }},
+    addEventListener(){{}}, querySelector(){{ return makeEl("child"); }}, querySelectorAll(){{ return []; }},
+    getBoundingClientRect(){{ return {{ width: 640, height: 320, left: 0, top: 0 }}; }}
+  }}, initProps);
+  elements.set(id, el);
+  return el;
+}}
+makeEl("sl-F", {{ min: "1.39794", max: "3.69897", step: "any", value: "3.0" }});
+makeEl("sl-alpha", {{ min: "1.05", max: "2.10", step: "0.01", value: "1.25" }});
+makeEl("sl-rho0", {{ min: "0.05", max: "0.60", step: "0.01", value: "0.20" }});
+makeEl("sl-phi", {{ min: "0.00", max: "0.45", step: "0.01", value: "0.30" }});
+makeEl("sl-r", {{ min: "0.00", max: "0.88", step: "0.02", value: "0.00" }});
+makeEl("sl-piy", {{ min: "0.05", max: "1.00", step: "0.05", value: "0.25" }});
+makeEl("sl-delta", {{ min: "0.05", max: "1.50", step: "0.05", value: "0.50" }});
+makeEl("sl-nref", {{ min: "40", max: "220", step: "10", value: "100" }});
+const ctx = {{
+  console, HTMLElement: function(){{}}, Math, Number, String, Boolean, Array, Object, JSON,
+  RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+  window: {{ addEventListener(){{}}, innerWidth: 1440 }},
+  document: {{
+    createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelector: (s) => makeEl(s), querySelectorAll(){{ return []; }}, addEventListener(){{}}
+  }}
+}};
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+
+const out = {{}};
+// A. Initial custom syndication state (pi_p=2, c=3, gamma=0.5)
+out.initPilot = elements.get("kpi-pilot").textContent;
+out.initNSub = elements.get("kpi-n-sub").textContent;
+out.initPipLbl = elements.get("lbl-pip-val").textContent;
+out.hdrDeals = elements.get("hdr-deals-summary").textContent;
+
+// B. Clicking Paper Baseline preset MUST reset hidden pi_p=1, c=5, gamma=0.7 (+56.8%, Syndicate of 5: 26.9)
+ctx.applyScenarioPreset("baseline", null);
+out.resetParams = ctx.getParams();
+out.resetPilot = elements.get("kpi-pilot").textContent;
+out.resetNSub = elements.get("kpi-n-sub").textContent;
+out.resetPipLbl = elements.get("lbl-pip-val").textContent;
+
+// C. Exact deal values ($25m, $56.5m, $70m, $113m, $5,000m) without $100m clamping or log quantization
+out.selectedF = [];
+for (const fv of [25.0, 56.5, 70.0, 113.0, 5000.0]) {{
+  ctx.setCostFromChart(fv, "Deal test");
+  out.selectedF.push({{
+    requested: fv,
+    actualF: ctx.getParams().F,
+    valFText: elements.get("val-F").textContent,
+    kpiN: elements.get("kpi-n").textContent,
+    kpiNSub: elements.get("kpi-n-sub").textContent,
+    desc: elements.get("scenario-desc").innerHTML
+  }});
+}}
+
+// D. NVCA vintage provenance gating & unrounded 2025 alpha_lorenz
+ctx.applyScenarioPreset("baseline", null);
+ctx.setAlphaFromVintage(1.78999044, "2015", {{
+  isObserved: false, excluded: true, unitType: "funds", provenance: "calibrated_historical_benchmark", withinDomain: true
+}});
+out.after2015Alpha = ctx.getParams().alpha;
+out.after2015Desc = elements.get("scenario-desc").innerHTML;
+
+ctx.setAlphaFromVintage(1.09716885, "2026-Q1", {{
+  isObserved: true, excluded: true, unitType: "firms_over_funds", provenance: "exact_published", withinDomain: false
+}});
+out.afterQ1Alpha = ctx.getParams().alpha;
+out.afterQ1Desc = elements.get("scenario-desc").innerHTML;
+
+const exact2025 = 1.3759126709448255;
+ctx.setAlphaFromVintage(exact2025, "2025", {{
+  isObserved: true, excluded: false, unitType: "funds", provenance: "exact_published", withinDomain: true
+}});
+out.after2025Alpha = ctx.getParams().alpha;
+out.after2025Desc = elements.get("scenario-desc").innerHTML;
+
+process.stdout.write(JSON.stringify(out));
+"""
+                pr9 = subprocess.run([node_bin, "-e", js_r9], cwd=BASE_DIR, capture_output=True, text=True)
+                self.assertEqual(pr9.returncode, 0, f"Node Round-9 probe failed: {pr9.stderr}")
+                r9 = json.loads(pr9.stdout)
+
+                self.assertEqual(r9["initPilot"], "+113.6%")
+                self.assertEqual(r9["initNSub"], "Syndicate of 3: 9.3")
+                self.assertEqual(r9["initPipLbl"], "2")
+                self.assertIn("17 Ledger Entries", r9["hdrDeals"])
+
+                self.assertAlmostEqual(r9["resetParams"]["piP"], 1.0, places=12)
+                self.assertAlmostEqual(r9["resetParams"]["cSyn"], 5.0, places=12)
+                self.assertAlmostEqual(r9["resetParams"]["gammaSyn"], 0.70, places=12)
+                self.assertEqual(r9["resetPilot"], "+56.8%")
+                self.assertEqual(r9["resetNSub"], "Syndicate of 5: 26.9")
+                self.assertEqual(r9["resetPipLbl"], "1")
+
+                for item in r9["selectedF"]:
+                    self.assertAlmostEqual(item["actualF"], item["requested"], places=9)
+                self.assertIn("below the calibrated frontier domain", r9["selectedF"][0]["desc"])
+                self.assertEqual(r9["selectedF"][4]["kpiN"], "0.75")
+                self.assertIn("Π uses n≥1 floor (1.00)", r9["selectedF"][4]["kpiNSub"])
+
+                self.assertAlmostEqual(r9["after2015Alpha"], 1.25, places=12)
+                self.assertIn("Provenance Gate", r9["after2015Desc"])
+                self.assertAlmostEqual(r9["afterQ1Alpha"], 1.25, places=12)
+                self.assertIn("Provenance Gate", r9["afterQ1Desc"])
+                self.assertAlmostEqual(r9["after2025Alpha"], 1.3759126709448255, places=12)
+                self.assertIn("Observed NVCA 2026 Yearbook", r9["after2025Desc"])
 
 
 if __name__ == "__main__":
