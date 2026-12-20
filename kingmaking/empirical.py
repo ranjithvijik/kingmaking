@@ -9,12 +9,18 @@ Statistical design principles:
      simulation-based finite-sample median-unbiased minimum-distance estimator alpha_fs_hat
      solving Median_{R=1500}[S_{k,N}(alpha_fs_hat)] = S_obs on fixed common random numbers,
      eliminating the downward finite-sample bias of continuum Lorenz inversion.
-  2. Unclipped Parametric Bootstrap: Confidence intervals are computed ONLY for observed
-     published moments (is_observed == True) by drawing B samples of size N from
-     Pareto(alpha_fs_hat) and inverting each simulated share via a 180-node monotone grid
-     with adaptive Brent root-solving for any out-of-grid tail draws (zero boundary clipping).
-     Synthetic historical benchmark rows never receive sampling confidence intervals.
-  3. Frontier Calibration Sensitivity Band: Separates cross-vintage calibration range
+  2. Grid-Untruncated Parametric Bootstrap with Endpoint Diagnostics: Confidence intervals
+     are computed ONLY for observed published moments (is_observed == True) by drawing B
+     samples of size N from Pareto(alpha_fs_hat) and inverting each simulated share via a
+     180-node monotone grid with adaptive Brent root-solving for out-of-grid tail draws,
+     while tracking any open-interval (p, 1) numerical endpoint adjustments and solver
+     bracket hits explicitly. Synthetic historical benchmark rows carry no sampling CIs.
+  3. Explicit Theoretical Domain Separation (alpha > 1): Zava (2026) Equation (1) and
+     Proposition 3 require alpha > 1 (finite mean fund size). Whenever finite-sample
+     alpha_fs_hat <= 1 (infinite-mean Pareto regime) or bootstrap intervals cross alpha = 1,
+     within_theoretical_domain / ci_within_theoretical_domain flag out-of-domain values and
+     separate model-valid threshold_F_star() estimates from algebraic power-law continuations.
+  4. Frontier Calibration Sensitivity Band: Separates cross-vintage calibration range
      (alpha in [1.10, 1.40], dynamically evaluated at active rho and n_ref) from
      single-vintage sampling confidence intervals, and harmonizes Q1 2026's 5-firms /
      172-funds numerator/denominator units across k_funds in {5, 6, 7, 8, 10}.
@@ -42,9 +48,24 @@ from kingmaking.core import (
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 DEALS_CSV_PATH = os.path.join(DATA_DIR, "frontier_ai_rounds.csv")
-NVCA_CSV_PATH = os.path.join(DATA_DIR, "nvca_concentration_2015_2026.csv")
+NVCA_OBSERVED_CSV_PATH = os.path.join(DATA_DIR, "nvca_observed_moments.csv")
+NVCA_BENCHMARKS_CSV_PATH = os.path.join(DATA_DIR, "nvca_synthetic_benchmarks.csv")
+NVCA_CSV_PATH = NVCA_OBSERVED_CSV_PATH
 
 _ISO_YEAR_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+def _parse_strict_bool(val, field_name: str = "boolean") -> bool:
+    """Safely parses boolean values from CSV/DataFrame cells (rejecting Python ``bool('False') == True``)."""
+    if isinstance(val, (bool, np.bool_)):
+        return bool(val)
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if s == "true":
+            return True
+        if s == "false":
+            return False
+    raise ValueError(f"Invalid boolean literal {val!r} in column '{field_name}'.")
 
 
 def dataframe_to_strict_json_records(df: pd.DataFrame) -> list[dict]:
@@ -197,6 +218,40 @@ def _top_k_shares_from_shifted_exp(e_shifted: np.ndarray, top_shifted: np.ndarra
     return num / den
 
 
+def _solve_fs_alpha_for_share(
+    e_shifted: np.ndarray,
+    top_shifted: np.ndarray,
+    target_share: float,
+    allow_bracket_boundary_fallback: bool = False,
+) -> tuple[float, bool]:
+    """Internal Brent solver returning (alpha_solution, hit_bracket_limit)."""
+
+    def obj(a: float) -> float:
+        return float(np.median(_top_k_shares_from_shifted_exp(e_shifted, top_shifted, a)) - target_share)
+
+    alpha_min = 0.05
+    val_lo = obj(alpha_min)
+    while val_lo < 0.0 and alpha_min > 1e-4:
+        alpha_min *= 0.5
+        val_lo = obj(alpha_min)
+    if val_lo < 0.0:
+        if allow_bracket_boundary_fallback:
+            return float(alpha_min), True
+        require(False, f"Observed share {target_share} exceeds simulated median even at alpha={alpha_min}.")
+
+    alpha_max = 16.0
+    val_hi = obj(alpha_max)
+    while val_hi > 0.0 and alpha_max < 256.0:
+        alpha_max *= 2.0
+        val_hi = obj(alpha_max)
+    if val_hi > 0.0:
+        if allow_bracket_boundary_fallback:
+            return float(alpha_max), True
+        require(False, f"Observed share {target_share} below simulated median even at alpha={alpha_max}.")
+
+    return float(optimize.brentq(obj, alpha_min, alpha_max, xtol=1e-5, rtol=1e-5)), False
+
+
 def finite_sample_median_unbiased_pareto_alpha(
     total_funds: int,
     top_k: int,
@@ -211,8 +266,7 @@ def finite_sample_median_unbiased_pareto_alpha(
     common-random-number samples of size N = total_funds matches observed_top_share:
         Median_{n_mc}[ S_{k,N}(alpha_fs_hat) ] == observed_top_share.
 
-    Adaptively widens the Brent root-finding bracket across (0, 256] so extreme high- or
-    low-concentration draws never hit an artificial bracket wall.
+    Adaptively widens the Brent root-finding bracket across [1e-4, 256].
     """
     require(1 <= top_k < total_funds, f"Require 1 <= top_k < total_funds, got k={top_k}, N={total_funds}.")
     p = float(top_k) / float(total_funds)
@@ -228,23 +282,13 @@ def finite_sample_median_unbiased_pareto_alpha(
     else:
         e_shifted, top_shifted = prepared_crn
 
-    def obj(a: float) -> float:
-        return float(np.median(_top_k_shares_from_shifted_exp(e_shifted, top_shifted, a)) - observed_top_share)
-
-    alpha_min = 0.05
-    val_lo = obj(alpha_min)
-    while val_lo < 0.0 and alpha_min > 1e-4:
-        alpha_min *= 0.5
-        val_lo = obj(alpha_min)
-    require(val_lo >= 0.0, f"Observed share {observed_top_share} exceeds simulated median even at alpha={alpha_min}.")
-
-    alpha_max = 16.0
-    val_hi = obj(alpha_max)
-    while val_hi > 0.0 and alpha_max < 256.0:
-        alpha_max *= 2.0
-        val_hi = obj(alpha_max)
-    require(val_hi <= 0.0, f"Observed share {observed_top_share} below simulated median even at alpha={alpha_max}.")
-    return float(optimize.brentq(obj, alpha_min, alpha_max, xtol=1e-5, rtol=1e-5))
+    sol, _ = _solve_fs_alpha_for_share(
+        e_shifted,
+        top_shifted,
+        float(observed_top_share),
+        allow_bracket_boundary_fallback=False,
+    )
+    return sol
 
 
 def bootstrap_pareto_alpha_ci(
@@ -262,12 +306,12 @@ def bootstrap_pareto_alpha_ci(
       - ``alpha_hat`` (``alpha_fs_unbiased``): Simulation-based finite-sample median-unbiased
         Pareto exponent whose simulated N-fund median top-k share matches ``observed_top_share``.
 
-    When ``compute_ci=True``, runs an unshifted, unclipped parametric bootstrap around ``alpha_fs``:
+    When ``compute_ci=True``, runs an unshifted, grid-untruncated parametric bootstrap around ``alpha_fs``:
       1. Draws ``n_boot`` independent samples of size ``total_funds`` from ``Pareto(alpha_fs)``.
       2. Inverts each simulated share ``S*_b`` using a 180-node monotone log-alpha lookup curve
-         over ``[0.04, 30.0]`` AND solves ``brentq`` directly for any out-of-grid tail draws
-         (zero boundary clipping; ``n_clipped_boundary_draws == 0``). Setting
-         ``direct_root_solve=True`` applies ``brentq`` directly to every draw for validation.
+         over ``[0.04, 30.0]`` and solves ``brentq`` directly for any out-of-grid tail draws,
+         accurately counting any open-interval ``(p, 1)`` numerical endpoint adjustments
+         (``n_endpoint_epsilon_adjusted``) and solver bracket hits (``n_bracket_limit_hits``).
     """
     p = float(top_k) / float(total_funds)
     alpha_lorenz = pareto_alpha_from_top_share(p, observed_top_share)
@@ -294,12 +338,17 @@ def bootstrap_pareto_alpha_ci(
             "alpha_lorenz": float(alpha_lorenz),
             "alpha_hat": float(alpha_fs),
             "alpha_fs_unbiased": float(alpha_fs),
+            "within_theoretical_domain": bool(alpha_fs > 1.0),
             "sim_median_share_at_fs": sim_median_at_fs,
             "sim_median_share_at_lorenz": sim_median_at_lorenz,
             "alpha_se": None,
             "alpha_ci95_lo": None,
             "alpha_ci95_hi": None,
+            "ci_within_theoretical_domain": None,
+            "share_boot_draws_within_domain": None,
             "n_out_of_grid_root_solved": 0,
+            "n_endpoint_epsilon_adjusted": 0,
+            "n_bracket_limit_hits": 0,
             "n_clipped_boundary_draws": 0,
             "boot_samples": np.array([], dtype=float),
         }
@@ -310,19 +359,25 @@ def bootstrap_pareto_alpha_ci(
     e_boot, top_boot = _prepare_exp_order_stats(u_boot, top_k)
     sim_shares_boot = _top_k_shares_from_shifted_exp(e_boot, top_boot, alpha_fs)
 
+    eps_open = 1e-9
+    lo_open = p + eps_open
+    hi_open = 1.0 - eps_open
+    n_endpoint_adjusted = 0
+    n_bracket_hits = 0
+
     if direct_root_solve:
-        alpha_boot_samples = np.array(
-            [
-                finite_sample_median_unbiased_pareto_alpha(
-                    total_funds=total_funds,
-                    top_k=top_k,
-                    observed_top_share=float(np.clip(s_val, p + 1e-9, 1.0 - 1e-9)),
-                    prepared_crn=prepared,
-                )
-                for s_val in sim_shares_boot
-            ],
-            dtype=float,
-        )
+        alpha_boot_samples = np.empty_like(sim_shares_boot)
+        for idx_b, raw_s in enumerate(sim_shares_boot):
+            s_f = float(raw_s)
+            if s_f <= lo_open or s_f >= hi_open:
+                n_endpoint_adjusted += 1
+                s_f = min(max(s_f, lo_open), hi_open)
+            sol_b, hit_b = _solve_fs_alpha_for_share(
+                e_shifted, top_shifted, s_f, allow_bracket_boundary_fallback=True
+            )
+            if hit_b:
+                n_bracket_hits += 1
+            alpha_boot_samples[idx_b] = sol_b
         n_out_of_grid = int(len(sim_shares_boot))
     else:
         log_a_grid = np.linspace(np.log(0.04), np.log(30.0), 180)
@@ -343,16 +398,20 @@ def bootstrap_pareto_alpha_ci(
         out_indices = np.flatnonzero(~in_grid)
         n_out_of_grid = int(out_indices.size)
         for o_idx in out_indices:
-            s_draw = float(np.clip(sim_shares_boot[o_idx], p + 1e-9, 1.0 - 1e-9))
-            alpha_boot_samples[o_idx] = finite_sample_median_unbiased_pareto_alpha(
-                total_funds=total_funds,
-                top_k=top_k,
-                observed_top_share=s_draw,
-                prepared_crn=prepared,
+            s_draw = float(sim_shares_boot[o_idx])
+            if s_draw <= lo_open or s_draw >= hi_open:
+                n_endpoint_adjusted += 1
+                s_draw = min(max(s_draw, lo_open), hi_open)
+            sol_b, hit_b = _solve_fs_alpha_for_share(
+                e_shifted, top_shifted, s_draw, allow_bracket_boundary_fallback=True
             )
+            if hit_b:
+                n_bracket_hits += 1
+            alpha_boot_samples[o_idx] = sol_b
 
     ci_lo, ci_hi = np.percentile(alpha_boot_samples, [2.5, 97.5])
     se_alpha = float(np.std(alpha_boot_samples, ddof=1))
+    n_total_boundary_mod = int(n_endpoint_adjusted + n_bracket_hits)
 
     return {
         "p_fraction": p,
@@ -360,39 +419,138 @@ def bootstrap_pareto_alpha_ci(
         "alpha_lorenz": float(alpha_lorenz),
         "alpha_hat": float(alpha_fs),
         "alpha_fs_unbiased": float(alpha_fs),
+        "within_theoretical_domain": bool(alpha_fs > 1.0),
         "sim_median_share_at_fs": sim_median_at_fs,
         "sim_median_share_at_lorenz": sim_median_at_lorenz,
         "alpha_se": se_alpha,
         "alpha_ci95_lo": float(ci_lo),
         "alpha_ci95_hi": float(ci_hi),
+        "ci_within_theoretical_domain": bool(float(ci_lo) > 1.0),
+        "share_boot_draws_within_domain": float(np.mean(alpha_boot_samples > 1.0)),
         "n_out_of_grid_root_solved": n_out_of_grid,
-        "n_clipped_boundary_draws": 0,
+        "n_endpoint_epsilon_adjusted": int(n_endpoint_adjusted),
+        "n_bracket_limit_hits": int(n_bracket_hits),
+        "n_clipped_boundary_draws": n_total_boundary_mod,
         "boot_samples": alpha_boot_samples,
     }
 
 
+def compute_frontier_sensitivity_band(
+    rho: float = 0.20,
+    n_ref: float = 100.0,
+    F_ref: float = 100.0,
+    baseline_alpha: float = 1.25,
+) -> dict:
+    """
+    Fast, purely deterministic Frontier Calibration Sensitivity Band around active ``baseline_alpha > 1``.
+    Guarantees ``1.0 < alpha_sens_lo < baseline_alpha < alpha_sens_hi`` across every valid scenario
+    exponent ``baseline_alpha > 1.0`` (including ``1.0 < baseline_alpha < 1.03``), without running
+    the 2,000-draw NVCA historical bootstrap.
+    """
+    b_alpha = float(baseline_alpha)
+    require(math.isfinite(b_alpha) and b_alpha > 1.0, f"baseline_alpha must satisfy alpha > 1, got {baseline_alpha}.")
+
+    if abs(b_alpha - 1.25) < 1e-9:
+        alpha_sens_lo, alpha_sens_hi = 1.10, 1.40
+        is_symmetric = True
+        band_definition = (
+            "Published Appendix B / Table I frontier calibration range alpha in [1.10, 1.40] "
+            "(spanning Q1 2026 Lorenz alpha=1.10 and 2025 Lorenz alpha=1.38 around baseline 1.25)"
+        )
+    else:
+        raw_lo = b_alpha - 0.15
+        if raw_lo > 1.005:
+            alpha_sens_lo = raw_lo
+            is_symmetric = True
+            band_definition = (
+                f"Scenario calibration sensitivity range alpha in [{alpha_sens_lo:.4g}, {b_alpha + 0.15:.4g}] "
+                f"(+/-0.15 around active scenario alpha={b_alpha:.4g})"
+            )
+        else:
+            alpha_sens_lo = 1.0 + 0.5 * (b_alpha - 1.0)
+            is_symmetric = False
+            band_definition = (
+                f"Asymmetric scenario calibration sensitivity range alpha in "
+                f"[{alpha_sens_lo:.4g}, {b_alpha + 0.15:.4g}] (bounded above theoretical finite-mean "
+                f"limit alpha > 1 around active scenario alpha={b_alpha:.4g})"
+            )
+        alpha_sens_hi = b_alpha + 0.15
+
+    F_grid = np.geomspace(float(F_ref), 5000.0, 200)
+    alpha_band_grid = np.linspace(alpha_sens_lo, alpha_sens_hi, 61)
+    n_F_band = float(n_ref) * ((F_grid[None, :] / float(F_ref)) ** (-alpha_band_grid[:, None]))
+    neff_band = effective_judgments(n_F_band, rho)
+    elast_band = np.abs(elasticity_effective_judgments(n_F_band, rho, alpha=alpha_band_grid[:, None]))
+
+    fstar_at_hi_alpha = float(threshold_F_star(alpha_sens_hi, rho=rho, n_ref=n_ref, F_ref=F_ref))
+    fstar_at_lo_alpha = float(threshold_F_star(alpha_sens_lo, rho=rho, n_ref=n_ref, F_ref=F_ref))
+    fstar_lo_bound = min(fstar_at_hi_alpha, fstar_at_lo_alpha)
+    fstar_hi_bound = max(fstar_at_hi_alpha, fstar_at_lo_alpha)
+    fstar_point = float(threshold_F_star(b_alpha, rho=rho, n_ref=n_ref, F_ref=F_ref))
+
+    return {
+        "band_type": "frontier_calibration_sensitivity_range",
+        "band_definition": band_definition,
+        "is_symmetric_alpha_band": is_symmetric,
+        "evaluated_at_rho": float(rho),
+        "evaluated_at_n_ref": float(n_ref),
+        "evaluated_at_F_ref": float(F_ref),
+        "alpha_point": b_alpha,
+        "alpha_sensitivity_range": [float(alpha_sens_lo), float(alpha_sens_hi)],
+        "F_star_point_m": fstar_point,
+        "F_star_sensitivity_range_m": [float(fstar_lo_bound), float(fstar_hi_bound)],
+        "F_grid": F_grid.tolist(),
+        "n_F_sens_lo": np.min(n_F_band, axis=0).tolist(),
+        "n_F_sens_hi": np.max(n_F_band, axis=0).tolist(),
+        "neff_sens_lo": np.min(neff_band, axis=0).tolist(),
+        "neff_sens_hi": np.max(neff_band, axis=0).tolist(),
+        "elast_sens_lo": np.min(elast_band, axis=0).tolist(),
+        "elast_sens_hi": np.max(elast_band, axis=0).tolist(),
+    }
+
+
 def estimate_historical_nvca_trajectory(
-    csv_path: str = NVCA_CSV_PATH,
+    csv_path: str | None = None,
     rho: float = 0.20,
     n_ref: float = 100.0,
     F_ref: float = 100.0,
     baseline_alpha: float = 1.25,
     n_boot: int = 2000,
     seed: int = 2026,
+    benchmarks_csv_path: str | None = NVCA_BENCHMARKS_CSV_PATH,
+    include_synthetic_benchmarks: bool = True,
 ) -> tuple[pd.DataFrame, dict]:
     """
-    Loads data/nvca_concentration_2015_2026.csv, validates schema invariants, separates
-    observed published NVCA/PitchBook moments from synthetic calibrated historical benchmarks,
-    computes simulation-based finite-sample median-unbiased and continuum Lorenz exponents,
-    performs Q1 2026 firm-to-fund unit harmonization, and constructs the deterministic
+    Loads observed published NVCA/PitchBook moments from ``data/nvca_observed_moments.csv``
+    and (optionally) synthetic historical calibration benchmarks from the separate file
+    ``data/nvca_synthetic_benchmarks.csv``, validates strict schema invariants, computes
+    simulation-based finite-sample median-unbiased and continuum Lorenz exponents, performs
+    CSV-driven Q1 2026 firm-to-fund unit harmonization, and constructs the deterministic
     Frontier Calibration Sensitivity Band.
     """
-    df = pd.read_csv(csv_path)
-    require(not bool(df.isna().any().any()), "Unexpected NULL values in nvca_concentration_2015_2026.csv.")
-    require(bool(df["period"].is_unique), "Duplicate period found in nvca_concentration_2015_2026.csv.")
+    if csv_path is not None:
+        df = pd.read_csv(csv_path)
+    else:
+        obs_df_in = pd.read_csv(NVCA_OBSERVED_CSV_PATH)
+        obs_flags = [_parse_strict_bool(v, "is_observed") for v in obs_df_in["is_observed"]]
+        require(all(obs_flags), "Every row in nvca_observed_moments.csv must have is_observed=True.")
+        if include_synthetic_benchmarks and benchmarks_csv_path is not None and os.path.isfile(benchmarks_csv_path):
+            bench_df_in = pd.read_csv(benchmarks_csv_path)
+            bench_flags = [_parse_strict_bool(v, "is_observed") for v in bench_df_in["is_observed"]]
+            require(not any(bench_flags), "Every row in nvca_synthetic_benchmarks.csv must have is_observed=False.")
+            require(
+                bool((bench_df_in["data_provenance"] == "calibrated_historical_benchmark").all()),
+                "Every row in nvca_synthetic_benchmarks.csv must have data_provenance='calibrated_historical_benchmark'.",
+            )
+            df = pd.concat([obs_df_in, bench_df_in], ignore_index=True).sort_values("year_numeric").reset_index(drop=True)
+        else:
+            df = obs_df_in.sort_values("year_numeric").reset_index(drop=True)
+
+    require(not bool(df.isna().any().any()), "Unexpected NULL values in NVCA concentration inputs.")
+    require(bool(df["period"].is_unique), "Duplicate period found in NVCA concentration inputs.")
     require(
         bool((df["top_k_count"] >= 1).all() and (df["top_k_count"] < df["total_funds"]).all()),
-        "Invalid top_k_count / total_funds counts in nvca_concentration_2015_2026.csv.",
+        "Invalid top_k_count / total_funds counts in NVCA concentration inputs.",
     )
     p_series = df["top_k_count"].astype(float) / df["total_funds"].astype(float)
     require(
@@ -405,9 +563,14 @@ def estimate_historical_nvca_trajectory(
 
     for idx, row in df.iterrows():
         provenance = str(row["data_provenance"])
-        is_obs = bool(row["is_observed"]) if "is_observed" in df.columns else (
-            provenance != "calibrated_historical_benchmark"
-        )
+        if "is_observed" in df.columns:
+            try:
+                is_obs = _parse_strict_bool(row["is_observed"], "is_observed")
+            except ValueError as exc:
+                require(False, str(exc))
+                is_obs = False
+        else:
+            is_obs = provenance != "calibrated_historical_benchmark"
         b_res = bootstrap_pareto_alpha_ci(
             total_funds=int(row["total_funds"]),
             top_k=int(row["top_k_count"]),
@@ -417,33 +580,51 @@ def estimate_historical_nvca_trajectory(
             compute_ci=is_obs,
         )
         fstar_lorenz = float(threshold_F_star(b_res["alpha_lorenz"], rho=rho, n_ref=n_ref, F_ref=F_ref))
-        # Note: threshold_F_star requires alpha > 1 in infinite-population Pareto theory, while
-        # finite-sample order-statistic alpha_fs can fall in (0, 1] for hyper-concentrated quarters
-        # like Q1 2026 (alpha_fs=0.73); F_ref * (n_ref * rho)^(1 / alpha_fs) remains well-defined > 0.
-        fstar_fs = float(F_ref) * ((float(n_ref) * float(rho)) ** (1.0 / float(b_res["alpha_fs_unbiased"])))
+        alpha_fs_val = float(b_res["alpha_fs_unbiased"])
+        in_domain = bool(alpha_fs_val > 1.0)
+        fstar_extrap = float(F_ref) * ((float(n_ref) * float(rho)) ** (1.0 / alpha_fs_val))
+        fstar_model_valid = (
+            float(threshold_F_star(alpha_fs_val, rho=rho, n_ref=n_ref, F_ref=F_ref)) if in_domain else np.nan
+        )
 
         if is_obs and b_res["boot_samples"].size > 0:
-            fstar_samples = float(F_ref) * ((float(n_ref) * float(rho)) ** (1.0 / b_res["boot_samples"]))
-            fstar_lo, fstar_hi = np.percentile(fstar_samples, [2.5, 97.5])
-            fstar_lo_f: float | None = float(fstar_lo)
-            fstar_hi_f: float | None = float(fstar_hi)
+            ci_in_domain = bool(b_res["ci_within_theoretical_domain"])
+            fstar_extrap_samples = float(F_ref) * ((float(n_ref) * float(rho)) ** (1.0 / b_res["boot_samples"]))
+            ext_lo, ext_hi = np.percentile(fstar_extrap_samples, [2.5, 97.5])
+            if ci_in_domain:
+                fstar_lo_f: float = float(threshold_F_star(float(b_res["alpha_ci95_hi"]), rho=rho, n_ref=n_ref, F_ref=F_ref))
+                fstar_hi_f: float = float(threshold_F_star(float(b_res["alpha_ci95_lo"]), rho=rho, n_ref=n_ref, F_ref=F_ref))
+                model_valid_ci: list[float] | None = [fstar_lo_f, fstar_hi_f]
+            else:
+                fstar_lo_f = np.nan
+                fstar_hi_f = np.nan
+                model_valid_ci = None
+
             observed_vintage_cis[str(row["period"])] = {
-                "total_funds": int(row["total_funds"]),
+                "total_funds": int(row["top_k_count"] * 0 + row["total_funds"]),
                 "top_k_count": int(row["top_k_count"]),
                 "unit_type": str(row.get("unit_type", "funds")),
                 "observed_top_share": float(row["top_k_capital_share"]),
                 "alpha_lorenz": b_res["alpha_lorenz"],
-                "alpha_fs_unbiased": b_res["alpha_fs_unbiased"],
+                "alpha_fs_unbiased": alpha_fs_val,
+                "within_theoretical_domain": in_domain,
+                "ci_within_theoretical_domain": ci_in_domain,
+                "share_boot_draws_within_domain": b_res["share_boot_draws_within_domain"],
                 "sim_median_share_at_fs": b_res["sim_median_share_at_fs"],
                 "sim_median_share_at_lorenz": b_res["sim_median_share_at_lorenz"],
                 "alpha_ci95": [float(b_res["alpha_ci95_lo"]), float(b_res["alpha_ci95_hi"])],
                 "n_out_of_grid_root_solved": int(b_res["n_out_of_grid_root_solved"]),
+                "n_endpoint_epsilon_adjusted": int(b_res["n_endpoint_epsilon_adjusted"]),
+                "n_bracket_limit_hits": int(b_res["n_bracket_limit_hits"]),
                 "n_clipped_boundary_draws": int(b_res["n_clipped_boundary_draws"]),
-                "F_star_fs_m": fstar_fs,
+                "F_star_fs_m": None if not in_domain else float(fstar_model_valid),
+                "F_star_algebraic_extrapolation_m": fstar_extrap,
                 "F_star_lorenz_m": fstar_lorenz,
-                "F_star_ci95_m": [float(fstar_lo), float(fstar_hi)],
+                "F_star_ci95_m": model_valid_ci,
+                "F_star_extrapolated_ci95_m": [float(ext_lo), float(ext_hi)],
             }
         else:
+            ci_in_domain = False
             fstar_lo_f = np.nan
             fstar_hi_f = np.nan
 
@@ -458,97 +639,75 @@ def estimate_historical_nvca_trajectory(
             "total_commitments_usd_bn": float(row["total_commitments_usd_bn"]),
             "data_provenance": provenance,
             "alpha_lorenz": b_res["alpha_lorenz"],
-            "alpha_hat": b_res["alpha_fs_unbiased"],
-            "alpha_fs_unbiased": b_res["alpha_fs_unbiased"],
+            "alpha_hat": alpha_fs_val,
+            "alpha_fs_unbiased": alpha_fs_val,
+            "within_theoretical_domain": in_domain,
+            "ci_within_theoretical_domain": (ci_in_domain if is_obs else None),
             "sim_median_share_at_fs": b_res["sim_median_share_at_fs"],
             "alpha_se": np.nan if b_res["alpha_se"] is None else float(b_res["alpha_se"]),
             "alpha_ci95_lo": np.nan if b_res["alpha_ci95_lo"] is None else float(b_res["alpha_ci95_lo"]),
             "alpha_ci95_hi": np.nan if b_res["alpha_ci95_hi"] is None else float(b_res["alpha_ci95_hi"]),
             "F_star_lorenz_m": fstar_lorenz,
-            "F_star_hat_m": fstar_fs,
+            "F_star_hat_m": fstar_model_valid,
+            "F_star_extrapolated_m": fstar_extrap,
             "F_star_ci95_lo_m": fstar_lo_f,
             "F_star_ci95_hi_m": fstar_hi_f,
         })
 
     traj_df = pd.DataFrame(records)
 
-    # Firm-to-fund unit harmonization sensitivity for Q1 2026 (5 flagship firms closing k_funds in 172 funds)
+    # Firm-to-fund unit harmonization sensitivity for Q1 2026 (read directly from CSV row rather than hardcoded)
+    q1_matches = df[df["period"] == "2026-Q1"]
     q1_harmonization = []
-    for k_equiv in (5, 6, 7, 8, 10):
-        h_res = bootstrap_pareto_alpha_ci(
-            total_funds=172,
-            top_k=k_equiv,
-            observed_top_share=0.731,
-            n_boot=max(400, n_boot // 2),
-            seed=seed + 700 + k_equiv,
-            compute_ci=(k_equiv in (5, 7)),
-        )
-        q1_harmonization.append({
-            "assumed_funds_for_5_firms": k_equiv,
-            "funds_per_firm_ratio": round(k_equiv / 5.0, 2),
-            "p_fund_fraction": float(k_equiv / 172.0),
-            "alpha_lorenz": h_res["alpha_lorenz"],
-            "alpha_fs_unbiased": h_res["alpha_fs_unbiased"],
-            "F_star_lorenz_m": float(threshold_F_star(h_res["alpha_lorenz"], rho=rho, n_ref=n_ref, F_ref=F_ref)),
-            "F_star_fs_m": float(F_ref) * ((float(n_ref) * float(rho)) ** (1.0 / float(h_res["alpha_fs_unbiased"]))),
-            "alpha_ci95": (
-                [float(h_res["alpha_ci95_lo"]), float(h_res["alpha_ci95_hi"])]
-                if h_res["alpha_ci95_lo"] is not None
-                else None
-            ),
-        })
+    if len(q1_matches) > 0:
+        q1_row_src = q1_matches.iloc[0]
+        q1_tot_funds = int(q1_row_src["total_funds"])
+        q1_base_firms = int(q1_row_src["top_k_count"])
+        q1_obs_share = float(q1_row_src["top_k_capital_share"])
+        for k_equiv in (q1_base_firms, q1_base_firms + 1, q1_base_firms + 2, q1_base_firms + 3, 2 * q1_base_firms):
+            if k_equiv >= q1_tot_funds:
+                continue
+            h_res = bootstrap_pareto_alpha_ci(
+                total_funds=q1_tot_funds,
+                top_k=k_equiv,
+                observed_top_share=q1_obs_share,
+                n_boot=max(400, n_boot // 2),
+                seed=seed + 700 + k_equiv,
+                compute_ci=(k_equiv in (q1_base_firms, q1_base_firms + 2)),
+            )
+            h_alpha_fs = float(h_res["alpha_fs_unbiased"])
+            h_in_dom = bool(h_alpha_fs > 1.0)
+            q1_harmonization.append({
+                "assumed_funds_for_5_firms": k_equiv,
+                "funds_per_firm_ratio": round(k_equiv / float(q1_base_firms), 2),
+                "p_fund_fraction": float(k_equiv / float(q1_tot_funds)),
+                "alpha_lorenz": h_res["alpha_lorenz"],
+                "alpha_fs_unbiased": h_alpha_fs,
+                "within_theoretical_domain": h_in_dom,
+                "F_star_lorenz_m": float(threshold_F_star(h_res["alpha_lorenz"], rho=rho, n_ref=n_ref, F_ref=F_ref)),
+                "F_star_fs_m": (
+                    float(threshold_F_star(h_alpha_fs, rho=rho, n_ref=n_ref, F_ref=F_ref)) if h_in_dom else None
+                ),
+                "F_star_algebraic_extrapolation_m": float(F_ref) * ((float(n_ref) * float(rho)) ** (1.0 / h_alpha_fs)),
+                "alpha_ci95": (
+                    [float(h_res["alpha_ci95_lo"]), float(h_res["alpha_ci95_hi"])]
+                    if h_res["alpha_ci95_lo"] is not None
+                    else None
+                ),
+            })
 
     # Also document 2021 Appendix B fixed-N=585 reference vs N=730 actual NVCA Yearbook fund count
     ref_2021_fixed585_lorenz = pareto_alpha_from_top_share(10.0 / 585.0, 0.130)
 
-    # Deterministic Frontier Calibration Sensitivity Band (NO mixed-vintage bootstrap shifting/clipping)
-    if abs(float(baseline_alpha) - 1.25) < 1e-9:
-        alpha_sens_lo, alpha_sens_hi = 1.10, 1.40
-        band_definition = (
-            "Published Appendix B / Table I frontier calibration range alpha in [1.10, 1.40] "
-            "(spanning Q1 2026 Lorenz alpha=1.10 and 2025 Lorenz alpha=1.38 around baseline 1.25)"
-        )
-    else:
-        alpha_sens_lo = max(1.03, float(baseline_alpha) - 0.15)
-        alpha_sens_hi = float(baseline_alpha) + 0.15
-        band_definition = (
-            f"Scenario calibration sensitivity range alpha in [{alpha_sens_lo:.2f}, {alpha_sens_hi:.2f}] "
-            f"(+/-0.15 around active scenario alpha={baseline_alpha:.2f})"
-        )
-
-    F_grid = np.geomspace(float(F_ref), 5000.0, 200)
-    alpha_band_grid = np.linspace(alpha_sens_lo, alpha_sens_hi, 61)
-    n_F_band = float(n_ref) * ((F_grid[None, :] / float(F_ref)) ** (-alpha_band_grid[:, None]))
-    neff_band = effective_judgments(n_F_band, rho)
-    elast_band = np.abs(elasticity_effective_judgments(n_F_band, rho, alpha=alpha_band_grid[:, None]))
-
-    fstar_at_hi_alpha = float(threshold_F_star(alpha_sens_hi, rho=rho, n_ref=n_ref, F_ref=F_ref))
-    fstar_at_lo_alpha = float(threshold_F_star(alpha_sens_lo, rho=rho, n_ref=n_ref, F_ref=F_ref))
-    fstar_lo_bound = min(fstar_at_hi_alpha, fstar_at_lo_alpha)
-    fstar_hi_bound = max(fstar_at_hi_alpha, fstar_at_lo_alpha)
-    fstar_point = float(threshold_F_star(baseline_alpha, rho=rho, n_ref=n_ref, F_ref=F_ref))
-
-    sensitivity_and_uncertainty = {
-        "band_type": "frontier_calibration_sensitivity_range",
-        "band_definition": band_definition,
-        "evaluated_at_rho": float(rho),
-        "evaluated_at_n_ref": float(n_ref),
-        "evaluated_at_F_ref": float(F_ref),
-        "alpha_point": float(baseline_alpha),
-        "alpha_sensitivity_range": [float(alpha_sens_lo), float(alpha_sens_hi)],
-        "F_star_point_m": fstar_point,
-        "F_star_sensitivity_range_m": [float(fstar_lo_bound), float(fstar_hi_bound)],
-        "F_grid": F_grid.tolist(),
-        "n_F_sens_lo": np.min(n_F_band, axis=0).tolist(),
-        "n_F_sens_hi": np.max(n_F_band, axis=0).tolist(),
-        "neff_sens_lo": np.min(neff_band, axis=0).tolist(),
-        "neff_sens_hi": np.max(neff_band, axis=0).tolist(),
-        "elast_sens_lo": np.min(elast_band, axis=0).tolist(),
-        "elast_sens_hi": np.max(elast_band, axis=0).tolist(),
-        "observed_vintage_bootstrap_cis": observed_vintage_cis,
-        "q1_2026_unit_harmonization": q1_harmonization,
-        "note_2021_fixed_N585_lorenz_alpha": float(ref_2021_fixed585_lorenz),
-    }
+    sensitivity_and_uncertainty = compute_frontier_sensitivity_band(
+        rho=rho,
+        n_ref=n_ref,
+        F_ref=F_ref,
+        baseline_alpha=baseline_alpha,
+    )
+    sensitivity_and_uncertainty["observed_vintage_bootstrap_cis"] = observed_vintage_cis
+    sensitivity_and_uncertainty["q1_2026_unit_harmonization"] = q1_harmonization
+    sensitivity_and_uncertainty["note_2021_fixed_N585_lorenz_alpha"] = float(ref_2021_fixed585_lorenz)
     return traj_df, sensitivity_and_uncertainty
 
 

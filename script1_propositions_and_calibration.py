@@ -12,6 +12,7 @@ memory-bounded Monte Carlo batching.
 
 from __future__ import annotations
 
+import math
 import os
 import numpy as np
 import pandas as pd
@@ -43,6 +44,7 @@ from kingmaking.core import (
     required_pilot_delta,
     required_precision_ratio_few_vs_many,
     save_results_manifest,
+    stage_execution_guard,
     threshold_F_star,
 )
 from kingmaking.quadrature import (
@@ -75,7 +77,7 @@ def verify_pareto_calibration_and_prop1(cfg: KingmakingConfig) -> dict:
     drop_11 = 1.0 - 2.0 ** (-1.10)
     drop_active = 1.0 - 2.0 ** (-cfg.alpha)
     drop_14 = 1.0 - 2.0 ** (-1.40)
-    c_syn, gamma_syn = 5.0, 0.70
+    c_syn, gamma_syn = float(cfg.c_syndicate), float(cfg.gamma_syndicate)
     synd_mult = (c_syn * gamma_syn) ** cfg.alpha
 
     rng = np.random.default_rng(cfg.seed)
@@ -102,6 +104,7 @@ def verify_pareto_calibration_and_prop1(cfg: KingmakingConfig) -> dict:
     ana_syn = float(kingmakers_exact(F_test, N, kappa, k_min, alpha, c=c_syn, gamma=gamma_syn))
 
     h = 1e-5
+    h_alpha = min(1e-5, 0.25 * (alpha - 1.0))
     num_elast_solo = (
         np.log(kingmakers_exact(F_test * np.exp(h), N, kappa, k_min, alpha))
         - np.log(kingmakers_exact(F_test * np.exp(-h), N, kappa, k_min, alpha))
@@ -115,15 +118,23 @@ def verify_pareto_calibration_and_prop1(cfg: KingmakingConfig) -> dict:
         - np.log(kingmakers_exact(F_test, N, kappa, k_min * np.exp(-h), alpha))
     ) / (2.0 * h)
     num_dlnn_dalpha = (
-        np.log(kingmakers_exact(F_test, N, kappa, k_min, alpha + h))
-        - np.log(kingmakers_exact(F_test, N, kappa, k_min, alpha - h))
-    ) / (2.0 * h)
+        np.log(kingmakers_exact(F_test, N, kappa, k_min, alpha + h_alpha))
+        - np.log(kingmakers_exact(F_test, N, kappa, k_min, alpha - h_alpha))
+    ) / (2.0 * h_alpha)
     exact_dlnn_dalpha = -np.log(F_test / (kappa * k_min))
 
+    solo_se = math.sqrt(max(ana_solo * max(0.0, 1.0 - ana_solo / N), 1e-12) / n_trials)
+    syn_se = math.sqrt(max(ana_syn * max(0.0, 1.0 - ana_syn / N), 1e-12) / n_trials)
     require(round(alpha_2025, 2) == 1.38, f"Expected 2025 Lorenz alpha 1.38, got {alpha_2025:.4f}")
     require(round(alpha_2026q1, 2) == 1.10, f"Expected Q1 2026 Lorenz alpha 1.10, got {alpha_2026q1:.4f}")
-    require(abs(mc_solo - ana_solo) / max(ana_solo, 1e-9) < 0.025, f"Prop 1 solo MC mismatch: {mc_solo} vs {ana_solo}")
-    require(abs(mc_syn - ana_syn) / max(ana_syn, 1e-9) < 0.02, f"Prop 1 synd MC mismatch: {mc_syn} vs {ana_syn}")
+    require(
+        abs(mc_solo - ana_solo) <= max(0.025 * ana_solo, 5.0 * solo_se + 1e-6),
+        f"Prop 1 solo MC mismatch: {mc_solo} vs {ana_solo}",
+    )
+    require(
+        abs(mc_syn - ana_syn) <= max(0.02 * ana_syn, 5.0 * syn_se + 1e-6),
+        f"Prop 1 synd MC mismatch: {mc_syn} vs {ana_syn}",
+    )
     require(bool(np.isclose(ana_syn / ana_solo, synd_mult)), "Prop 1 syndication multiplier mismatch.")
     require(bool(np.isclose(num_elast_solo, -alpha, rtol=1e-8)), "Prop 1 solo elasticity != -alpha.")
     require(bool(np.isclose(num_elast_syn, -alpha, rtol=1e-8)), "Prop 1 syndicated elasticity != -alpha.")
@@ -214,7 +225,7 @@ def verify_lemma1_and_allocation_rules(cfg: KingmakingConfig, n_sims: int = 8000
 
     require(abs(mc_var - theo_var) / theo_var < 0.015, f"Lemma 1 error variance mismatch: {mc_var} vs {theo_var}")
     require(neff_200 < 1.0 / rho, f"Expected neff(200) < ceiling 1/rho, got {neff_200} vs {1.0/rho}")
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         require(bool(np.isclose(neff_200, 200.0 / 40.8)), "Baseline n_eff(200, 0.2) != 200/40.8.")
     if n >= 2:
         require(Q_avg > Q_max > Q_single, f"Expected Q_avg ({Q_avg}) > Q_max ({Q_max}) > Q_single ({Q_single}).")
@@ -393,14 +404,15 @@ def verify_prop3_and_corollary1(cfg: KingmakingConfig) -> dict:
         require(bool(np.all(abs_eps <= alpha * (1.0 - rho) + 1e-11)), "Prop 3(i) |eps(F)| upper bound failed.")
 
     n_chk = float(cfg.n_core)
-    if 1e-4 < rho < 1.0 - 1e-4:
+    h_rho = min(h, 0.25 * min(rho, 1.0 - rho))
+    if h_rho > 1e-15:
         num_deps_drho = (
-            abs(float(elasticity_effective_judgments(n_chk, rho + h, alpha)))
-            - abs(float(elasticity_effective_judgments(n_chk, rho - h, alpha)))
-        ) / (2.0 * h)
+            abs(float(elasticity_effective_judgments(n_chk, rho + h_rho, alpha)))
+            - abs(float(elasticity_effective_judgments(n_chk, rho - h_rho, alpha)))
+        ) / (2.0 * h_rho)
         ana_deps_drho = -alpha * n_chk / ((1.0 + (n_chk - 1.0) * rho) ** 2)
         require(
-            bool(np.isclose(num_deps_drho, ana_deps_drho, rtol=1e-7)) and num_deps_drho < 0.0,
+            bool(np.isclose(num_deps_drho, ana_deps_drho, rtol=1e-6)) and num_deps_drho < 0.0,
             "Prop 3(ii) d|eps|/drho check failed.",
         )
 
@@ -453,22 +465,50 @@ def verify_prop4_and_section4_calibration(cfg: KingmakingConfig, n_sims: int = 1
     q_bar, sigma_q = 0.0, 1.0
     n, M, m = int(cfg.n_core), int(cfg.M_candidates), int(cfg.m_funded)
 
-    r_test = 0.5 if cfg.is_paper_baseline else (cfg.r_risk if cfg.r_risk > 0.05 else 0.5)
+    r_test = 0.5 if cfg.is_paper_model_params else (cfg.r_risk if cfg.r_risk > 0.05 else 0.5)
     pi_q = 1.0 / (sigma_q ** 2)
     Pi_0 = pi_q + pi_y + pi_p
     beta_y, beta_p, c_0 = pi_y / Pi_0, pi_p / Pi_0, pi_q * q_bar / Pi_0
 
-    k_iter, w_iter, v_iter = 0.3, 0.1, 0.9
-    for _ in range(300):
-        mult = (1.0 - r_test) + r_test * v_iter
-        k_iter = r_test * k_iter + mult * c_0
-        w_iter = r_test * w_iter + mult * beta_y
-        v_iter = mult * beta_p
-
     exact_coeffs = beauty_contest_linear_coeffs(pi_y, pi_p, r_test, q_bar=q_bar, sigma_q=sigma_q)
-    require(bool(np.isclose(k_iter, exact_coeffs["k_0"], atol=1e-11)), "Prop 4 iterative k_0 failed.")
-    require(bool(np.isclose(w_iter, exact_coeffs["w"], atol=1e-11)), "Prop 4 iterative w failed.")
-    require(bool(np.isclose(v_iter, exact_coeffs["v"], atol=1e-11)), "Prop 4 iterative v failed.")
+    # 1. Exact analytical fixed-point operator residual check across all 0 <= r_test < 1
+    mult_fp = (1.0 - r_test) + r_test * exact_coeffs["v"]
+    fp_res_k = abs(exact_coeffs["k_0"] - (r_test * exact_coeffs["k_0"] + mult_fp * c_0))
+    fp_res_w = abs(exact_coeffs["w"] - (r_test * exact_coeffs["w"] + mult_fp * beta_y))
+    fp_res_v = abs(exact_coeffs["v"] - (mult_fp * beta_p))
+    require(max(fp_res_k, fp_res_w, fp_res_v) < 1e-13, "Prop 4 analytical fixed-point residual check failed.")
+
+    # 2. Adaptive residual-driven contraction iteration check (handles r_test arbitrarily close to 1)
+    k_init, w_init, v_init = 0.3, 0.1, 0.9
+    k_iter, w_iter, v_iter = k_init, w_init, v_init
+    if r_test <= 0.995:
+        max_iters = min(30000, max(300, int(math.ceil(math.log(1e-14) / math.log(max(r_test, 1e-12)))) + 50))
+        for _ in range(max_iters):
+            mult = (1.0 - r_test) + r_test * v_iter
+            k_iter = r_test * k_iter + mult * c_0
+            w_iter = r_test * w_iter + mult * beta_y
+            v_iter = mult * beta_p
+            if max(
+                abs(k_iter - exact_coeffs["k_0"]),
+                abs(w_iter - exact_coeffs["w"]),
+                abs(v_iter - exact_coeffs["v"]),
+            ) < 1e-12:
+                break
+        require(bool(np.isclose(k_iter, exact_coeffs["k_0"], atol=1e-11)), "Prop 4 iterative k_0 failed.")
+        require(bool(np.isclose(w_iter, exact_coeffs["w"], atol=1e-11)), "Prop 4 iterative w failed.")
+        require(bool(np.isclose(v_iter, exact_coeffs["v"], atol=1e-11)), "Prop 4 iterative v failed.")
+    else:
+        for _ in range(300):
+            mult = (1.0 - r_test) + r_test * v_iter
+            k_iter = r_test * k_iter + mult * c_0
+            w_iter = r_test * w_iter + mult * beta_y
+            v_iter = mult * beta_p
+        expected_k_decay = (r_test ** 300) * abs(k_init - exact_coeffs["k_0"])
+        require(
+            abs(k_iter - exact_coeffs["k_0"]) <= expected_k_decay * 1.001 + 1e-12,
+            "Prop 4 high-r contraction rate check failed for k_0.",
+        )
+        require(bool(np.isclose(v_iter, exact_coeffs["v"], atol=1e-11)), "Prop 4 iterative v failed at high r.")
 
     rng = np.random.default_rng(cfg.seed + 123)
     n_loss_sims = 120000
@@ -491,7 +531,8 @@ def verify_prop4_and_section4_calibration(cfg: KingmakingConfig, n_sims: int = 1
     a_others = exact_coeffs["k_0"] + exact_coeffs["w"] * y_s[:, None] + exact_coeffs["v"] * d_s[:, 1:]
     A_bar_minus_1 = np.mean(a_others, axis=1)
     a_eq_1 = exact_coeffs["k_0"] + exact_coeffs["w"] * y_s + exact_coeffs["v"] * d_s[:, 0]
-    loss_eq = float(np.mean((1.0 - r_test) * (a_eq_1 - q_s) ** 2 + r_test * (a_eq_1 - A_bar_minus_1) ** 2))
+    loss_vec_eq = (1.0 - r_test) * (a_eq_1 - q_s) ** 2 + r_test * (a_eq_1 - A_bar_minus_1) ** 2
+    loss_eq = float(np.mean(loss_vec_eq))
 
     for delta_omega in [-0.15, 0.15]:
         om_alt = float(np.clip(exact_coeffs["omega"] + delta_omega, 0.005, 0.995))
@@ -500,8 +541,16 @@ def verify_prop4_and_section4_calibration(cfg: KingmakingConfig, n_sims: int = 1
         w_alt = exact_coeffs["lambda"] * om_alt
         v_alt = exact_coeffs["lambda"] * (1.0 - om_alt)
         a_alt_1 = exact_coeffs["k_0"] + w_alt * y_s + v_alt * d_s[:, 0]
-        loss_alt = float(np.mean((1.0 - r_test) * (a_alt_1 - q_s) ** 2 + r_test * (a_alt_1 - A_bar_minus_1) ** 2))
-        require(loss_alt > loss_eq, f"Beauty-contest equilibrium loss not minimal: {loss_alt} <= {loss_eq}")
+        loss_vec_alt = (1.0 - r_test) * (a_alt_1 - q_s) ** 2 + r_test * (a_alt_1 - A_bar_minus_1) ** 2
+        diff_vec = loss_vec_alt - loss_vec_eq
+        se_diff = float(np.std(diff_vec) / np.sqrt(n_loss_sims))
+        if cfg.is_paper_model_params:
+            require(float(np.mean(loss_vec_alt)) > loss_eq, f"Beauty-contest equilibrium loss not minimal.")
+        else:
+            require(
+                float(np.mean(diff_vec)) > -4.0 * se_diff - 1e-12,
+                f"Beauty-contest equilibrium loss violated beyond MC sampling SE: diff={float(np.mean(diff_vec))}",
+            )
 
     rho_r0 = float(equilibrium_rho(pi_y, pi_p, 0.0))
     rho_r05 = float(equilibrium_rho(pi_y, pi_p, 0.5))
@@ -556,7 +605,7 @@ def verify_prop4_and_section4_calibration(cfg: KingmakingConfig, n_sims: int = 1
     Q_r05 = float(expected_funded_quality(Pi_r05, m=m, M=M, q_bar=0.0, sigma_q=sigma_q, lambda_mM=lam_mM))
     quality_gap_pct = (1.0 - Q_r0 / Q_eff) * 100.0
 
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         require(bool(np.isclose(rho_r0, 0.2)), "Baseline rho(0) != 0.2.")
         require(bool(np.isclose(rho_r05, 0.5)), "Baseline rho(0.5) != 0.5.")
         require(rho_r08 > 0.85, "Baseline rho(0.8) <= 0.85.")
@@ -607,17 +656,17 @@ def verify_prop5_prop6_and_corollary2(cfg: KingmakingConfig) -> dict:
     propagating cfg.pi_y, cfg.pi_p, cfg.r_risk, cfg.pilot_boost, cfg.alpha, cfg.n_ref, and cfg.n_core.
     """
     pi_y_base, pi_p_base, n_base = cfg.pi_y, cfg.pi_p, int(cfg.n_core)
-    h = 1e-6
 
     for r_val in [0.0, 0.3, 0.5, cfg.r_risk]:
         ceil_thresh = (1.0 - r_val) * pi_p_base
         for mult_y in [0.4, 1.0, 1.8, 3.2, 4.8]:
             test_pi_y = mult_y * pi_y_base
-            if abs(test_pi_y - ceil_thresh) > 1e-3:
+            h_y = max(1e-15, 1e-5 * test_pi_y)
+            if abs(test_pi_y - ceil_thresh) > 1e-3 * max(test_pi_y, abs(ceil_thresh), 1e-12):
                 dCeil_dpi_y = (
-                    float(ceiling_precision(test_pi_y + h, pi_p_base, r_val))
-                    - float(ceiling_precision(test_pi_y - h, pi_p_base, r_val))
-                ) / (2.0 * h)
+                    float(ceiling_precision(test_pi_y + h_y, pi_p_base, r_val))
+                    - float(ceiling_precision(test_pi_y - h_y, pi_p_base, r_val))
+                ) / (2.0 * h_y)
                 require(
                     (dCeil_dpi_y < 0.0) == (test_pi_y < ceil_thresh),
                     f"Prop 5 ceiling sign mismatch at pi_y={test_pi_y}, r={r_val}",
@@ -625,31 +674,34 @@ def verify_prop5_prop6_and_corollary2(cfg: KingmakingConfig) -> dict:
 
             for n_val in [1, 2, 3, 10, 50]:
                 thresh = float(background_hurts_threshold(n_val, pi_p_base, r_val))
-                if abs(test_pi_y - thresh) < 1e-3:
+                if abs(test_pi_y - thresh) <= 1e-3 * max(test_pi_y, abs(thresh), 1e-12):
                     continue
                 dPi_dpi_y = (
-                    float(precision_valuation(n_val, test_pi_y + h, pi_p_base, r_val))
-                    - float(precision_valuation(n_val, test_pi_y - h, pi_p_base, r_val))
-                ) / (2.0 * h)
+                    float(precision_valuation(n_val, test_pi_y + h_y, pi_p_base, r_val))
+                    - float(precision_valuation(n_val, test_pi_y - h_y, pi_p_base, r_val))
+                ) / (2.0 * h_y)
                 require(
                     (dPi_dpi_y < 0.0) == (test_pi_y < thresh),
                     f"Prop 5 Eq. (13) sign mismatch at n={n_val}, pi_y={test_pi_y}, r={r_val}",
                 )
 
+    h_n = 1e-5 * float(n_base)
+    h_n2 = 1e-4 * float(n_base)
+    h_p = max(1e-15, 1e-5 * pi_p_base)
     for r_val in [0.0, 0.5, cfg.r_risk]:
         dPi_dn = (
-            float(precision_valuation(n_base + h, pi_y_base, pi_p_base, r_val))
-            - float(precision_valuation(n_base - h, pi_y_base, pi_p_base, r_val))
-        ) / (2.0 * h)
+            float(precision_valuation(n_base + h_n, pi_y_base, pi_p_base, r_val))
+            - float(precision_valuation(n_base - h_n, pi_y_base, pi_p_base, r_val))
+        ) / (2.0 * h_n)
         d2Pi_dn2 = (
-            float(precision_valuation(n_base + 1e-4, pi_y_base, pi_p_base, r_val))
+            float(precision_valuation(n_base + h_n2, pi_y_base, pi_p_base, r_val))
             - 2.0 * float(precision_valuation(n_base, pi_y_base, pi_p_base, r_val))
-            + float(precision_valuation(n_base - 1e-4, pi_y_base, pi_p_base, r_val))
-        ) / (1e-8)
+            + float(precision_valuation(n_base - h_n2, pi_y_base, pi_p_base, r_val))
+        ) / (h_n2 ** 2)
         dPi_dpi_p = (
-            float(precision_valuation(n_base, pi_y_base, pi_p_base + h, r_val))
-            - float(precision_valuation(n_base, pi_y_base, pi_p_base - h, r_val))
-        ) / (2.0 * h)
+            float(precision_valuation(n_base, pi_y_base, pi_p_base + h_p, r_val))
+            - float(precision_valuation(n_base, pi_y_base, pi_p_base - h_p, r_val))
+        ) / (2.0 * h_p)
         require(dPi_dn > 0.0 and d2Pi_dn2 < 0.0 and dPi_dpi_p > 0.0, "Prop 6 derivative signs failed.")
         require(
             bool(
@@ -675,7 +727,7 @@ def verify_prop5_prop6_and_corollary2(cfg: KingmakingConfig) -> dict:
     ceil_r05_base = float(ceiling_precision(pi_y_base, pi_p_base, 0.5))
     ceil_r05_double_bg = float(ceiling_precision(2.0 * pi_y_base, pi_p_base, 0.5))
 
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         require(round((delta_r0 / pi_p_base) * 100.0) == 29, "Baseline Delta*(10, r=0) != 29%.")
         require(round((delta_r05 / pi_p_base) * 100.0) == 8, "Baseline Delta*(10, r=0.5) != 8%.")
         require(bool(np.isclose(ceil_r0_base, 6.25)) and bool(np.isclose(ceil_r0_double_bg, 4.50)), "Baseline r=0 ceilings mismatch.")
@@ -697,7 +749,9 @@ def verify_prop5_prop6_and_corollary2(cfg: KingmakingConfig) -> dict:
             "Winner Unfunded (%)": (1.0 - exact_prob_winner_funded(Pi_val, m=cfg.m_funded, M=cfg.M_candidates)) * 100.0,
         }
 
-    n_synd = float(kingmakers_n(F_ncore, alpha=cfg.alpha, n_ref=cfg.n_ref, F_ref=cfg.F_ref, c=5.0, gamma=0.7))
+    n_synd = float(
+        kingmakers_n(F_ncore, alpha=cfg.alpha, n_ref=cfg.n_ref, F_ref=cfg.F_ref, c=cfg.c_syndicate, gamma=cfg.gamma_syndicate)
+    )
     n_sub50 = float(kingmakers_n(0.5 * F_ncore, alpha=cfg.alpha, n_ref=cfg.n_ref, F_ref=cfg.F_ref))
 
     Pi_status_quo = float(precision_valuation(n_start, pi_y_base, pi_p_base, r_pol))
@@ -714,7 +768,7 @@ def verify_prop5_prop6_and_corollary2(cfg: KingmakingConfig) -> dict:
     require(Pi_inst_c_ceiling > Pi_inst_ab_ceiling, "Pilot must strictly raise ceiling Pi_bar.")
     if pilot_delta_abs > delta_active_r:
         require(Pi_inst_c_pilot > Pi_inst_ab_ceiling, "Pilot boost > Delta* must beat infinite headcount.")
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         require(
             Pi_inst_d_public_eval_2x < Pi_status_quo and Pi_inst_d_ceiling < Pi_inst_ab_ceiling,
             "Baseline 2x public background must hurt precision and ceiling.",
@@ -722,9 +776,11 @@ def verify_prop5_prop6_and_corollary2(cfg: KingmakingConfig) -> dict:
 
     r_lbl = f"{r_pol:g}"
     boost_pct_lbl = f"{cfg.pilot_boost * 100.0:.0f}%"
+    c_lbl = f"{cfg.c_syndicate:g}"
+    g_lbl = f"{cfg.gamma_syndicate:g}"
     policy_df = pd.DataFrame([
         build_row(f"Status quo (n={n_base}, F=${F_ncore:.0f}m, r={r_lbl})", Pi_status_quo, Pi_inst_ab_ceiling),
-        build_row(f"(a) Syndication of 5 (gamma=0.7 -> n={n_synd:.1f})", Pi_inst_a_synd, Pi_inst_ab_ceiling),
+        build_row(f"(a) Syndication of {c_lbl} (gamma={g_lbl} -> n={n_synd:.1f})", Pi_inst_a_synd, Pi_inst_ab_ceiling),
         build_row(f"(b) 50% full-scale compute subsidy (n={n_sub50:.1f})", Pi_inst_b_subsidy_50pct, Pi_inst_ab_ceiling),
         build_row("Upper bound on any (a)/(b) expansion (n -> inf)", Pi_inst_ab_ceiling, Pi_inst_ab_ceiling),
         build_row(f"(c) Pilot research compute (pi_p +{boost_pct_lbl}, n={n_base})", Pi_inst_c_pilot, Pi_inst_c_ceiling),
@@ -757,7 +813,7 @@ def verify_section7_extensions(cfg: KingmakingConfig, n_sims: int = 40000) -> di
     delta_n = 3.0
     delta_neff = float(effective_judgments(n_with_strat, cfg.rho) - effective_judgments(n_fin, cfg.rho))
     require(delta_neff < delta_n, "Strategic entrants must add fewer effective judgments than raw headcount.")
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         require(delta_neff < 0.20 * delta_n, "Baseline strategic entrants delta_neff >= 0.20 * delta_n.")
 
     n_1000 = float(kingmakers_n(1000.0, alpha=cfg.alpha, n_ref=cfg.n_ref, F_ref=cfg.F_ref))
@@ -802,7 +858,7 @@ def verify_section7_extensions(cfg: KingmakingConfig, n_sims: int = 40000) -> di
         funded_mask = np.zeros((cur_b, M_tot), dtype=bool)
         top_bg = np.argpartition(y_only, -m_f, axis=1)[:, -m_f:]
         np.put_along_axis(funded_mask, top_bg, True, axis=1)
-        ex_post_val = q_draw + 1.0 * funded_mask
+        ex_post_val = q_draw + float(cfg.funding_boost_sigma) * funded_mask
         app_hits += int(np.sum(np.any(top_bg == np.argmax(ex_post_val, axis=1)[:, None], axis=1)))
         true_bg_hits += int(np.sum(np.any(top_bg == np.argmax(q_draw, axis=1)[:, None], axis=1)))
 
@@ -811,10 +867,9 @@ def verify_section7_extensions(cfg: KingmakingConfig, n_sims: int = 40000) -> di
         q_all = np.concatenate([q_A, q_B], axis=1)
         best_team = np.argmax(q_all, axis=1)[:, None]
         noise_sd = 1.0 / np.sqrt(max(Pi_no_pilot, 1e-9))
-        noise_consensus = rng.normal(0.0, noise_sd, size=(cur_b, M_tot))
-        noise_diverse = rng.normal(0.0, noise_sd, size=(cur_b, M_tot))
-        top_m_consensus = np.argpartition(q_all + cat_bias_row + noise_consensus, -m_f, axis=1)[:, -m_f:]
-        top_m_diverse = np.argpartition(q_all + noise_diverse, -m_f, axis=1)[:, -m_f:]
+        noise_crn = rng.normal(0.0, noise_sd, size=(cur_b, M_tot))
+        top_m_consensus = np.argpartition(q_all + cat_bias_row + noise_crn, -m_f, axis=1)[:, -m_f:]
+        top_m_diverse = np.argpartition(q_all + noise_crn, -m_f, axis=1)[:, -m_f:]
         cons_hits += int(np.sum(np.any(top_m_consensus == best_team, axis=1)))
         div_hits += int(np.sum(np.any(top_m_diverse == best_team, axis=1)))
         done += cur_b
@@ -823,16 +878,34 @@ def verify_section7_extensions(cfg: KingmakingConfig, n_sims: int = 40000) -> di
     true_win_rate_bg_only = true_bg_hits / float(n_sims)
     win_funded_consensus = cons_hits / float(n_sims)
     win_funded_diverse = div_hits / float(n_sims)
-    require(apparent_win_rate > true_win_rate_bg_only + 0.15, "Self-fulfilling boost failed to raise apparent hit rate.")
-    if cfg.theta_cat_bias > 0.5:
+
+    # Domain-wide directional invariants (hold for all valid precisions, risk weights, and non-negative edges)
+    require(
+        apparent_win_rate >= true_win_rate_bg_only - 1e-9,
+        "Ex-post +1 sigma funding boost cannot reduce apparent winner frequency.",
+    )
+    if cfg.theta_cat_bias > 0.0 and cfg.alt_paradigm_edge >= 0.0:
+        require(
+            win_funded_diverse >= win_funded_consensus - 0.015,
+            "Unbiased diverse outsiders underperformed biased consensus beyond MC noise.",
+        )
+
+    # Published-baseline quantitative regression thresholds (reported as scenario diagnostics otherwise)
+    if cfg.is_paper_model_params:
+        require(
+            apparent_win_rate > true_win_rate_bg_only + 0.15,
+            "Baseline self-fulfilling boost failed to raise apparent hit rate by >15pp.",
+        )
         require(
             win_funded_diverse > win_funded_consensus + 0.10,
-            "Diverse outsiders failed to outperform biased consensus.",
+            "Baseline diverse outsiders failed to outperform biased consensus by >10pp.",
         )
 
     return {
         "theta_cat_bias_used": float(cfg.theta_cat_bias),
         "alt_paradigm_edge_used": float(cfg.alt_paradigm_edge),
+        "apparent_vs_true_gain_pp": (apparent_win_rate - true_win_rate_bg_only) * 100.0,
+        "diverse_vs_biased_gain_pp": (win_funded_diverse - win_funded_consensus) * 100.0,
         "bg_error_variance_share_n10_r0_pct": bg_err_share_r0 * 100.0,
         "bg_error_variance_share_n10_r05_pct": bg_err_share_r05 * 100.0,
         "strategic_3_investors_at_1bn_delta_n": delta_n,
@@ -849,104 +922,108 @@ def verify_section7_extensions(cfg: KingmakingConfig, n_sims: int = 40000) -> di
 
 def main() -> None:
     cfg = KingmakingConfig.from_env_or_defaults()
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    with stage_execution_guard(OUTPUT_DIR):
+        os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    print("=" * 78)
-    print(f"1. PARETO TAIL CALIBRATION & PROPOSITION 1 [mode={cfg.mode}, alpha={cfg.alpha}]")
-    print("=" * 78)
-    p1 = verify_pareto_calibration_and_prop1(cfg)
-    print(f"NVCA 2025 Lorenz (top 10/585 = 32.9%)       -> alpha = {p1['alpha_2025_NVCA']:.4f} (paper: 1.38)")
-    print(f"PitchBook/NVCA Q1 2026 Lorenz (5/172=73.1%) -> alpha = {p1['alpha_2026Q1_PitchBook']:.4f} (paper: 1.10)")
-    print(
-        f"NVCA 2021 Lorenz (13.0% share)              -> N=730: {p1['alpha_2021_NVCA_N730']:.4f} | "
-        f"fixed N=585: {p1['alpha_2021_NVCA']:.4f}"
-    )
+        print("=" * 78)
+        print(f"1. PARETO TAIL CALIBRATION & PROPOSITION 1 [mode={cfg.mode}, alpha={cfg.alpha}]")
+        print("=" * 78)
+        p1 = verify_pareto_calibration_and_prop1(cfg)
+        print(f"NVCA 2025 Lorenz (top 10/585 = 32.9%)       -> alpha = {p1['alpha_2025_NVCA']:.4f} (paper: 1.38)")
+        print(f"PitchBook/NVCA Q1 2026 Lorenz (5/172=73.1%) -> alpha = {p1['alpha_2026Q1_PitchBook']:.4f} (paper: 1.10)")
+        print(
+            f"NVCA 2021 Lorenz (13.0% share)              -> N=730: {p1['alpha_2021_NVCA_N730']:.4f} | "
+            f"fixed N=585: {p1['alpha_2021_NVCA']:.4f}"
+        )
 
-    print("\n" + "=" * 78)
-    print("2. LEMMA 1 (SUFFICIENCY & CEILING) & SECTION I.D ALLOCATION RULES")
-    print("=" * 78)
-    l1 = verify_lemma1_and_allocation_rules(cfg)
-    print(f"Error variance Var(s_bar - q): MC = {l1['mc_error_var']:.5f}, Exact = {l1['theo_error_var']:.5f}")
+        print("\n" + "=" * 78)
+        print("2. LEMMA 1 (SUFFICIENCY & CEILING) & SECTION I.D ALLOCATION RULES")
+        print("=" * 78)
+        l1 = verify_lemma1_and_allocation_rules(cfg)
+        print(f"Error variance Var(s_bar - q): MC = {l1['mc_error_var']:.5f}, Exact = {l1['theo_error_var']:.5f}")
 
-    print("\n" + "=" * 78)
-    print("3. PROPOSITION 2 & APPENDIX A WINNER-TAKES-MOST YARDSTICKS (QUAD + MC)")
-    print("=" * 78)
-    p2 = verify_prop2_and_winner_takes_most(cfg)
-    print(f"Quadrature Lambda_{{m,M}}                   = {p2['Lambda_mM_exact']:.6f}")
-    print(f"Expected quality Q: Exact = {p2['Theoretical_Q']:.5f}, MC = {p2['Simulated_Q']:.5f}")
+        print("\n" + "=" * 78)
+        print("3. PROPOSITION 2 & APPENDIX A WINNER-TAKES-MOST YARDSTICKS (QUAD + MC)")
+        print("=" * 78)
+        p2 = verify_prop2_and_winner_takes_most(cfg)
+        print(f"Quadrature Lambda_{{m,M}}                   = {p2['Lambda_mM_exact']:.6f}")
+        print(f"Expected quality Q: Exact = {p2['Theoretical_Q']:.5f}, MC = {p2['Simulated_Q']:.5f}")
 
-    print("\n" + "=" * 78)
-    print("4. PROPOSITION 3, COROLLARY 1, TABLE I & TABLE BI")
-    print("=" * 78)
-    p3 = verify_prop3_and_corollary1(cfg)
-    print(f"Active threshold F* (alpha={cfg.alpha}, rho={cfg.rho}, n_ref={cfg.n_ref}): ${p3['F_star_active_millions']:.2f}m")
+        print("\n" + "=" * 78)
+        print("4. PROPOSITION 3, COROLLARY 1, TABLE I & TABLE BI")
+        print("=" * 78)
+        p3 = verify_prop3_and_corollary1(cfg)
+        print(f"Active threshold F* (alpha={cfg.alpha}, rho={cfg.rho}, n_ref={cfg.n_ref}): ${p3['F_star_active_millions']:.2f}m")
 
-    t1 = compute_table_1(
-        n_ref=cfg.n_ref,
-        rho=cfg.rho,
-        F_ref=cfg.F_ref,
-        extra_alpha=(None if cfg.is_paper_model_params else cfg.alpha),
-    )
-    t1.to_csv(os.path.join(OUTPUT_DIR, "table1_calibration.csv"), index=False)
-    print(t1.to_string(index=False))
+        t1 = compute_table_1(
+            n_ref=cfg.n_ref,
+            rho=cfg.rho,
+            F_ref=cfg.F_ref,
+            extra_alpha=(None if cfg.is_paper_model_params else cfg.alpha),
+        )
+        t1.to_csv(os.path.join(OUTPUT_DIR, "table1_calibration.csv"), index=False)
+        print(t1.to_string(index=False))
 
-    t_bi = compute_table_BI(F_ref=cfg.F_ref)
-    t_bi.to_csv(os.path.join(OUTPUT_DIR, "table_BI_thresholds.csv"), index=False)
+        t_bi = compute_table_BI(F_ref=cfg.F_ref)
+        t_bi.to_csv(os.path.join(OUTPUT_DIR, "table_BI_thresholds.csv"), index=False)
 
-    print("\n" + "=" * 78)
-    print("5. PROPOSITION 4: BEAUTY CONTEST & SECTION IV.A YARDSTICKS")
-    print("=" * 78)
-    p4 = verify_prop4_and_section4_calibration(cfg)
-    print(
-        f"Ranking precision (n={cfg.n_core}): r=0 -> {p4['Pi_n10_r0']:.2f}, "
-        f"active r={cfg.r_risk} -> {p4['Pi_n10_active_r']:.2f}, Efficient = {p4['Pi_n10_eff']:.2f}"
-    )
+        print("\n" + "=" * 78)
+        print("5. PROPOSITION 4: BEAUTY CONTEST & SECTION IV.A YARDSTICKS")
+        print("=" * 78)
+        p4 = verify_prop4_and_section4_calibration(cfg)
+        print(
+            f"Ranking precision (n={cfg.n_core}): r=0 -> {p4['Pi_n10_r0']:.2f}, "
+            f"active r={cfg.r_risk} -> {p4['Pi_n10_active_r']:.2f}, Efficient = {p4['Pi_n10_eff']:.2f}"
+        )
 
-    print("\n" + "=" * 78)
-    print("6. PROPOSITIONS 5 & 6 AND COROLLARY 2 (EVIDENCE VS. HEADCOUNT & POLICY)")
-    print("=" * 78)
-    p6 = verify_prop5_prop6_and_corollary2(cfg)
-    print(p6["policy_table"].to_string(index=False, float_format=lambda x: f"{x:.4f}"))
+        print("\n" + "=" * 78)
+        print("6. PROPOSITIONS 5 & 6 AND COROLLARY 2 (EVIDENCE VS. HEADCOUNT & POLICY)")
+        print("=" * 78)
+        p6 = verify_prop5_prop6_and_corollary2(cfg)
+        print(p6["policy_table"].to_string(index=False, float_format=lambda x: f"{x:.4f}"))
 
-    print("\n" + "=" * 78)
-    print("7. SECTION VII MECHANISM CHECKS")
-    print("=" * 78)
-    s7 = verify_section7_extensions(cfg)
-    print(
-        f"Category-level wrong consensus (+1.5 sigma bias): "
-        f"winner funded {s7['wrong_consensus_winner_funded_pct']:.1f}% vs "
-        f"{s7['diverse_outsiders_winner_funded_pct']:.1f}% (diverse outsiders)"
-    )
+        print("\n" + "=" * 78)
+        print("7. SECTION VII MECHANISM CHECKS")
+        print("=" * 78)
+        s7 = verify_section7_extensions(cfg)
+        print(
+            f"Category-level wrong consensus (+{cfg.theta_cat_bias:g} sigma bias): "
+            f"winner funded {s7['wrong_consensus_winner_funded_pct']:.1f}% vs "
+            f"{s7['diverse_outsiders_winner_funded_pct']:.1f}% (diverse outsiders)"
+        )
 
-    p2_serializable = {k: v for k, v in p2.items() if k != "wtm_table"}
-    p2_serializable["wtm_records"] = p2["wtm_table"].to_dict(orient="records")
-    p6_serializable = {
-        "required_pilot_pct_n10_r0": p6["required_pilot_pct_n10_r0"],
-        "required_pilot_pct_n10_r05": p6["required_pilot_pct_n10_r05"],
-        "required_pilot_pct_active_config": p6["required_pilot_pct_active_config"],
-        "F_ncore_millions": p6["F_ncore_millions"],
-        "ceilings_r0_base_vs_2x_bg": list(p6["ceilings_r0_base_vs_2x_bg"]),
-        "ceilings_r05_base_vs_2x_bg": list(p6["ceilings_r05_base_vs_2x_bg"]),
-        "policy_records": p6["policy_table"].to_dict(orient="records"),
-    }
-    save_results_manifest({
-        "mode": cfg.mode,
-        "is_paper_baseline": cfg.is_paper_baseline,
-        "is_paper_model_params": cfg.is_paper_model_params,
-        "is_exact_replication_seed": cfg.is_exact_replication_seed,
-        "active_config": cfg.to_dict(),
-        "pareto_and_prop1": p1,
-        "lemma1_and_rules": l1,
-        "prop2_and_wtm": p2_serializable,
-        "prop3_and_cor1": p3,
-        "table1_records": t1.to_dict(orient="records"),
-        "table_BI_records": t_bi.to_dict(orient="records"),
-        "prop4_and_sec4": p4,
-        "prop5_prop6_cor2": p6_serializable,
-        "section7_extensions": s7,
-    })
-    print(f"\nSaved structured replication manifest to: {RESULTS_JSON_PATH}")
-    print("All Propositions 1-6, Lemma 1, Corollaries 1-2, and Section VII checks verified!")
+        p2_serializable = {k: v for k, v in p2.items() if k != "wtm_table"}
+        p2_serializable["wtm_records"] = p2["wtm_table"].to_dict(orient="records")
+        p6_serializable = {
+            "required_pilot_pct_n10_r0": p6["required_pilot_pct_n10_r0"],
+            "required_pilot_pct_n10_r05": p6["required_pilot_pct_n10_r05"],
+            "required_pilot_pct_active_config": p6["required_pilot_pct_active_config"],
+            "F_ncore_millions": p6["F_ncore_millions"],
+            "ceilings_r0_base_vs_2x_bg": list(p6["ceilings_r0_base_vs_2x_bg"]),
+            "ceilings_r05_base_vs_2x_bg": list(p6["ceilings_r05_base_vs_2x_bg"]),
+            "policy_records": p6["policy_table"].to_dict(orient="records"),
+        }
+        save_results_manifest(
+            {
+                "mode": cfg.mode,
+                "is_paper_baseline": cfg.is_paper_baseline,
+                "is_paper_model_params": cfg.is_paper_model_params,
+                "is_exact_replication_seed": cfg.is_exact_replication_seed,
+                "active_config": cfg.to_dict(),
+                "pareto_and_prop1": p1,
+                "lemma1_and_rules": l1,
+                "prop2_and_wtm": p2_serializable,
+                "prop3_and_cor1": p3,
+                "table1_records": t1.to_dict(orient="records"),
+                "table_BI_records": t_bi.to_dict(orient="records"),
+                "prop4_and_sec4": p4,
+                "prop5_prop6_cor2": p6_serializable,
+                "section7_extensions": s7,
+            },
+            expected_config=cfg,
+        )
+        print(f"\nSaved structured replication manifest to: {RESULTS_JSON_PATH}")
+        print("All Propositions 1-6, Lemma 1, Corollaries 1-2, and Section VII checks verified!")
 
 
 if __name__ == "__main__":

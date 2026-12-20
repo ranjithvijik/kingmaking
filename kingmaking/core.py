@@ -26,17 +26,22 @@ try:
 except ImportError:  # pragma: no cover - POSIX systems
     msvcrt = None  # type: ignore[assignment]
 
-from kingmaking import ValidationError, require
+from kingmaking import KingmakingConfig, ValidationError, require
 from kingmaking.quadrature import exact_lambda_mM
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIR = os.path.join(BASE_DIR, "outputs")
 RESULTS_JSON_PATH = os.path.join(OUTPUT_DIR, "replication_results.json")
+BUILD_LOCK_FILENAME = ".kingmaking_build.lock"
 
 
 def _scalar_or_array(res: np.ndarray):
-    """Returns a Python float for 0-dimensional broadcast results, otherwise a NumPy ndarray."""
+    """Returns a finite Python float for 0-D broadcast results, otherwise a finite NumPy ndarray."""
     arr = np.asarray(res, dtype=float)
+    require(
+        bool(np.all(np.isfinite(arr))),
+        "Analytical evaluation overflowed or produced a non-finite IEEE-754 float64 value.",
+    )
     return float(arr) if arr.ndim == 0 else arr
 
 
@@ -103,6 +108,17 @@ def advisory_file_lock(lock_path: str, blocking: bool = True) -> Iterator[None]:
             yield
 
 
+@contextmanager
+def stage_execution_guard(output_dir: str = OUTPUT_DIR) -> Iterator[None]:
+    """Protects standalone stage executions with the whole-build lock while allowing orchestrated children."""
+    if os.environ.get("KINGMAKING_BUILD_LOCK_HELD", "").strip():
+        yield
+        return
+    lock_path = os.path.join(output_dir, BUILD_LOCK_FILENAME)
+    with advisory_file_lock(lock_path, blocking=False):
+        yield
+
+
 def normalize_for_strict_json(obj: Any, path: str = "root") -> Any:
     """Recursively normalizes NumPy scalars/arrays to Python primitives and rejects NaN/Infinity."""
     if obj is None or isinstance(obj, (str, bool)):
@@ -119,6 +135,8 @@ def normalize_for_strict_json(obj: Any, path: str = "root") -> Any:
         )
         return fval
     if isinstance(obj, np.ndarray):
+        if obj.ndim == 0:
+            return normalize_for_strict_json(obj.item(), path=path)
         return [normalize_for_strict_json(v, f"{path}[{i}]") for i, v in enumerate(obj.tolist())]
     if isinstance(obj, (list, tuple)):
         return [normalize_for_strict_json(v, f"{path}[{i}]") for i, v in enumerate(obj)]
@@ -135,27 +153,81 @@ def _reject_nonstandard_json_constant(token: str) -> Any:
     raise ValidationError(f"Invalid non-RFC-8259 JSON constant {token!r} encountered while loading manifest.")
 
 
-def load_results_manifest(json_path: str = RESULTS_JSON_PATH) -> dict:
-    """Loads and validates the structured JSON manifest, failing on corruption or NaN/Infinity tokens."""
-    require(os.path.isfile(json_path), f"Results manifest not found at {json_path}.")
+def _parse_finite_json_float(num_str: str) -> float:
+    val = float(num_str)
+    require(
+        math.isfinite(val),
+        f"JSON numeric literal {num_str!r} overflowed IEEE-754 float64 to non-finite value {val!r}.",
+    )
+    return val
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict:
+    out: dict = {}
+    for k, v in pairs:
+        require(k not in out, f"Duplicate JSON object key {k!r} encountered while loading manifest.")
+        out[k] = v
+    return out
+
+
+def strict_json_loads(raw_text: str, source_label: str = "json") -> Any:
+    """Parses strict RFC-8259 JSON rejecting NaN/Infinity tokens, overflowed floats (1e999), and duplicate keys."""
     try:
-        with open(json_path, "r", encoding="utf-8") as f:
-            data = json.load(f, parse_constant=_reject_nonstandard_json_constant)
+        parsed = json.loads(
+            raw_text,
+            parse_constant=_reject_nonstandard_json_constant,
+            parse_float=_parse_finite_json_float,
+            object_pairs_hook=_reject_duplicate_json_keys,
+        )
     except json.JSONDecodeError as exc:
-        raise ValidationError(f"Corrupt JSON in results manifest {json_path}: {exc}") from exc
+        raise ValidationError(f"Corrupt JSON in {source_label}: {exc}") from exc
+    return normalize_for_strict_json(parsed, path=source_label)
+
+
+def load_results_manifest(json_path: str = RESULTS_JSON_PATH) -> dict:
+    """Loads and validates the structured JSON manifest, failing on corruption, duplicates, or non-finite values."""
+    require(os.path.isfile(json_path), f"Results manifest not found at {json_path}.")
+    with open(json_path, "r", encoding="utf-8") as f:
+        raw_text = f.read()
+    data = strict_json_loads(raw_text, source_label=json_path)
     require(isinstance(data, dict), f"Results manifest {json_path} root must be a JSON object.")
     return data
 
 
-def save_results_manifest(payload: dict, json_path: str = RESULTS_JSON_PATH) -> None:
+def save_results_manifest(
+    payload: dict,
+    json_path: str = RESULTS_JSON_PATH,
+    expected_config: Optional[KingmakingConfig] = None,
+    allow_config_replace: bool = False,
+) -> None:
     """Atomically merges structured stage outputs into replication_results.json as strict RFC-8259 JSON.
 
-    Acquires an exclusive advisory lockfile (POSIX ``fcntl`` / Windows ``msvcrt``), validates that no
-    ``NaN`` or ``Infinity`` tokens exist anywhere in the merged payload (``allow_nan=False``), writes to
-    a sibling temporary file with ``os.fsync``, and atomically replaces the target via ``os.replace``.
+    Acquires an exclusive advisory lockfile (POSIX ``fcntl`` / Windows ``msvcrt``), enforces matching
+    ``config_fingerprint`` and ``run_id`` across merged stages so standalone runs under different
+    scenarios cannot silently produce mixed-configuration manifests, validates finiteness across both
+    existing and incoming values, writes via ``os.fsync``, and atomically swaps via ``os.replace``.
     """
     require(isinstance(payload, dict), "Manifest payload must be a dictionary.")
     clean_payload = normalize_for_strict_json(payload, path="payload")
+
+    is_default_manifest = os.path.abspath(json_path) == os.path.abspath(RESULTS_JSON_PATH)
+    incoming_fp: Optional[str] = None
+    if expected_config is not None:
+        incoming_fp = expected_config.fingerprint
+    elif isinstance(clean_payload.get("config_fingerprint"), str):
+        incoming_fp = str(clean_payload["config_fingerprint"])
+    elif isinstance(clean_payload.get("active_config"), dict):
+        incoming_fp = KingmakingConfig(**clean_payload["active_config"]).fingerprint
+    elif is_default_manifest:
+        incoming_fp = KingmakingConfig.from_env_or_defaults().fingerprint
+
+    if "run_id" in clean_payload and clean_payload["run_id"]:
+        incoming_run_id = str(clean_payload["run_id"]).strip()
+    elif is_default_manifest:
+        incoming_run_id = os.environ.get("KINGMAKING_RUN_ID", "").strip()
+    else:
+        incoming_run_id = ""
+
     target_dir = os.path.dirname(os.path.abspath(json_path))
     os.makedirs(target_dir, exist_ok=True)
     lock_path = f"{json_path}.lock"
@@ -163,21 +235,39 @@ def save_results_manifest(payload: dict, json_path: str = RESULTS_JSON_PATH) -> 
     with advisory_file_lock(lock_path, blocking=True):
         existing: dict = {}
         if os.path.isfile(json_path):
-            try:
-                with open(json_path, "r", encoding="utf-8") as f:
-                    loaded = json.load(f, parse_constant=_reject_nonstandard_json_constant)
-            except json.JSONDecodeError as exc:
-                raise ValidationError(
-                    f"Existing manifest at {json_path} contains malformed JSON; refusing to overwrite: {exc}"
-                ) from exc
+            with open(json_path, "r", encoding="utf-8") as f:
+                raw_existing = f.read()
+            loaded = strict_json_loads(raw_existing, source_label=json_path)
             require(
                 isinstance(loaded, dict),
                 f"Existing manifest at {json_path} must contain a JSON object, got {type(loaded).__name__}.",
             )
             existing = loaded
 
+        existing_fp = existing.get("config_fingerprint")
+        if existing_fp is None and isinstance(existing.get("active_config"), dict):
+            existing_fp = KingmakingConfig(**existing["active_config"]).fingerprint
+
+        if not allow_config_replace and existing_fp and incoming_fp and existing_fp != incoming_fp:
+            raise ValidationError(
+                f"Refusing to merge stage results with config_fingerprint={incoming_fp!r} into existing "
+                f"manifest with config_fingerprint={existing_fp!r} ({json_path}). Run 'python3 main.py' "
+                "for a clean consistent scenario build."
+            )
+
+        existing_run_id = str(existing.get("run_id") or "").strip()
+        if not allow_config_replace and existing_run_id and incoming_run_id and existing_run_id != incoming_run_id:
+            raise ValidationError(
+                f"Refusing to merge stage results from run_id={incoming_run_id!r} into existing manifest "
+                f"from run_id={existing_run_id!r} ({json_path})."
+            )
+
         merged = dict(existing)
         merged.update(clean_payload)
+        if incoming_fp is not None:
+            merged["config_fingerprint"] = incoming_fp
+        if incoming_run_id:
+            merged["run_id"] = incoming_run_id
 
         fd, tmp_path = tempfile.mkstemp(
             prefix=".tmp_replication_results_",
@@ -279,13 +369,23 @@ def effective_judgments(n, rho):
 
 
 def correlation_r_Pi(Pi, sigma_q=1.0):
-    """Proposition 2, Equation (5): r(Pi) = sqrt(sigma_q^2 Pi / (1 + sigma_q^2 Pi))."""
+    """Proposition 2, Equation (5): r(Pi) = sqrt(sigma_q^2 Pi / (1 + sigma_q^2 Pi)).
+
+    Evaluated via overflow-free algebraic scaling across the entire IEEE-754 float64 range.
+    """
     Pi_arr = _as_finite_float_array(Pi, "Pi")
     sig_arr = _as_finite_float_array(sigma_q, "sigma_q")
     _require_ge(Pi_arr, 0.0, "Pi")
     _require_gt(sig_arr, 0.0, "sigma_q")
-    sq_arr = (sig_arr ** 2) * Pi_arr
-    res = np.sqrt(sq_arr / (1.0 + sq_arr))
+    x = sig_arr * np.sqrt(Pi_arr)
+    small_x = np.where(x <= 1.0, x, 1.0)
+    large_x = np.where(x > 1.0, x, 1.0)
+    inv_x = 1.0 / large_x
+    res = np.where(
+        x <= 1.0,
+        small_x / np.sqrt(1.0 + small_x * small_x),
+        1.0 / np.sqrt(1.0 + inv_x * inv_x),
+    )
     return _scalar_or_array(res)
 
 
@@ -412,7 +512,10 @@ def equilibrium_rho(pi_y, pi_p, r):
     _require_ge(r_arr, 0.0, "r")
     _require_le(r_arr, 1.0, "r")
     u = 1.0 - r_arr
-    res = py / (py + (u ** 2) * pp)
+    scale = np.maximum(py, pp)
+    py_s = py / scale
+    pp_s = pp / scale
+    res = py_s / (py_s + (u ** 2) * pp_s)
     return _scalar_or_array(res)
 
 

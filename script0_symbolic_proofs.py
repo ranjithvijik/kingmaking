@@ -16,8 +16,8 @@ from __future__ import annotations
 import os
 import sympy as sp
 
-from kingmaking import require
-from kingmaking.core import OUTPUT_DIR, save_results_manifest
+from kingmaking import KingmakingConfig, require
+from kingmaking.core import OUTPUT_DIR, save_results_manifest, stage_execution_guard
 
 
 def verify_all_symbolic_proofs() -> dict:
@@ -473,17 +473,19 @@ def verify_all_symbolic_proofs() -> dict:
 
 
 def main() -> None:
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    print("=" * 78)
-    print("SYMBOLIC PROOF VERIFICATION (SymPy): EQUATIONS (1)-(16), PROOFS & D1-D4")
-    print("=" * 78)
-    res = verify_all_symbolic_proofs()
-    for section_key, status in res["certificates"].items():
-        print(f"  [PASS] {section_key:<28} -> {status}")
-    print(f"  Symbolic identity Pi_eff - Pi(n) = {res['eff_pooling_gap_closed_form']} > 0 (n >= 2)")
-    print(f"  Symbolic dynamic spawning pi_y*  = {res['spawning_steady_state_closed_form']}")
-    save_results_manifest({"symbolic_proofs": res})
-    print("All symbolic proofs verified and persisted to outputs/replication_results.json!")
+    cfg = KingmakingConfig.from_env_or_defaults()
+    with stage_execution_guard(OUTPUT_DIR):
+        os.makedirs(OUTPUT_DIR, exist_ok=True)
+        print("=" * 78)
+        print("SYMBOLIC PROOF VERIFICATION (SymPy): EQUATIONS (1)-(16), PROOFS & D1-D4")
+        print("=" * 78)
+        res = verify_all_symbolic_proofs()
+        for section_key, status in res["certificates"].items():
+            print(f"  [PASS] {section_key:<28} -> {status}")
+        print(f"  Symbolic identity Pi_eff - Pi(n) = {res['eff_pooling_gap_closed_form']} > 0 (n >= 2)")
+        print(f"  Symbolic dynamic spawning pi_y*  = {res['spawning_steady_state_closed_form']}")
+        save_results_manifest({"symbolic_proofs": res}, expected_config=cfg)
+        print("All symbolic proofs verified and persisted to outputs/replication_results.json!")
 
 
 if __name__ == "__main__":

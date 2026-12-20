@@ -21,6 +21,33 @@ import numpy as np
 from kingmaking import require
 
 
+def _require_int_count(val, name: str, min_val: int = 0) -> int:
+    """Validates that ``val`` is an exact integer (rejecting booleans and non-integral floats) >= min_val."""
+    require(
+        isinstance(val, (int, np.integer)) and not isinstance(val, bool),
+        f"Parameter '{name}' must be an exact integer, got {val!r} ({type(val).__name__}).",
+    )
+    ival = int(val)
+    require(ival >= min_val, f"Parameter '{name}' must satisfy {name} >= {min_val}, got {ival}.")
+    return ival
+
+
+def _require_finite_scalar(val, name: str, min_val: float | None = None, strict_min: bool = False) -> float:
+    """Validates that ``val`` is a finite real scalar (rejecting booleans) satisfying optional lower bound."""
+    require(
+        isinstance(val, (int, float, np.integer, np.floating)) and not isinstance(val, bool),
+        f"Parameter '{name}' must be a real scalar, got {val!r} ({type(val).__name__}).",
+    )
+    fval = float(val)
+    require(math.isfinite(fval), f"Parameter '{name}' must be finite, got {val!r}.")
+    if min_val is not None:
+        if strict_min:
+            require(fval > min_val, f"Parameter '{name}' must satisfy {name} > {min_val:g}, got {fval}.")
+        else:
+            require(fval >= min_val, f"Parameter '{name}' must satisfy {name} >= {min_val:g}, got {fval}.")
+    return fval
+
+
 def validate_correlation_matrix(
     R: np.ndarray,
     allow_empty: bool = True,
@@ -64,20 +91,21 @@ def validate_correlation_matrix(
 
 def build_core_periphery_R(n_c: int, n_p: int, rho0: float = 0.2, phi: float = 0.3) -> np.ndarray:
     """
-    Constructs correlation matrix R for integer n_c core and n_p peripheral kingmakers.
+    Constructs correlation matrix R for exact integer n_c core and n_p peripheral kingmakers.
     Core-core off-diagonal pairs: rho0 + phi. All other off-diagonal pairs: rho0.
     """
-    n_c_int = int(round(n_c))
-    n_p_int = int(round(n_p))
-    require(n_c_int >= 0 and n_p_int >= 0, f"Counts n_c={n_c_int}, n_p={n_p_int} must be non-negative.")
-    require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
-    require(0.0 <= phi < 1.0 and rho0 + phi < 1.0, f"Require 0 <= phi and rho0 + phi < 1, got rho0={rho0}, phi={phi}.")
+    n_c_int = _require_int_count(n_c, "n_c", min_val=0)
+    n_p_int = _require_int_count(n_p, "n_p", min_val=0)
+    rho0_f = _require_finite_scalar(rho0, "rho0", min_val=0.0, strict_min=True)
+    phi_f = _require_finite_scalar(phi, "phi", min_val=0.0, strict_min=False)
+    require(rho0_f < 1.0, f"rho0 must lie in (0, 1), got {rho0_f}.")
+    require(phi_f < 1.0 and rho0_f + phi_f < 1.0, f"Require 0 <= phi and rho0 + phi < 1, got rho0={rho0_f}, phi={phi_f}.")
     n = n_c_int + n_p_int
     if n == 0:
         return np.zeros((0, 0), dtype=float)
-    R = np.full((n, n), rho0, dtype=float)
+    R = np.full((n, n), rho0_f, dtype=float)
     if n_c_int > 0:
-        R[:n_c_int, :n_c_int] = rho0 + phi
+        R[:n_c_int, :n_c_int] = rho0_f + phi_f
     np.fill_diagonal(R, 1.0)
     return validate_correlation_matrix(R)
 
@@ -121,24 +149,31 @@ def core_conditional_precision_f(n_c: float, rho0: float = 0.2, phi: float = 0.3
     For n_c >= 1, f(n_c) = n_c / (n_c * phi + a), where a = 1 - rho0 - phi.
     For 0 <= n_c <= 1, f(n_c) = n_c / (1 - rho0), continuous at n_c = 0 and n_c = 1.
     """
-    require(0.0 < rho0 < 1.0 and 0.0 <= phi < 1.0 and rho0 + phi < 1.0, "Invalid (rho0, phi) in core_conditional_precision_f.")
-    if n_c <= 0.0:
+    nc_f = _require_finite_scalar(n_c, "n_c", min_val=0.0, strict_min=False)
+    rho0_f = _require_finite_scalar(rho0, "rho0", min_val=0.0, strict_min=True)
+    phi_f = _require_finite_scalar(phi, "phi", min_val=0.0, strict_min=False)
+    require(rho0_f < 1.0 and phi_f < 1.0 and rho0_f + phi_f < 1.0, "Invalid (rho0, phi) in core_conditional_precision_f.")
+    if nc_f == 0.0:
         return 0.0
-    b = 1.0 - rho0
-    if n_c <= 1.0:
-        return float(n_c / b)
-    a = 1.0 - rho0 - phi
-    return float(n_c / (n_c * phi + a))
+    b = 1.0 - rho0_f
+    if nc_f <= 1.0:
+        return float(nc_f / b)
+    a = 1.0 - rho0_f - phi_f
+    return float(nc_f / (nc_f * phi_f + a))
 
 
 def analytical_core_periphery_neff(n_c: float, n_p: float, rho0: float = 0.2, phi: float = 0.3) -> float:
     """Proof of Proposition 8: P = f(n_c) + n_p / b, n_eff = 1 / (rho0 + 1 / P)."""
-    require(0.0 < rho0 < 1.0 and 0.0 <= phi < 1.0 and rho0 + phi < 1.0, "Invalid (rho0, phi) in analytical_core_periphery_neff.")
-    if n_c <= 0.0 and n_p <= 0.0:
+    nc_f = _require_finite_scalar(n_c, "n_c", min_val=0.0, strict_min=False)
+    np_f = _require_finite_scalar(n_p, "n_p", min_val=0.0, strict_min=False)
+    rho0_f = _require_finite_scalar(rho0, "rho0", min_val=0.0, strict_min=True)
+    phi_f = _require_finite_scalar(phi, "phi", min_val=0.0, strict_min=False)
+    require(rho0_f < 1.0 and phi_f < 1.0 and rho0_f + phi_f < 1.0, "Invalid (rho0, phi) in analytical_core_periphery_neff.")
+    if nc_f == 0.0 and np_f == 0.0:
         return 0.0
-    b = 1.0 - rho0
-    P = core_conditional_precision_f(n_c, rho0=rho0, phi=phi) + (max(0.0, n_p) / b)
-    return 0.0 if P <= 0.0 else float(1.0 / (rho0 + 1.0 / P))
+    b = 1.0 - rho0_f
+    P = core_conditional_precision_f(nc_f, rho0=rho0_f, phi=phi_f) + (np_f / b)
+    return 0.0 if P <= 0.0 else float(1.0 / (rho0_f + 1.0 / P))
 
 
 def solve_network_beauty_contest(
@@ -243,24 +278,38 @@ def build_multi_community_R(
     with a cross-clique bridge factor connecting adjacent capital tiers and smooth headroom
     scaling across the entire domain ``0 < rho0 < 1``.
     """
-    require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
-    require(0.0 <= phi < 1.0, f"phi must lie in [0, 1), got {phi}.")
-    sizes = _scale_community_sizes(int(n_total), community_sizes)
-    require(sum(sizes) == int(n_total), "Scaled community_sizes must sum to n_total.")
+    n_tot = _require_int_count(n_total, "n_total", min_val=1)
+    rho0_f = _require_finite_scalar(rho0, "rho0", min_val=0.0, strict_min=True)
+    phi_f = _require_finite_scalar(phi, "phi", min_val=0.0, strict_min=False)
+    bridge_f = _require_finite_scalar(bridge_weight, "bridge_weight", min_val=0.0, strict_min=False)
+    require(rho0_f < 1.0, f"rho0 must lie in (0, 1), got {rho0_f}.")
+    require(phi_f < 1.0, f"phi must lie in [0, 1), got {phi_f}.")
+    require(
+        isinstance(community_sizes, (tuple, list))
+        and isinstance(community_phis, (tuple, list))
+        and len(community_sizes) >= 1
+        and len(community_sizes) == len(community_phis),
+        "community_sizes and community_phis must be non-empty sequences of equal length.",
+    )
+    clean_base_sizes = tuple(_require_int_count(s, "community_size", min_val=1) for s in community_sizes)
+    clean_comm_phis = tuple(_require_finite_scalar(p, "community_phi", min_val=0.0) for p in community_phis)
 
-    phi_ratio = float(phi) / 0.30
-    scaled_phis = tuple(p * phi_ratio for p in community_phis)
-    scaled_bridge = float(bridge_weight) * phi_ratio
+    sizes = _scale_community_sizes(n_tot, clean_base_sizes)
+    require(sum(sizes) == n_tot, "Scaled community_sizes must sum to n_total.")
+
+    phi_ratio = phi_f / 0.30
+    scaled_phis = tuple(p * phi_ratio for p in clean_comm_phis)
+    scaled_bridge = bridge_f * phi_ratio
 
     max_phi = max(scaled_phis)
     denom = max(max_phi + 0.5 * scaled_bridge, 1e-12)
-    scale = min(1.0, 0.88 * (1.0 - float(rho0)) / denom) if max_phi > 0.0 else 0.0
+    scale = min(1.0, 0.88 * (1.0 - rho0_f) / denom) if max_phi > 0.0 else 0.0
     eff_phis = tuple(p * scale for p in scaled_phis)
     eff_bridge = scaled_bridge * scale
 
     n_comm = len(sizes)
-    F_mat = np.zeros((int(n_total), 1 + n_comm + (n_comm - 1)), dtype=float)
-    F_mat[:, 0] = np.sqrt(rho0)
+    F_mat = np.zeros((n_tot, 1 + n_comm + (n_comm - 1)), dtype=float)
+    F_mat[:, 0] = np.sqrt(rho0_f)
 
     cursor = 0
     for c_idx, (sz, phi_c) in enumerate(zip(sizes, eff_phis)):
@@ -291,29 +340,33 @@ def build_scale_free_R(
     neighborhoods (I + 0.70 A), scaled so more central hubs carry higher shared-network
     variance phi_i = eff_phi_max * (deg_i / max_deg)^0.75 across all ``0 < rho0 < 1``.
     """
-    require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
-    require(float(phi_max) >= 0.0, f"phi_max must be >= 0, got {phi_max}.")
-    eff_phi_max = min(float(phi_max), 0.88 * (1.0 - float(rho0)))
-    rng = np.random.default_rng(seed)
-    m0 = max(m_attach + 1, 4)
-    require(n_total >= m0, f"n_total={n_total} must be >= m0={m0}.")
-    A = np.zeros((n_total, n_total), dtype=float)
+    n_tot = _require_int_count(n_total, "n_total", min_val=4)
+    m_att = _require_int_count(m_attach, "m_attach", min_val=1)
+    seed_int = _require_int_count(seed, "seed", min_val=0)
+    rho0_f = _require_finite_scalar(rho0, "rho0", min_val=0.0, strict_min=True)
+    phi_max_f = _require_finite_scalar(phi_max, "phi_max", min_val=0.0, strict_min=False)
+    require(rho0_f < 1.0, f"rho0 must lie in (0, 1), got {rho0_f}.")
+    eff_phi_max = min(phi_max_f, 0.88 * (1.0 - rho0_f))
+    rng = np.random.default_rng(seed_int)
+    m0 = max(m_att + 1, 4)
+    require(n_tot >= m0, f"n_total={n_tot} must be >= m0={m0}.")
+    A = np.zeros((n_tot, n_tot), dtype=float)
     for i in range(m0):
         for j in range(i + 1, m0):
             A[i, j] = 1.0
             A[j, i] = 1.0
 
     degrees = np.sum(A, axis=1)
-    for new_node in range(m0, n_total):
+    for new_node in range(m0, n_tot):
         probs = degrees[:new_node] / np.sum(degrees[:new_node])
-        targets = rng.choice(new_node, size=m_attach, replace=False, p=probs)
+        targets = rng.choice(new_node, size=m_att, replace=False, p=probs)
         for t in targets:
             A[new_node, t] = 1.0
             A[t, new_node] = 1.0
         degrees = np.sum(A, axis=1)
 
     # Neighborhood influence matrix W = I + 0.70 * A
-    W = np.eye(n_total) + 0.70 * A
+    W = np.eye(n_tot) + 0.70 * A
     row_norms = np.linalg.norm(W, axis=1, keepdims=True)
     W_unit = W / np.maximum(row_norms, 1e-12)
 
@@ -321,7 +374,7 @@ def build_scale_free_R(
     phi_vec = eff_phi_max * (rel_deg ** 0.75)
 
     F_mat = np.column_stack([
-        np.full(n_total, np.sqrt(rho0)),
+        np.full(n_tot, np.sqrt(rho0_f)),
         np.sqrt(phi_vec)[:, None] * W_unit,
     ])
     return _factor_loadings_to_correlation(F_mat)
@@ -346,40 +399,48 @@ def build_strategic_cloud_hub_spoke_R(
       cloud partnership factor phi_partnership.
     - Remaining peripheral VCs share baseline SF consensus rho0 plus sparse spoke links.
     """
-    require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
-    require(0.0 <= phi < 1.0, f"phi must lie in [0, 1), got {phi}.")
-    require(n_total >= n_hyperscalers + n_core_vcs, "n_total must be >= n_hyperscalers + n_core_vcs.")
+    n_tot = _require_int_count(n_total, "n_total", min_val=2)
+    n_hyp = _require_int_count(n_hyperscalers, "n_hyperscalers", min_val=1)
+    n_cvc = _require_int_count(n_core_vcs, "n_core_vcs", min_val=0)
+    rho0_f = _require_finite_scalar(rho0, "rho0", min_val=0.0, strict_min=True)
+    phi_f = _require_finite_scalar(phi, "phi", min_val=0.0, strict_min=False)
+    p_cloud_f = _require_finite_scalar(phi_cloud, "phi_cloud", min_val=0.0, strict_min=False)
+    p_core_f = _require_finite_scalar(phi_core, "phi_core", min_val=0.0, strict_min=False)
+    p_part_f = _require_finite_scalar(phi_partnership, "phi_partnership", min_val=0.0, strict_min=False)
+    require(rho0_f < 1.0, f"rho0 must lie in (0, 1), got {rho0_f}.")
+    require(phi_f < 1.0, f"phi must lie in [0, 1), got {phi_f}.")
+    require(n_tot >= n_hyp + n_cvc, "n_total must be >= n_hyperscalers + n_core_vcs.")
 
-    phi_ratio = float(phi) / 0.30
-    sc_cloud = float(phi_cloud) * phi_ratio
-    sc_core = float(phi_core) * phi_ratio
-    sc_part = float(phi_partnership) * phi_ratio
+    phi_ratio = phi_f / 0.30
+    sc_cloud = p_cloud_f * phi_ratio
+    sc_core = p_core_f * phi_ratio
+    sc_part = p_part_f * phi_ratio
     spoke_var = 0.06 * phi_ratio
 
     denom = max(sc_cloud + spoke_var, sc_core + spoke_var, 1e-12)
-    scale = min(1.0, 0.88 * (1.0 - float(rho0)) / denom) if denom > 1e-11 else 0.0
+    scale = min(1.0, 0.88 * (1.0 - rho0_f) / denom) if denom > 1e-11 else 0.0
     eff_cloud = sc_cloud * scale
     eff_core = sc_core * scale
     eff_part = min(sc_part * scale, eff_cloud, eff_core)
     eff_spoke = spoke_var * scale
 
-    F_mat = np.zeros((n_total, 4 + n_hyperscalers), dtype=float)
-    F_mat[:, 0] = np.sqrt(rho0)
+    F_mat = np.zeros((n_tot, 4 + n_hyp), dtype=float)
+    F_mat[:, 0] = np.sqrt(rho0_f)
 
-    h_sl = slice(0, n_hyperscalers)
+    h_sl = slice(0, n_hyp)
     F_mat[h_sl, 1] = np.sqrt(max(0.0, eff_cloud - eff_part))
     F_mat[h_sl, 3] = np.sqrt(eff_part)
-    for h_idx in range(n_hyperscalers):
+    for h_idx in range(n_hyp):
         F_mat[h_idx, 4 + h_idx] = np.sqrt(eff_spoke)
 
-    c_sl = slice(n_hyperscalers, n_hyperscalers + n_core_vcs)
+    c_sl = slice(n_hyp, n_hyp + n_cvc)
     F_mat[c_sl, 2] = np.sqrt(max(0.0, eff_core - eff_part))
     F_mat[c_sl, 3] = np.sqrt(eff_part)
 
-    n_spokes = min(20, n_total - n_hyperscalers - n_core_vcs)
+    n_spokes = min(20, n_tot - n_hyp - n_cvc)
     for s_offset in range(n_spokes):
-        idx = n_hyperscalers + n_core_vcs + s_offset
-        hub_col = 4 + (s_offset % n_hyperscalers)
+        idx = n_hyp + n_cvc + s_offset
+        hub_col = 4 + (s_offset % n_hyp)
         F_mat[idx, hub_col] = np.sqrt(eff_spoke)
 
     return _factor_loadings_to_correlation(F_mat)
@@ -394,29 +455,65 @@ def average_off_diagonal_corr(R: np.ndarray) -> float:
     return float((np.sum(arr) - np.trace(arr)) / (n * (n - 1)))
 
 
-def continuous_matrix_peeling_neff(R_full: np.ndarray, n_active: float) -> float:
+def _prefix_neff_table_validated(arr: np.ndarray, max_k: int) -> np.ndarray:
+    """Computes exact prefix n_eff(R[:k, :k]) for k = 0..max_k in one O(max_k^3) border-Schur sweep."""
+    prefix = np.zeros(max_k + 1, dtype=float)
+    if max_k == 0:
+        return prefix
+    prefix[1] = 1.0
+    if max_k == 1:
+        return prefix
+
+    A_inv = np.array([[1.0]], dtype=float)
+    for k in range(1, max_k):
+        r_vec = arr[:k, k]
+        u = A_inv @ r_vec
+        raw_schur = 1.0 - float(r_vec @ u)
+        require(
+            raw_schur > 1e-10,
+            f"Non-positive or ill-conditioned Schur complement ({raw_schur:.3e}) at prefix k={k}.",
+        )
+        gain = ((1.0 - float(np.sum(u))) ** 2) / raw_schur
+        prefix[k + 1] = prefix[k] + gain
+        if k < max_k - 1:
+            k_sz = k + 1
+            A_next = np.empty((k_sz, k_sz), dtype=float)
+            inv_s = 1.0 / raw_schur
+            A_next[:-1, :-1] = A_inv + inv_s * np.outer(u, u)
+            A_next[:-1, -1] = -inv_s * u
+            A_next[-1, :-1] = -inv_s * u
+            A_next[-1, -1] = inv_s
+            A_inv = A_next
+    return prefix
+
+
+def continuous_matrix_peeling_neff(R_full: np.ndarray, n_active):
     """
     Evaluates effective judgments n_eff when the top n_active largest allocators
     (indices 0 .. n_active) survive as F rises, via exact submatrix inversion at
-    integer headcounts k in {1, ..., N} and piecewise-linear interpolation between
+    integer headcounts k in {0, 1, ..., N} and piecewise-linear interpolation between
     k = floor(n_active) and k + 1 for fractional expected headcounts.
+
+    Validates ``R_full`` once and evaluates scalar or vectorized ``n_active`` grids in a
+    single O(N^3) border-Schur prefix sweep without redundant submatrix eigendecompositions.
     """
+    require(not isinstance(n_active, bool), "Parameter 'n_active' cannot be a boolean.")
+    n_arr = np.asarray(n_active, dtype=float)
+    require(n_arr.size > 0 and bool(np.all(np.isfinite(n_arr))), f"n_active must be finite, got {n_active!r}.")
+    require(bool(np.all(n_arr >= 0.0)), f"n_active must satisfy n_active >= 0, got {n_active!r}.")
+
     arr = validate_correlation_matrix(R_full, allow_empty=True)
     n_max = arr.shape[0]
-    if n_active <= 0.0 or n_max == 0:
-        return 0.0
-    if n_active >= n_max:
-        return neff_from_matrix(arr)
-    if n_active <= 1.0:
-        return float(n_active)
+    if n_max == 0:
+        zeros = np.zeros_like(n_arr, dtype=float)
+        return float(zeros) if zeros.ndim == 0 else zeros
 
-    k_lo = int(math.floor(n_active))
-    frac = float(n_active - k_lo)
-    neff_lo = neff_from_matrix(arr[:k_lo, :k_lo])
-    if frac < 1e-12:
-        return neff_lo
-    neff_hi = neff_from_matrix(arr[: k_lo + 1, : k_lo + 1])
-    return float((1.0 - frac) * neff_lo + frac * neff_hi)
+    clamped = np.minimum(n_arr, float(n_max))
+    max_needed_k = min(n_max, int(math.ceil(float(np.max(clamped)))))
+    prefix = _prefix_neff_table_validated(arr, max_needed_k)
+    grid_k = np.arange(max_needed_k + 1, dtype=float)
+    interp_vals = np.interp(clamped, grid_k, prefix)
+    return float(interp_vals) if interp_vals.ndim == 0 else interp_vals
 
 
 # =============================================================================
@@ -469,28 +566,39 @@ def permutation_shapley_neff(
     n_perms: int = 4000,
     seed: int = 2026,
     force_permutation: bool = False,
-) -> np.ndarray:
+    return_diagnostics: bool = False,
+):
     """
     Computes Shapley information values via antithetic random permutations and
     exact incremental border-Schur inverse updates in O(n^3) per permutation,
     guaranteeing sum_i psi_i = n_eff(R) on every permutation.
 
-    When ``n <= 12`` and ``force_permutation=False``, returns ``exact_shapley_neff(R)``.
-    Pass ``force_permutation=True`` to benchmark the Monte Carlo permutation engine directly
-    against the exact 2^n enumeration on small networks.
+    For odd ``n_perms``, rounds up to the next even antithetic pair count ``2 * ceil(n_perms / 2)``
+    so actual evaluated permutations are never fewer than requested. Pass ``return_diagnostics=True``
+    to receive ``(shapley_array, diagnostics_dict)``.
     """
     arr = validate_correlation_matrix(R, allow_empty=True)
     n = arr.shape[0]
+    n_perms_int = _require_int_count(n_perms, "n_perms", min_val=2)
+    seed_int = _require_int_count(seed, "seed", min_val=0)
     if n == 0:
-        return np.array([], dtype=float)
+        empty = np.array([], dtype=float)
+        if return_diagnostics:
+            return empty, {"requested_n_perms": n_perms_int, "actual_n_perms": 0, "used_exact_solver": True}
+        return empty
     if n == 1:
-        return np.array([1.0], dtype=float)
-    require(n_perms >= 2, f"n_perms must be >= 2, got {n_perms}.")
+        single = np.array([1.0], dtype=float)
+        if return_diagnostics:
+            return single, {"requested_n_perms": n_perms_int, "actual_n_perms": 0, "used_exact_solver": True}
+        return single
     if n <= 12 and not force_permutation:
-        return exact_shapley_neff(arr)
+        exact_vals = exact_shapley_neff(arr)
+        if return_diagnostics:
+            return exact_vals, {"requested_n_perms": n_perms_int, "actual_n_perms": 0, "used_exact_solver": True}
+        return exact_vals
 
-    rng = np.random.default_rng(seed)
-    half_perms = max(1, int(n_perms) // 2)
+    rng = np.random.default_rng(seed_int)
+    half_perms = (n_perms_int + 1) // 2
     shapley_acc = np.zeros(n, dtype=float)
 
     for _ in range(half_perms):
@@ -527,7 +635,15 @@ def permutation_shapley_neff(
                     active.append(idx)
 
     total_perms = 2 * half_perms
-    return shapley_acc / total_perms
+    shapley_vals = shapley_acc / total_perms
+    if return_diagnostics:
+        return shapley_vals, {
+            "requested_n_perms": n_perms_int,
+            "actual_n_perms": total_perms,
+            "antithetic_pairs": half_perms,
+            "used_exact_solver": False,
+        }
+    return shapley_vals
 
 
 # =============================================================================
@@ -542,6 +658,8 @@ def simulate_category_bias_across_peeling(
     n_core: int = 10,
     rho0: float = 0.20,
     phi: float = 0.30,
+    pi_p: float = 1.0,
+    r_risk: float = 0.0,
     category_bias_theta: float = 1.50,
     alt_category_edge: float = 0.35,
     core_bias_loading: float = 1.00,
@@ -559,11 +677,21 @@ def simulate_category_bias_across_peeling(
         overrated by +theta_cat * gamma_i by allocator i.
       - Category B (M - floor(M/2) teams): Alternative paradigm, q_j ~ N(alt_category_edge, 1),
         no positive consensus hype.
-    Handles arbitrary odd or even candidate counts M >= 2, processes Monte Carlo draws in
-    remainder-safe batches, and evaluates F = $1,000m ($1bn) exactly rather than by grid snapping.
+    Propagates private diligence precision ``pi_p`` and beauty-contest risk ``r_risk`` (at baseline
+    ``pi_p=1.0, r_risk=0.0``, effective precision reduces identically to ``n_eff``), handles arbitrary
+    odd/even candidate counts M >= 2, and evaluates F = $1,000m ($1bn) exactly.
     """
     require(M >= 2 and 1 <= m < M, f"Require M >= 2 and 1 <= m < M, got m={m}, M={M}.")
     require(n_sims >= 1 and batch_size >= 1, f"Require n_sims >= 1 and batch_size >= 1, got n_sims={n_sims}.")
+    pi_p_f = _require_finite_scalar(pi_p, "pi_p", min_val=0.0, strict_min=True)
+    r_f = _require_finite_scalar(r_risk, "r_risk", min_val=0.0, strict_min=False)
+    require(r_f < 1.0, f"r_risk must lie in [0, 1), got {r_f}.")
+
+    u_r = 1.0 - r_f
+    rho0_eff = min(1.0 - 1e-9, 1.0 - (u_r ** 2) * (1.0 - float(rho0)))
+    phi_eff = min((u_r ** 2) * float(phi), 0.99 * (1.0 - rho0_eff))
+    pi_indiv_mult = pi_p_f * ((u_r ** 2) + (1.0 - u_r ** 2) * float(rho0))
+
     F_arr = np.asarray(F_grid, dtype=float)
     eval_F = np.append(F_arr, 1000.0)
     n_pts = eval_F.shape[0]
@@ -579,18 +707,18 @@ def simulate_category_bias_across_peeling(
         nc_act = min(float(n_core), n_tot)
         np_act = max(0.0, n_tot - float(n_core))
 
-        neff_net_arr[idx] = analytical_core_periphery_neff(nc_act, np_act, rho0=rho0, phi=phi)
-        P_c = core_conditional_precision_f(nc_act, rho0=rho0, phi=phi)
-        P_p = np_act / (1.0 - rho0)
+        neff_net_arr[idx] = pi_indiv_mult * analytical_core_periphery_neff(nc_act, np_act, rho0=rho0_eff, phi=phi_eff)
+        P_c = core_conditional_precision_f(nc_act, rho0=rho0_eff, phi=phi_eff)
+        P_p = np_act / (1.0 - rho0_eff)
         w_core_share = P_c / max(P_c + P_p, 1e-12)
         avg_gamma = w_core_share * core_bias_loading + (1.0 - w_core_share) * periph_bias_loading
         eff_bias_arr[idx] = avg_gamma * category_bias_theta
 
         np_div = max(np_act, 0.5 * n_tot)
         nc_div = n_tot - np_div
-        neff_div_arr[idx] = analytical_core_periphery_neff(nc_div, np_div, rho0=rho0, phi=phi)
-        Pc_d = core_conditional_precision_f(nc_div, rho0=rho0, phi=phi)
-        Pp_d = np_div / (1.0 - rho0)
+        neff_div_arr[idx] = pi_indiv_mult * analytical_core_periphery_neff(nc_div, np_div, rho0=rho0_eff, phi=phi_eff)
+        Pc_d = core_conditional_precision_f(nc_div, rho0=rho0_eff, phi=phi_eff)
+        Pp_d = np_div / (1.0 - rho0_eff)
         wc_d = Pc_d / max(Pc_d + Pp_d, 1e-12)
         bias_div_arr[idx] = (wc_d * core_bias_loading + (1.0 - wc_d) * periph_bias_loading) * category_bias_theta
 

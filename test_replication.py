@@ -21,6 +21,7 @@ from dataclasses import FrozenInstanceError
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -187,6 +188,37 @@ class TestKingmakingReplication(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 core.load_results_manifest(mpath)
 
+            # Overflowed numeric JSON literal (1e999 -> inf) and duplicate object keys must raise ValidationError
+            with open(mpath, "w", encoding="utf-8") as ovf_f:
+                ovf_f.write('{"overflow_val": 1e999}')
+            with self.assertRaises(ValidationError):
+                core.load_results_manifest(mpath)
+
+            with open(mpath, "w", encoding="utf-8") as dup_f:
+                dup_f.write('{"dup": 1, "dup": 2}')
+            with self.assertRaises(ValidationError):
+                core.load_results_manifest(mpath)
+
+            # 0-dimensional NumPy arrays must normalize cleanly without TypeError
+            self.assertAlmostEqual(core.normalize_for_strict_json(np.array(3.14159)), 3.14159, places=12)
+            with self.assertRaises(ValidationError):
+                core.normalize_for_strict_json(np.array(float("nan")))
+
+            # Config-fingerprint mismatch must reject mixed-scenario merges unless allow_config_replace=True
+            fp_mpath = os.path.join(tmp_dir, "fingerprinted.json")
+            base_c = KingmakingConfig()
+            scen_c = KingmakingConfig(mode="scenario", alpha=1.40)
+            core.save_results_manifest({"stage_1": "ok"}, json_path=fp_mpath, expected_config=base_c)
+            with self.assertRaises(ValidationError):
+                core.save_results_manifest({"stage_2": "mixed"}, json_path=fp_mpath, expected_config=scen_c)
+            core.save_results_manifest(
+                {"stage_1": "replaced"},
+                json_path=fp_mpath,
+                expected_config=scen_c,
+                allow_config_replace=True,
+            )
+            self.assertEqual(core.load_results_manifest(fp_mpath)["config_fingerprint"], scen_c.fingerprint)
+
             # Corrupt existing manifest must raise ValidationError, never silently reset to {}
             with open(mpath, "w", encoding="utf-8") as bad_f:
                 bad_f.write("{corrupt json")
@@ -243,6 +275,10 @@ class TestKingmakingReplication(unittest.TestCase):
         bc_res = core.beauty_contest_weight(arr3, 1.0, 0.2)
         self.assertIsInstance(bc_res, np.ndarray)
         self.assertEqual(bc_res.shape, (3,))
+
+        # Overflow-free evaluation of correlation_r_Pi at extreme float64 inputs
+        self.assertEqual(core.correlation_r_Pi(1e300, sigma_q=1e100), 1.0)
+        self.assertEqual(core.equilibrium_rho(1e300, 1e300, 0.0), 0.5)
 
         # Public API domain and finiteness guards
         for bad_call in (
@@ -522,6 +558,41 @@ class TestKingmakingReplication(unittest.TestCase):
         self.assertAlmostEqual(float(np.sum(sh_perm_13)), networks.neff_from_matrix(R_13), places=10)
         self.assertLess(float(np.max(np.abs(sh_perm_13 - sh_exact_13) / sh_exact_13)), 0.035)
 
+        # Odd requested permutation count rounds up to even antithetic pair count and reports diagnostics
+        sh_odd, odd_diag = networks.permutation_shapley_neff(
+            R_10, n_perms=1001, seed=404, force_permutation=True, return_diagnostics=True
+        )
+        self.assertEqual(odd_diag["requested_n_perms"], 1001)
+        self.assertEqual(odd_diag["actual_n_perms"], 1002)
+        self.assertAlmostEqual(float(np.sum(sh_odd)), networks.neff_from_matrix(R_10), places=10)
+
+        # Vectorized single-pass border-Schur prefix peeling matches exact submatrix interpolation
+        test_n_grid = np.array([0.0, 0.65, 1.0, 4.35, 13.0, 20.0])
+        vec_peel = networks.continuous_matrix_peeling_neff(R_13, test_n_grid)
+        self.assertEqual(vec_peel.shape, (6,))
+        self.assertAlmostEqual(vec_peel[0], 0.0, places=12)
+        self.assertAlmostEqual(vec_peel[1], 0.65, places=12)
+        self.assertAlmostEqual(vec_peel[2], 1.0, places=12)
+        exact_4 = networks.neff_from_matrix(R_13[:4, :4])
+        exact_5 = networks.neff_from_matrix(R_13[:5, :5])
+        self.assertAlmostEqual(vec_peel[3], 0.65 * exact_4 + 0.35 * exact_5, places=12)
+        self.assertAlmostEqual(vec_peel[4], networks.neff_from_matrix(R_13), places=12)
+        self.assertAlmostEqual(vec_peel[5], networks.neff_from_matrix(R_13), places=12)
+
+        # Strict public network input validators (reject non-integer counts, negative counts, non-finite peeling)
+        for bad_net_call in (
+            lambda: networks.build_core_periphery_R(3.7, 10),  # type: ignore[arg-type]
+            lambda: networks.build_core_periphery_R(-1, 10),
+            lambda: networks.core_conditional_precision_f(-0.5),
+            lambda: networks.analytical_core_periphery_neff(5.0, -1.0),
+            lambda: networks.continuous_matrix_peeling_neff(R_10, float("nan")),
+            lambda: networks.continuous_matrix_peeling_neff(R_10, -0.2),
+            lambda: networks.build_multi_community_R(20, community_sizes=(10, 10), community_phis=(0.2,)),
+            lambda: networks.permutation_shapley_neff(R_10, n_perms=100.5),  # type: ignore[arg-type]
+        ):
+            with self.assertRaises(ValidationError):
+                bad_net_call()
+
         # Odd candidate count M=21, non-multiple n_sims=333 (batch_size=100), and grid omitting 1000.0
         cat_odd = networks.simulate_category_bias_across_peeling(
             np.array([100.0, 400.0, 2200.0]),
@@ -580,6 +651,25 @@ class TestKingmakingReplication(unittest.TestCase):
         self.assertLess(bands["F_star_sensitivity_range_m"][0], bands["F_star_point_m"])
         self.assertGreater(bands["F_star_sensitivity_range_m"][1], bands["F_star_point_m"])
         self.assertEqual(len(bands["q1_2026_unit_harmonization"]), 5)
+
+        # Theoretical continuum domain separation (alpha > 1): Q1 2026 alpha_fs < 1 suppresses F_star_hat_m
+        q1_row = traj_df[traj_df["period"] == "2026-Q1"].iloc[0]
+        r2021_row = traj_df[traj_df["period"] == "2021"].iloc[0]
+        self.assertFalse(bool(q1_row["within_theoretical_domain"]))
+        self.assertTrue(pd.isna(q1_row["F_star_hat_m"]))
+        self.assertGreater(float(q1_row["F_star_extrapolated_m"]), 1000.0)
+        self.assertTrue(bool(r2021_row["within_theoretical_domain"]))
+        self.assertTrue(bool(r2021_row["ci_within_theoretical_domain"]))
+        self.assertTrue(pd.notna(r2021_row["F_star_hat_m"]))
+
+        # Near-boundary scenario sensitivity band (1.0 < alpha < 1.03) must contain active alpha & F*
+        near_one_band = empirical.compute_frontier_sensitivity_band(baseline_alpha=1.01)
+        self.assertFalse(near_one_band["is_symmetric_alpha_band"])
+        self.assertGreater(near_one_band["alpha_sensitivity_range"][0], 1.0)
+        self.assertLess(near_one_band["alpha_sensitivity_range"][0], 1.01)
+        self.assertGreater(near_one_band["alpha_sensitivity_range"][1], 1.01)
+        self.assertLess(near_one_band["F_star_sensitivity_range_m"][0], near_one_band["F_star_point_m"])
+        self.assertGreater(near_one_band["F_star_sensitivity_range_m"][1], near_one_band["F_star_point_m"])
 
     def test_html_safe_script_serialization_and_dual_pdf_build_contract(self):
         """Verifies HTML-safe inline JSON serialization, fallback PDF builder, and active build outputs."""
@@ -740,6 +830,172 @@ class TestKingmakingReplication(unittest.TestCase):
         else:
             self.assertGreaterEqual(num_pages, 10)
             self.assertIn("Pure-Python Fallback", full_text)
+
+    def test_round3_extreme_boundary_scenarios_and_python_js_parity(self):
+        """Verifies extreme accepted scenarios (r->1, tiny precisions, alpha->1) and Python-JS parity."""
+        # 1. High financing risk near 1 (r_risk = 0.999) converges cleanly without 300-step failure
+        cfg_high_r = KingmakingConfig(mode="scenario", r_risk=0.999, seed=77)
+        p4_hi_r = s1.verify_prop4_and_section4_calibration(cfg_high_r, n_sims=6000)
+        self.assertGreater(p4_hi_r["rho_values"]["active_r"], 0.99)
+
+        # 2. Tiny positive precisions (1e-6) and near-one Pareto exponent (1.002) do not underflow finite diffs
+        cfg_tiny_pi = KingmakingConfig(mode="scenario", alpha=1.002, pi_y=1e-6, pi_p=1e-6, seed=88)
+        p1_tiny = s1.verify_pareto_calibration_and_prop1(cfg_tiny_pi)
+        self.assertAlmostEqual(p1_tiny["num_elasticity_solo"], -1.002, places=6)
+        p3_tiny = s1.verify_prop3_and_corollary1(cfg_tiny_pi)
+        self.assertGreater(p3_tiny["F_star_active_millions"], 100.0)
+        p6_tiny = s1.verify_prop5_prop6_and_corollary2(cfg_tiny_pi)
+        self.assertEqual(len(p6_tiny["policy_table"]), 6)
+
+        # 3. Custom category-bias scenario with zero alternative edge succeeds without baseline +10pp abort
+        cfg_zero_edge = KingmakingConfig(mode="scenario", theta_cat_bias=0.55, alt_paradigm_edge=0.0, seed=99)
+        s7_zero = s1.verify_section7_extensions(cfg_zero_edge, n_sims=4000)
+        self.assertIn("diverse_vs_biased_gain_pp", s7_zero)
+
+        # 4. Standalone stage_execution_guard blocks concurrent standalone runs when KINGMAKING_BUILD_LOCK_HELD is unset
+        with tempfile.TemporaryDirectory() as lock_dir:
+            with core.advisory_file_lock(os.path.join(lock_dir, core.BUILD_LOCK_FILENAME), blocking=False):
+                clean_env = os.environ.copy()
+                clean_env.pop("KINGMAKING_BUILD_LOCK_HELD", None)
+                probe_guard = subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        (
+                            "import sys\n"
+                            f"sys.path.insert(0, {BASE_DIR!r})\n"
+                            "from kingmaking import ValidationError\n"
+                            "from kingmaking.core import stage_execution_guard\n"
+                            "try:\n"
+                            f"    with stage_execution_guard({lock_dir!r}): pass\n"
+                            "except ValidationError:\n"
+                            "    sys.exit(43)\n"
+                            "sys.exit(0)"
+                        ),
+                    ],
+                    env=clean_env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(probe_guard.returncode, 43)
+
+        # 5. Small lambda_race (0.01) & large pilot_boost (1.50) succeed without fixed 1e-3 tau* crash
+        race_low_lam = extensions.analyze_speed_vs_evidence_race(
+            n=10.0, pi_y=0.25, pi_p=1.0, active_r=0.0, pilot_boost=1.50, lambda_race=0.01
+        )
+        self.assertGreater(race_low_lam["tau_star_active_config_months"], 40.0)
+
+        # 6. Replicate mode with custom --seed 7 still executes deterministic paper-value checks
+        cfg_reseed = KingmakingConfig(mode="replicate", seed=7)
+        self.assertTrue(cfg_reseed.is_paper_model_params)
+        self.assertFalse(cfg_reseed.is_paper_baseline)
+        p4_reseed = s1.verify_prop4_and_section4_calibration(cfg_reseed, n_sims=6000)
+        self.assertEqual(round(p4_reseed["Pi_n10_r0"], 1), 4.5)
+        p6_reseed = s1.verify_prop5_prop6_and_corollary2(cfg_reseed)
+        self.assertEqual(round(p6_reseed["required_pilot_pct_n10_r0"]), 29)
+
+        # 7. Category-bias peeling simulation responds to pi_p and r_risk in scenario mode
+        cat_hi_pi = networks.simulate_category_bias_across_peeling(
+            np.array([1000.0]), pi_p=4.0, r_risk=0.0, n_sims=4000, seed=55
+        )
+        cat_lo_pi = networks.simulate_category_bias_across_peeling(
+            np.array([1000.0]), pi_p=0.25, r_risk=0.80, n_sims=4000, seed=55
+        )
+        self.assertGreater(
+            cat_hi_pi["at_F1bn"]["win_prob_unbiased_pct"],
+            cat_lo_pi["at_F1bn"]["win_prob_unbiased_pct"] + 10.0,
+        )
+
+        # 8. Separate observed vs. synthetic NVCA CSVs, strict boolean parser, and D1 MC validation
+        self.assertTrue(os.path.isfile(empirical.NVCA_OBSERVED_CSV_PATH))
+        self.assertTrue(os.path.isfile(empirical.NVCA_BENCHMARKS_CSV_PATH))
+        self.assertFalse(os.path.exists(os.path.join(BASE_DIR, "data", "nvca_concentration_2015_2026.csv")))
+        self.assertFalse(empirical._parse_strict_bool("False"))
+        self.assertTrue(empirical._parse_strict_bool("True"))
+        with self.assertRaises(ValueError):
+            empirical._parse_strict_bool("not_a_bool")
+        obs_only_df, _ = empirical.estimate_historical_nvca_trajectory(
+            include_synthetic_benchmarks=False, n_boot=80, seed=2026
+        )
+        self.assertEqual(len(obs_only_df), 3)
+        self.assertTrue(obs_only_df["is_observed"].all())
+        bench_raw = pd.read_csv(empirical.NVCA_BENCHMARKS_CSV_PATH)
+        self.assertEqual(len(bench_raw), 9)
+        self.assertNotEqual(
+            float(bench_raw.loc[bench_raw["period"] == 2015, "total_commitments_usd_bn"].iloc[0]),
+            float(bench_raw.loc[bench_raw["period"] == 2016, "total_commitments_usd_bn"].iloc[0]),
+        )
+
+        # 9. Uniform D4 pilot boost & D1 MC validation checks
+        manifest = core.load_results_manifest()
+        self.assertAlmostEqual(
+            manifest["formalized_extensions"]["staged_real_options"]["pilot_boost_fraction"],
+            manifest["active_config"]["pilot_boost"],
+            places=12,
+        )
+        for mc_row in manifest["formalized_extensions"]["auction_prices"]["mc_auction_validation"]:
+            self.assertLess(
+                abs(mc_row["mc_bg_price_var_share_r05_pct"] - mc_row["exact_bg_price_var_share_r05_pct"]),
+                3.5,
+            )
+
+        # 5. Python-to-JavaScript numerical parity check across simulator mathematical solvers
+        node_bin = shutil.which("node")
+        if node_bin is not None:
+            js_probe = r"""
+const fs = require("fs");
+const vm = require("vm");
+const html = fs.readFileSync("outputs/kingmaking_simulator.html", "utf8");
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+function stub() {
+  return {
+    value: "1.25", innerHTML: "", textContent: "", style: { setProperty(){} }, dataset: {},
+    setAttribute(){}, getAttribute(){ return ""; }, appendChild(){}, remove(){},
+    classList: { toggle(){}, add(){}, remove(){}, contains(){ return false; } },
+    addEventListener(){}, querySelector(){ return stub(); }, querySelectorAll(){ return []; },
+    getBoundingClientRect(){ return { width: 640, height: 320, left: 0, top: 0 }; }
+  };
+}
+const ctx = {
+  console, HTMLElement: function(){}, Math, Number, String, Boolean, Array, Object, JSON,
+  RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+  window: { addEventListener(){}, innerWidth: 1440 },
+  document: {
+    createElement: stub, createElementNS: stub, getElementById: stub,
+    querySelector: stub, querySelectorAll(){ return []; }, addEventListener(){}
+  }
+};
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+const out = {
+  n_1bn: ctx.kingmakersN(1000.0, 1.25, 100.0),
+  n_synd: ctx.kingmakersN(1000.0, 1.25, 100.0, 5.0, 0.7),
+  neff: ctx.effectiveJudgments(5.623413251903491, 0.20),
+  fstar: ctx.thresholdFStar(1.25, 0.20, 100.0),
+  rho05: ctx.rhoEq(0.25, 1.0, 0.50),
+  pi_n10_r05: ctx.precisionPi(10.0, 0.25, 1.0, 0.50),
+  ceil_r05: ctx.ceilingPi(0.25, 1.0, 0.50),
+  delta_req: ctx.requiredPilotDelta(10.0, 0.25, 1.0, 0.50),
+  q_gain: ctx.expectedGainQ(4.5),
+  prob_win: ctx.probWinnerFunded(4.5),
+  put_val: ctx.bachelierPut(1200.0, 550.0, 880.0)
+};
+process.stdout.write(JSON.stringify(out));
+"""
+            proc = subprocess.run([node_bin, "-e", js_probe], cwd=BASE_DIR, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, f"Node JS parity probe failed: {proc.stderr}")
+            js_vals = json.loads(proc.stdout)
+            self.assertAlmostEqual(js_vals["n_1bn"], core.kingmakers_n(1000.0, 1.25, 100.0), places=11)
+            self.assertAlmostEqual(js_vals["n_synd"], core.kingmakers_n(1000.0, 1.25, 100.0, c=5.0, gamma=0.7), places=11)
+            self.assertAlmostEqual(js_vals["neff"], core.effective_judgments(5.623413251903491, 0.20), places=11)
+            self.assertAlmostEqual(js_vals["fstar"], core.threshold_F_star(1.25, 0.20, 100.0), places=10)
+            self.assertAlmostEqual(js_vals["rho05"], core.equilibrium_rho(0.25, 1.0, 0.50), places=12)
+            self.assertAlmostEqual(js_vals["pi_n10_r05"], core.precision_valuation(10.0, 0.25, 1.0, 0.50), places=12)
+            self.assertAlmostEqual(js_vals["ceil_r05"], core.ceiling_precision(0.25, 1.0, 0.50), places=12)
+            self.assertAlmostEqual(js_vals["delta_req"], core.required_pilot_delta_closed_form(10.0, 0.25, 1.0, 0.50), places=11)
+            self.assertAlmostEqual(js_vals["q_gain"], core.expected_funded_quality(4.5), delta=1e-5)
+            self.assertAlmostEqual(js_vals["prob_win"], quadrature.exact_prob_winner_funded(4.5), delta=1.5e-3)
+            self.assertAlmostEqual(js_vals["put_val"], extensions.bachelier_abandonment_put(1200.0, 550.0, 880.0), delta=0.05)
 
 
 if __name__ == "__main__":

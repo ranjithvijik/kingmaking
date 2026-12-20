@@ -23,10 +23,11 @@ from kingmaking.core import (
     equilibrium_rho,
     kingmakers_n,
     precision_valuation,
+    stage_execution_guard,
     threshold_F_star,
 )
 from kingmaking.empirical import (
-    estimate_historical_nvca_trajectory,
+    compute_frontier_sensitivity_band,
     load_and_audit_frontier_deals,
 )
 from kingmaking.plotting import (
@@ -110,14 +111,21 @@ def generate_figure1(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
             clip_on=False,
         )
 
-    n_syn = kingmakers_n(F, alpha=cfg.alpha, n_ref=cfg.n_ref, F_ref=cfg.F_ref, c=5.0, gamma=0.7)
+    n_syn = kingmakers_n(
+        F, alpha=cfg.alpha, n_ref=cfg.n_ref, F_ref=cfg.F_ref, c=cfg.c_syndicate, gamma=cfg.gamma_syndicate
+    )
+    syn_lbl = (
+        rf"Syndicates of five, $\alpha = {cfg.alpha:g}$"
+        if abs(cfg.c_syndicate - 5.0) < 1e-9
+        else rf"Syndicates ($c={cfg.c_syndicate:g}, \gamma={cfg.gamma_syndicate:g}$), $\alpha = {cfg.alpha:g}$"
+    )
     ax.plot(
         F,
         n_syn,
         linestyle=LS_DASHDOT,
         color=COL_GRAY,
         linewidth=1.9,
-        label=rf"Syndicates of five, $\alpha = {cfg.alpha:g}$",
+        label=syn_lbl,
         zorder=3,
     )
     ax.text(
@@ -201,13 +209,11 @@ def generate_figure2(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
     style_axes(ax2)
 
     if show_overlays:
-        _, bands = estimate_historical_nvca_trajectory(
+        bands = compute_frontier_sensitivity_band(
             rho=cfg.rho,
             n_ref=cfg.n_ref,
             F_ref=cfg.F_ref,
             baseline_alpha=cfg.alpha,
-            n_boot=cfg.bootstrap_draws,
-            seed=cfg.seed,
         )
         F_b = np.asarray(bands["F_grid"], dtype=float)
         a_lo, a_hi = bands["alpha_sensitivity_range"]
@@ -440,12 +446,13 @@ def generate_figure4(cfg: KingmakingConfig) -> None:
 
 def main() -> None:
     cfg = KingmakingConfig.from_env_or_defaults()
-    configure_style()
-    generate_figure1(cfg, show_overlays=True)
-    generate_figure2(cfg, show_overlays=True)
-    generate_figure3(cfg)
-    generate_figure4(cfg)
-    print(f"Figures 1 to 4 (PNG + Type-42 PDF, mode={cfg.mode}) generated in: {OUTPUT_DIR}")
+    with stage_execution_guard(OUTPUT_DIR):
+        configure_style()
+        generate_figure1(cfg, show_overlays=True)
+        generate_figure2(cfg, show_overlays=True)
+        generate_figure3(cfg)
+        generate_figure4(cfg)
+        print(f"Figures 1 to 4 (PNG + Type-42 PDF, mode={cfg.mode}) generated in: {OUTPUT_DIR}")
 
 
 if __name__ == "__main__":

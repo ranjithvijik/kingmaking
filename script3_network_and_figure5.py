@@ -20,6 +20,7 @@ from kingmaking.core import (
     effective_judgments,
     kingmakers_n,
     save_results_manifest,
+    stage_execution_guard,
 )
 from kingmaking.empirical import load_and_audit_frontier_deals
 from kingmaking.networks import (
@@ -388,23 +389,23 @@ def generate_figure5(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
                     zorder=6,
                 )
 
+    y_top = 5.35 if cfg.is_paper_model_params else max(1.5, float(np.max(neff_large_periph)) * 1.16)
     core_ceil = 1.0 / (rho0 + phi)
     ax.axhline(core_ceil, color=COL_BLUE, linestyle=LS_DOTTED, linewidth=1.05, alpha=0.85, zorder=2)
-    ax.text(F_min * 1.04, core_ceil + 0.12, r"core ceiling $1/(\rho_0 + \phi)$", fontsize=9.0, color="#444444")
+    ax.text(F_min * 1.04, core_ceil + 0.024 * y_top, r"core ceiling $1/(\rho_0 + \phi)$", fontsize=9.0, color="#444444")
 
     F_core_only = float(cfg.F_ref * (cfg.n_ref / N_core_initial) ** (1.0 / alpha))
     if F_min <= F_core_only <= F_max:
         ax.axvline(F_core_only, color="#555555", linestyle="--", linewidth=0.9, zorder=2)
         ax.text(
             F_core_only * 1.04,
-            max(4.78, (1.0 / rho0) * 0.92),
+            y_top * 0.89,
             "beyond this cost only\nthe core can fund",
             fontsize=9.0,
             color="#444444",
             va="center",
         )
 
-    y_top = max(5.35, float(np.max(neff_large_periph)) * 1.12)
     ax.set_xscale("log")
     ax.set_xlim(F_min, F_max)
     ax.set_ylim(0.0, y_top)
@@ -426,35 +427,39 @@ def generate_figure5(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
 
 def main() -> None:
     cfg = KingmakingConfig.from_env_or_defaults()
-    print("=" * 78)
-    print(f"1. PROPOSITION 7: GENERAL NETWORK GLS WEIGHTS & REMOVAL FORMULA [mode={cfg.mode}]")
-    print("=" * 78)
-    p7 = verify_proposition_7(cfg)
-    print(f"Irregular 12-node network n_eff(R)          = {p7['neff_irregular']:.6f}")
-    print(f"Max |Eq.(16) Delta_i - exact removal|       = {p7['max_eq16_discrepancy']:.2e}")
+    with stage_execution_guard(OUTPUT_DIR):
+        print("=" * 78)
+        print(f"1. PROPOSITION 7: GENERAL NETWORK GLS WEIGHTS & REMOVAL FORMULA [mode={cfg.mode}]")
+        print("=" * 78)
+        p7 = verify_proposition_7(cfg)
+        print(f"Irregular 12-node network n_eff(R)          = {p7['neff_irregular']:.6f}")
+        print(f"Max |Eq.(16) Delta_i - exact removal|       = {p7['max_eq16_discrepancy']:.2e}")
 
-    print("\n" + "=" * 78)
-    print("2. PROPOSITION 8: CORE-PERIPHERY PEELING & SECTION VI.B FRONTIER NUMBERS")
-    print("=" * 78)
-    p8 = verify_proposition_8_and_frontier_numbers(cfg)
-    print(
-        f"At F_core ≈ ${p8['F_core_only_millions']:.0f}m: "
-        f"Network n_eff = {p8['neff_at_Fcore_network']:.2f} vs Homog = {p8['neff_at_Fcore_homog']:.2f}"
-    )
+        print("\n" + "=" * 78)
+        print("2. PROPOSITION 8: CORE-PERIPHERY PEELING & SECTION VI.B FRONTIER NUMBERS")
+        print("=" * 78)
+        p8 = verify_proposition_8_and_frontier_numbers(cfg)
+        print(
+            f"At F_core ≈ ${p8['F_core_only_millions']:.0f}m: "
+            f"Network n_eff = {p8['neff_at_Fcore_network']:.2f} vs Homog = {p8['neff_at_Fcore_homog']:.2f}"
+        )
 
-    print("\n" + "=" * 78)
-    print("3. SECTION VI REMARK (P. 23): NETWORK COORDINATION INVARIANCE")
-    print("=" * 78)
-    rem = verify_section6_remark(cfg)
-    print(f"Uniform r={rem['uniform_r_tested']:g} max |omega_i - omega(r)| = {rem['uniform_r_max_diff']:.2e}")
+        print("\n" + "=" * 78)
+        print("3. SECTION VI REMARK (P. 23): NETWORK COORDINATION INVARIANCE")
+        print("=" * 78)
+        rem = verify_section6_remark(cfg)
+        print(f"Uniform r={rem['uniform_r_tested']:g} max |omega_i - omega(r)| = {rem['uniform_r_max_diff']:.2e}")
 
-    generate_figure5(cfg, show_overlays=True)
-    save_results_manifest({
-        "prop7_network": p7,
-        "prop8_peeling": p8,
-        "section6_remark": rem,
-    })
-    print(f"\nFigure 5 (PNG + PDF) and Section VI JSON manifest saved in: {OUTPUT_DIR}")
+        generate_figure5(cfg, show_overlays=True)
+        save_results_manifest(
+            {
+                "prop7_network": p7,
+                "prop8_peeling": p8,
+                "section6_remark": rem,
+            },
+            expected_config=cfg,
+        )
+        print(f"\nFigure 5 (PNG + PDF) and Section VI JSON manifest saved in: {OUTPUT_DIR}")
 
 
 if __name__ == "__main__":

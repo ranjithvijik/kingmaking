@@ -20,9 +20,9 @@ import shutil
 import subprocess
 import json
 
-from kingmaking import require
+from kingmaking import KingmakingConfig, require
 from kingmaking.bibtex_db import build_references_bib
-from kingmaking.core import load_results_manifest, normalize_for_strict_json, save_results_manifest
+from kingmaking.core import load_results_manifest, normalize_for_strict_json, save_results_manifest, stage_execution_guard
 from kingmaking.readme_diagrams import export_all_readme_diagrams
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -556,7 +556,7 @@ def build_table_sec7_tex(res: dict) -> str:
             f"True winner {sf_rates[0]:.1f}\\% vs.\\ ex-post apparent {sf_rates[1]:.1f}\\%",
         ),
         (
-            rf"When consensus is wrong ($+1.5\sigma_q$ bias, $M={int(cfg['M_candidates'])}, m={int(cfg['m_funded'])}$)",
+            rf"When consensus is wrong ($+{cfg['theta_cat_bias']:g}\sigma_q$ bias, $M={int(cfg['M_candidates'])}, m={int(cfg['m_funded'])}$)",
             f"Consensus {s7['wrong_consensus_winner_funded_pct']:.1f}\\% vs.\\ diverse screeners {s7['diverse_outsiders_winner_funded_pct']:.1f}\\%",
         ),
     ]
@@ -668,19 +668,31 @@ def build_table_D3_nvca_bootstrap_tex(res: dict) -> str:
         is_obs = bool(r["is_observed"])
         src_lbl = "Observed" if is_obs else "Benchmark"
         unit_tag = r"$\dagger$" if str(r.get("unit_type", "")) == "firms_over_funds" else ""
+        in_dom = bool(r.get("within_theoretical_domain", float(r["alpha_fs_unbiased"]) > 1.0))
+        ci_in_dom = r.get("ci_within_theoretical_domain")
+        ci_star = r"$^*$" if (is_obs and ci_in_dom is False) else ""
         if is_obs and r["alpha_ci95_lo"] is not None:
-            fs_col = f"{r['alpha_fs_unbiased']:.2f} ([{r['alpha_ci95_lo']:.2f}, {r['alpha_ci95_hi']:.2f}])"
+            fs_col = f"{r['alpha_fs_unbiased']:.2f} ([{r['alpha_ci95_lo']:.2f}, {r['alpha_ci95_hi']:.2f}]{ci_star})"
         else:
             fs_col = f"{r['alpha_fs_unbiased']:.2f} (---)"
-        fstar_col = f"\\${r['F_star_lorenz_m']:,.0f}m / \\${r['F_star_hat_m']:,.0f}m"
+        if in_dom and r.get("F_star_hat_m") is not None:
+            fstar_col = f"\\${r['F_star_lorenz_m']:,.0f}m / \\${r['F_star_hat_m']:,.0f}m"
+        else:
+            fstar_col = f"\\${r['F_star_lorenz_m']:,.0f}m / N/A$^*$"
         lines.append(
             f"{tex_escape(r['period'])}{unit_tag} & {src_lbl} & ${int(r['top_k_count'])}/{int(r['total_funds'])}$ & "
             f"{r['top_k_capital_share']*100:.1f}\\% & {r['alpha_lorenz']:.2f} & {fs_col} & {fstar_col} \\\\"
         )
+    q1_rec = next((x for x in records if str(x["period"]) == "2026-Q1"), None)
+    q1_ext_note = (
+        f" (algebraic continuation \\${float(q1_rec['F_star_extrapolated_m']):,.0f}m for 2026-Q1)"
+        if q1_rec is not None and q1_rec.get("F_star_extrapolated_m") is not None
+        else ""
+    )
     lines.extend([
         r"\bottomrule",
         r"\end{tabular*}}",
-        rf"\tabnotes{{$\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} = [1 - \ln S / \ln p]^{{-1}}$ is Appendix~B's continuum Lorenz inversion; $\tilde{{\alpha}}_{{\mathrm{{FS}}}}$ is the simulation-based finite-sample median-unbiased estimator solving $\mathrm{{Median}}_{{R=1500}}[S_{{k,N}}(\tilde{{\alpha}}_{{\mathrm{{FS}}}})] = S_{{\mathrm{{obs}}}}$. Unshifted, unclipped parametric bootstrap 95\% confidence intervals (180-node grid plus adaptive Brent root-solving for tail draws) are attached exclusively to observed published NVCA/PitchBook moments (\citealt{{NVCA2026,PitchBookNVCA2026}}); synthetic historical benchmarks (2015--2020, 2022--2024) carry no sampling CI (\texttt{{---}}). For 2021 ($13.0\%$ share), using $N=730$ closed funds gives $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} = {p1_2021_note(res):.2f}$ (vs.\ {bnd['note_2021_fixed_N585_lorenz_alpha']:.2f} at fixed $N=585$). $^\dagger$In 2026-Q1, the numerator counts 5 firms while the denominator counts 172 funds; harmonizing 5 multi-fund firms to $k \in [5, 8]$ closed funds out of 172 yields $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} \in [{harm_k5['alpha_lorenz']:.2f}, {harm_k8['alpha_lorenz']:.2f}]$ and $\tilde{{\alpha}}_{{\mathrm{{FS}}}} \in [{harm_k5['alpha_fs_unbiased']:.2f}, {harm_k8['alpha_fs_unbiased']:.2f}]$.}}",
+        rf"\tabnotes{{$\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} = [1 - \ln S / \ln p]^{{-1}}$ is Appendix~B's continuum Lorenz inversion; $\tilde{{\alpha}}_{{\mathrm{{FS}}}}$ is the simulation-based finite-sample median-unbiased estimator solving $\mathrm{{Median}}_{{R=1500}}[S_{{k,N}}(\tilde{{\alpha}}_{{\mathrm{{FS}}}})] = S_{{\mathrm{{obs}}}}$. Grid-untruncated parametric bootstrap 95\% confidence intervals (180-node grid plus adaptive Brent root-solving for tail draws, with tracked open-interval endpoint diagnostics) are attached exclusively to observed published NVCA/PitchBook moments (\citealt{{NVCA2026,PitchBookNVCA2026}}); synthetic historical benchmarks (2015--2020, 2022--2024) carry no sampling CI (\texttt{{---}}). For 2021 ($13.0\%$ share), using $N=730$ closed funds gives $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} = {p1_2021_note(res):.2f}$ (vs.\ {bnd['note_2021_fixed_N585_lorenz_alpha']:.2f} at fixed $N=585$). $^*$Equation~(1) and Proposition~3 require $\alpha > 1$ (finite mean fund size); when $\tilde{{\alpha}}_{{\mathrm{{FS}}}} \le 1$ or lower CI bounds cross $1.0$ (infinite-mean Pareto regime), continuum $F^*(\tilde{{\alpha}}_{{\mathrm{{FS}}}})$ is suppressed as \texttt{{N/A}}$^*${q1_ext_note}. $^\dagger$In 2026-Q1, the numerator counts 5 firms while the denominator counts 172 funds; harmonizing 5 multi-fund firms to $k \in [5, 8]$ closed funds out of 172 yields $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} \in [{harm_k5['alpha_lorenz']:.2f}, {harm_k8['alpha_lorenz']:.2f}]$ and $\tilde{{\alpha}}_{{\mathrm{{FS}}}} \in [{harm_k5['alpha_fs_unbiased']:.2f}, {harm_k8['alpha_fs_unbiased']:.2f}]$.}}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
@@ -1528,93 +1540,98 @@ def build_simulator_html(res: dict, template_path: str) -> str:
 
 
 def main() -> None:
-    res = load_results_manifest(RESULTS_JSON_PATH)
+    cfg = KingmakingConfig.from_env_or_defaults()
+    with stage_execution_guard(OUTPUT_DIR):
+        res = load_results_manifest(RESULTS_JSON_PATH)
 
-    os.makedirs(LATEX_DIR, exist_ok=True)
-    export_all_readme_diagrams(os.path.join(OUTPUT_DIR, "diagrams"))
-    sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
-    require(os.path.isfile(sim_tpl), f"Simulator template missing at {sim_tpl}.")
-    rendered_sim = build_simulator_html(res, sim_tpl)
-    with open(os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"), "w", encoding="utf-8") as sf:
-        sf.write(rendered_sim)
+        os.makedirs(LATEX_DIR, exist_ok=True)
+        export_all_readme_diagrams(os.path.join(OUTPUT_DIR, "diagrams"))
+        sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+        require(os.path.isfile(sim_tpl), f"Simulator template missing at {sim_tpl}.")
+        rendered_sim = build_simulator_html(res, sim_tpl)
+        with open(os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"), "w", encoding="utf-8") as sf:
+            sf.write(rendered_sim)
 
-    artifacts = {
-        "references.bib": build_references_bib(),
-        "generated_macros.tex": build_macros_tex(res),
-        "table1_calibration.tex": build_table1_tex(res),
-        "table_BI_thresholds.tex": build_table_BI_tex(res),
-        "table_wtm_yardsticks.tex": build_table_wtm_tex(res),
-        "table_section4_wtm.tex": build_table_sec4_tex(res),
-        "table_policy_instruments.tex": build_table_policy_tex(res),
-        "table_section7_extensions.tex": build_table_sec7_tex(res),
-        "table_verification_audit.tex": build_table_audit_tex(res),
-        "table_D1_topologies.tex": build_table_D1_topologies_tex(res),
-        "table_D2_shapley.tex": build_table_D2_shapley_tex(res),
-        "table_D3_nvca_bootstrap.tex": build_table_D3_nvca_bootstrap_tex(res),
-        "Kingmaking_Replication_Report.tex": build_main_report_tex(),
-    }
-    for fname, content in artifacts.items():
-        with open(os.path.join(LATEX_DIR, fname), "w", encoding="utf-8") as out_f:
-            out_f.write(content)
-
-    pdflatex_bin = find_pdflatex()
-    bibtex_bin = find_bibtex()
-    force_fallback = os.environ.get("KINGMAKING_FORCE_PDF_FALLBACK", "").strip() == "1"
-
-    # Require BOTH pdflatex and bibtex (and no forced fallback) for native LaTeX compilation
-    if pdflatex_bin and bibtex_bin and not force_fallback:
-        cmd_latex = [
-            pdflatex_bin,
-            "-interaction=nonstopmode",
-            "-halt-on-error",
-            "Kingmaking_Replication_Report.tex",
-        ]
-        proc1 = subprocess.run(cmd_latex, cwd=LATEX_DIR, capture_output=True, text=True)
-        if proc1.returncode != 0:
-            print(proc1.stdout[-3000:])
-            print(proc1.stderr[-1500:])
-            raise RuntimeError(f"pdflatex failed on pass 1 (exit {proc1.returncode})")
-
-        proc_bib = subprocess.run(
-            [bibtex_bin, "Kingmaking_Replication_Report"],
-            cwd=LATEX_DIR,
-            capture_output=True,
-            text=True,
-        )
-        if proc_bib.returncode != 0:
-            print(proc_bib.stdout)
-            print(proc_bib.stderr)
-            raise RuntimeError(f"bibtex failed (exit {proc_bib.returncode})")
-
-        for pass_num in (2, 3):
-            proc = subprocess.run(cmd_latex, cwd=LATEX_DIR, capture_output=True, text=True)
-            if proc.returncode != 0:
-                print(proc.stdout[-3000:])
-                print(proc.stderr[-1500:])
-                raise RuntimeError(f"pdflatex failed on pass {pass_num} (exit {proc.returncode})")
-
-        compiled_pdf = os.path.join(LATEX_DIR, "Kingmaking_Replication_Report.pdf")
-        shutil.copy2(compiled_pdf, FINAL_PDF_PATH)
-        pdf_build_mode = "latex"
-        print(f"Compiled complete journal-formatted LaTeX + BibTeX PDF -> {FINAL_PDF_PATH}")
-    else:
-        generate_fallback_matplotlib_pdf(res)
-        pdf_build_mode = "fallback"
-        reason = (
-            "KINGMAKING_FORCE_PDF_FALLBACK=1"
-            if force_fallback
-            else f"pdflatex={bool(pdflatex_bin)}, bibtex={bool(bibtex_bin)}"
-        )
-        print(f"Using pure-Python Matplotlib fallback PDF ({reason}) -> {FINAL_PDF_PATH}")
-
-    save_results_manifest({
-        "build_metadata": {
-            "pdf_build_mode": pdf_build_mode,
-            "pdflatex_available": bool(pdflatex_bin),
-            "bibtex_available": bool(bibtex_bin),
-            "force_pdf_fallback": force_fallback,
+        artifacts = {
+            "references.bib": build_references_bib(),
+            "generated_macros.tex": build_macros_tex(res),
+            "table1_calibration.tex": build_table1_tex(res),
+            "table_BI_thresholds.tex": build_table_BI_tex(res),
+            "table_wtm_yardsticks.tex": build_table_wtm_tex(res),
+            "table_section4_wtm.tex": build_table_sec4_tex(res),
+            "table_policy_instruments.tex": build_table_policy_tex(res),
+            "table_section7_extensions.tex": build_table_sec7_tex(res),
+            "table_verification_audit.tex": build_table_audit_tex(res),
+            "table_D1_topologies.tex": build_table_D1_topologies_tex(res),
+            "table_D2_shapley.tex": build_table_D2_shapley_tex(res),
+            "table_D3_nvca_bootstrap.tex": build_table_D3_nvca_bootstrap_tex(res),
+            "Kingmaking_Replication_Report.tex": build_main_report_tex(),
         }
-    })
+        for fname, content in artifacts.items():
+            with open(os.path.join(LATEX_DIR, fname), "w", encoding="utf-8") as out_f:
+                out_f.write(content)
+
+        pdflatex_bin = find_pdflatex()
+        bibtex_bin = find_bibtex()
+        force_fallback = os.environ.get("KINGMAKING_FORCE_PDF_FALLBACK", "").strip() == "1"
+
+        # Require BOTH pdflatex and bibtex (and no forced fallback) for native LaTeX compilation
+        if pdflatex_bin and bibtex_bin and not force_fallback:
+            cmd_latex = [
+                pdflatex_bin,
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "Kingmaking_Replication_Report.tex",
+            ]
+            proc1 = subprocess.run(cmd_latex, cwd=LATEX_DIR, capture_output=True, text=True)
+            if proc1.returncode != 0:
+                print(proc1.stdout[-3000:])
+                print(proc1.stderr[-1500:])
+                raise RuntimeError(f"pdflatex failed on pass 1 (exit {proc1.returncode})")
+
+            proc_bib = subprocess.run(
+                [bibtex_bin, "Kingmaking_Replication_Report"],
+                cwd=LATEX_DIR,
+                capture_output=True,
+                text=True,
+            )
+            if proc_bib.returncode != 0:
+                print(proc_bib.stdout)
+                print(proc_bib.stderr)
+                raise RuntimeError(f"bibtex failed (exit {proc_bib.returncode})")
+
+            for pass_num in (2, 3):
+                proc = subprocess.run(cmd_latex, cwd=LATEX_DIR, capture_output=True, text=True)
+                if proc.returncode != 0:
+                    print(proc.stdout[-3000:])
+                    print(proc.stderr[-1500:])
+                    raise RuntimeError(f"pdflatex failed on pass {pass_num} (exit {proc.returncode})")
+
+            compiled_pdf = os.path.join(LATEX_DIR, "Kingmaking_Replication_Report.pdf")
+            shutil.copy2(compiled_pdf, FINAL_PDF_PATH)
+            pdf_build_mode = "latex"
+            print(f"Compiled complete journal-formatted LaTeX + BibTeX PDF -> {FINAL_PDF_PATH}")
+        else:
+            generate_fallback_matplotlib_pdf(res)
+            pdf_build_mode = "fallback"
+            reason = (
+                "KINGMAKING_FORCE_PDF_FALLBACK=1"
+                if force_fallback
+                else f"pdflatex={bool(pdflatex_bin)}, bibtex={bool(bibtex_bin)}"
+            )
+            print(f"Using pure-Python Matplotlib fallback PDF ({reason}) -> {FINAL_PDF_PATH}")
+
+        save_results_manifest(
+            {
+                "build_metadata": {
+                    "pdf_build_mode": pdf_build_mode,
+                    "pdflatex_available": bool(pdflatex_bin),
+                    "bibtex_available": bool(bibtex_bin),
+                    "force_pdf_fallback": force_fallback,
+                }
+            },
+            expected_config=cfg,
+        )
 
 
 if __name__ == "__main__":

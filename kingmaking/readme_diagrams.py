@@ -161,8 +161,8 @@ def build_pipeline_process_flow_svg() -> str:
     ))
     p.append(_card(
         748, 98, 318, 80, "#059669", "#ecfdf5",
-        "EMPIRICAL INPUTS", "data/ Verified CSV Datasets",
-        ["frontier_ai_rounds.csv (16 pre-product AI deals)", "nvca_concentration_2015_2026.csv (12 VC vintages)"],
+        "EMPIRICAL & BENCHMARK CSVS", "data/ Audited Input Files",
+        ["frontier_ai_rounds.csv (16 pre-product AI deals)", "nvca_observed_moments.csv + synthetic benchmarks"],
         title_mono=False,
     ))
 

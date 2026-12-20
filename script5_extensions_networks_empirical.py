@@ -24,6 +24,7 @@ from kingmaking.core import (
     effective_judgments,
     kingmakers_n,
     save_results_manifest,
+    stage_execution_guard,
 )
 from kingmaking.empirical import (
     annotate_deals_with_model_metrics,
@@ -106,20 +107,21 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         r=cfg.r_risk,
         delta_y=cfg.delta_y_decay,
         eta_spawn=cfg.eta_spawn,
-        funding_boost_sigma=1.0,
+        funding_boost_sigma=cfg.funding_boost_sigma,
         M=cfg.M_candidates,
         m=cfg.m_funded,
         seed=cfg.seed,
     )
 
     # 4. Extension 4: Staged Real Options vs. Upfront Commitment
-    # At baseline pilot_boost=0.50, 1.5 * cfg.pilot_boost * cfg.pi_p == 0.75 identically
+    # Uniform pilot precision boost delta_pi_p = cfg.pilot_boost * cfg.pi_p across Section V, D2, and D4
+    d4_delta_abs = cfg.pilot_boost * cfg.pi_p
     F_grid_opt = np.geomspace(F_min, 3000.0, 140)
     options_res = evaluate_staged_real_options_across_F(
         F_grid_opt,
         psi_pilot_share=cfg.psi_pilot,
-        delta_pi_p=1.5 * cfg.pilot_boost * cfg.pi_p,
-        pi_exec_signal=2.0,
+        delta_pi_p=d4_delta_abs,
+        pi_exec_signal=cfg.pi_exec_signal,
         mu_V=0.0,
         sigma_V=cfg.sigma_V_scale,
         sigma_arch=cfg.sigma_arch,
@@ -133,11 +135,12 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         m=cfg.m_funded,
     )
 
-    # Structural parameter sensitivity (+/-25% perturbations on D2/D4 scale parameters at F=$1bn)
+    # Structural parameter sensitivity (+/-25% perturbations on D4 payoff-scale parameters at F=$1bn)
     opt_low_vol = evaluate_staged_real_options_across_F(
         np.array([1000.0]),
         psi_pilot_share=cfg.psi_pilot,
-        delta_pi_p=1.5 * cfg.pilot_boost * cfg.pi_p,
+        delta_pi_p=d4_delta_abs,
+        pi_exec_signal=cfg.pi_exec_signal,
         sigma_V=0.75 * cfg.sigma_V_scale,
         sigma_arch=0.75 * cfg.sigma_arch,
         alpha=cfg.alpha,
@@ -152,7 +155,8 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
     opt_high_vol = evaluate_staged_real_options_across_F(
         np.array([1000.0]),
         psi_pilot_share=cfg.psi_pilot,
-        delta_pi_p=1.5 * cfg.pilot_boost * cfg.pi_p,
+        delta_pi_p=d4_delta_abs,
+        pi_exec_signal=cfg.pi_exec_signal,
         sigma_V=1.25 * cfg.sigma_V_scale,
         sigma_arch=1.25 * cfg.sigma_arch,
         alpha=cfg.alpha,
@@ -202,10 +206,12 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         eigvals = np.linalg.eigvalsh(R_mat)
         require(float(np.min(eigvals)) > 1e-8, f"Matrix {name} not strictly positive-definite!")
         avg_r = average_off_diagonal_corr(R_mat)
-        curve = [continuous_matrix_peeling_neff(R_mat, float(na)) for na in n_act_grid]
+        eval_grid = np.concatenate([np.asarray(n_act_grid, dtype=float), [float(cfg.n_core), float(n_at_F1bn)]])
+        peeled_vals = np.asarray(continuous_matrix_peeling_neff(R_mat, eval_grid), dtype=float)
+        curve = peeled_vals[:-2].tolist()
         homog_at_ncore = float(effective_judgments(float(cfg.n_core), avg_r))
-        net_at_ncore = continuous_matrix_peeling_neff(R_mat, float(cfg.n_core))
-        net_at_1bn = continuous_matrix_peeling_neff(R_mat, n_at_F1bn)
+        net_at_ncore = float(peeled_vals[-2])
+        net_at_1bn = float(peeled_vals[-1])
         topology_curves[name] = curve
         topology_summary_rows.append({
             "Topology": name,
@@ -236,8 +242,8 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         phi_partnership=0.14,
     )
     shapley_12_exact = exact_shapley_neff(R_12)
-    shapley_12_perm_forced = permutation_shapley_neff(
-        R_12, n_perms=5000, seed=cfg.seed, force_permutation=True
+    shapley_12_perm_forced, diag_12 = permutation_shapley_neff(
+        R_12, n_perms=5000, seed=cfg.seed, force_permutation=True, return_diagnostics=True
     )
     neff_12 = neff_from_matrix(R_12)
     max_rel_err_12 = float(np.max(np.abs(shapley_12_perm_forced - shapley_12_exact) / shapley_12_exact))
@@ -260,7 +266,9 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         phi_partnership=0.14,
     )
     shapley_13_exact = exact_shapley_neff(R_13)
-    shapley_13_perm = permutation_shapley_neff(R_13, n_perms=5000, seed=cfg.seed + 13)
+    shapley_13_perm, diag_13 = permutation_shapley_neff(
+        R_13, n_perms=5000, seed=cfg.seed + 13, return_diagnostics=True
+    )
     max_rel_err_13 = float(np.max(np.abs(shapley_13_perm - shapley_13_exact) / shapley_13_exact))
     require(
         bool(np.isclose(np.sum(shapley_13_perm), neff_from_matrix(R_13), rtol=1e-12)),
@@ -337,10 +345,12 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         n_core=cfg.n_core,
         rho0=cfg.rho,
         phi=cfg.phi,
+        pi_p=cfg.pi_p,
+        r_risk=cfg.r_risk,
         category_bias_theta=cfg.theta_cat_bias,
         alt_category_edge=cfg.alt_paradigm_edge,
-        core_bias_loading=1.00,
-        periph_bias_loading=0.15,
+        core_bias_loading=cfg.core_bias_loading,
+        periph_bias_loading=cfg.periph_bias_loading,
         M=cfg.M_candidates,
         m=cfg.m_funded,
         n_sims=25000,
@@ -389,7 +399,10 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
             "permutation_benchmark": {
                 "n12_forced_max_rel_error": max_rel_err_12,
                 "n13_natural_max_rel_error": max_rel_err_13,
-                "n_perms_tested": 5000,
+                "n_perms_requested": 5000,
+                "n12_actual_perms": int(diag_12["actual_n_perms"]),
+                "n13_actual_perms": int(diag_13["actual_n_perms"]),
+                "n_perms_tested": int(diag_12["actual_n_perms"]),
             },
             "tier_records": tier_attribution,
         },
@@ -400,6 +413,7 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         "frontier_sensitivity_bands": {
             "band_type": sensitivity_bands["band_type"],
             "band_definition": sensitivity_bands["band_definition"],
+            "is_symmetric_alpha_band": sensitivity_bands["is_symmetric_alpha_band"],
             "evaluated_at_rho": sensitivity_bands["evaluated_at_rho"],
             "evaluated_at_n_ref": sensitivity_bands["evaluated_at_n_ref"],
             "alpha_point": sensitivity_bands["alpha_point"],
@@ -487,11 +501,14 @@ def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
     ax2.plot(delta_pct, tau_r0, color=COL_BLUE, linestyle=LS_SOLID, linewidth=2.0, label=r"$r = 0$ (no financing risk)", zorder=3)
     ax2.plot(delta_pct, tau_r05, color=COL_VERMILION, linestyle=LS_DASHED, linewidth=2.0, label=r"$r = 0.5$ (moderate risk)", zorder=3)
     ax2.plot(delta_pct, tau_r08, color=COL_GREEN, linestyle=LS_DOTTED, linewidth=2.2, label=r"$r = 0.8$ (high beauty-contest risk)", zorder=3)
-    ax2.text(98.0, 1.35, "Run Pilot Before Round\n" + r"($\tau < \tau^*$)", fontsize=8.6, color=COL_BLUE, ha="center")
-    ax2.text(48.0, max(3.65, float(np.max(tau_r0)) * 0.82), "Skip Pilot: Commit on Consensus\n" + r"($\tau > \tau^*$)", fontsize=8.6, color="#555555", ha="center")
+    y_max_tau = max(4.5, float(np.max(tau_r0)) * 1.12) if cfg.is_paper_model_params else max(0.05, float(np.max(tau_r0)) * 1.16)
+    y_run_lbl = 0.42 * float(tau_r0[int(0.65 * len(tau_r0))])
+    y_skip_lbl = 0.81 * y_max_tau
+    ax2.text(98.0, y_run_lbl, "Run Pilot Before Round\n" + r"($\tau < \tau^*$)", fontsize=8.6, color=COL_BLUE, ha="center")
+    ax2.text(48.0, y_skip_lbl, "Skip Pilot: Commit on Consensus\n" + r"($\tau > \tau^*$)", fontsize=8.6, color="#555555", ha="center")
 
     ax2.set_xlim(5.0, 150.0)
-    ax2.set_ylim(0.0, max(4.5, float(np.max(tau_r0)) * 1.12))
+    ax2.set_ylim(0.0, y_max_tau)
     ax2.set_xlabel(r"Pilot diligence precision gain, $\Delta / \pi_p$ (%)")
     ax2.set_ylabel(r"Critical pilot duration, $\tau^*(\Delta, r)$ (months)")
     ax2.set_title("(b) Speed vs. evidence preemption threshold", loc="left", pad=8)
@@ -563,9 +580,10 @@ def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
     ax2.xaxis.set_major_locator(FixedLocator([100, 300, 1000, 3000]))
     ax2.xaxis.set_major_formatter(FixedFormatter(["100", "300", "1,000", "3,000"]))
     ax2.minorticks_off()
+    psi_pct_lbl = f"{cfg.psi_pilot * 100.0:.2g}"
     ax2.set_xlabel(r"Full experiment cost, $F$ (\$ millions, log scale)")
     ax2.set_ylabel("Welfare gain over upfront commitment ($m / team)")
-    ax2.set_title(r"(b) Staged real options ($\psi = 12\%$ pilot + stop option)", loc="left", pad=8)
+    ax2.set_title(rf"(b) Staged real options ($\psi = {psi_pct_lbl}\%$ pilot + stop option)", loc="left", pad=8)
     ax2.legend(loc="upper left", frameon=False, fontsize=8.2)
 
     fig7.tight_layout(w_pad=2.2)
@@ -624,13 +642,14 @@ def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
         label="Outsider syndicate preservation (50% periphery)",
         zorder=3,
     )
+    theta_lbl = f"{cfg.theta_cat_bias:.2g}"
     ax2.plot(
         F_cat,
         np.asarray(cat["win_prob_biased_peeling"]) * 100.0,
         color=COL_VERMILION,
         linestyle=LS_SOLID,
         linewidth=2.1,
-        label=r"Wrong core consensus ($\theta_{\mathrm{cat}} = +1.5\sigma_q$, peeling)",
+        label=rf"Wrong core consensus ($\theta_{{\mathrm{{cat}}}} = +{theta_lbl}\sigma_q$, peeling)",
         zorder=4,
     )
     ax2.set_xscale("log")
@@ -712,6 +731,14 @@ def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
         linewidth=1.3,
         label=rf"Active model $\alpha = {cfg.alpha:.2f}$",
         zorder=3,
+    )
+    ax1.axhline(
+        1.0,
+        color="#777777",
+        linestyle=LS_DOTTED,
+        linewidth=1.05,
+        label=r"Finite-mean domain boundary ($\alpha = 1$)",
+        zorder=2,
     )
 
     # Dynamic annotations pulled directly from computed nvca_df rows (zero hardcoded coordinates)
@@ -838,48 +865,55 @@ def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
 
 def main() -> None:
     cfg = KingmakingConfig.from_env_or_defaults()
-    print("=" * 78)
-    print(f"FORMALIZED SECTION VII EXTENSIONS, NETWORK TOPOLOGIES & EMPIRICAL CALIBRATION [mode={cfg.mode}]")
-    print("=" * 78)
-    ext_payload = run_all_extensions_and_topologies(cfg)
+    with stage_execution_guard(OUTPUT_DIR):
+        print("=" * 78)
+        print(f"FORMALIZED SECTION VII EXTENSIONS, NETWORK TOPOLOGIES & EMPIRICAL CALIBRATION [mode={cfg.mode}]")
+        print("=" * 78)
+        ext_payload = run_all_extensions_and_topologies(cfg)
 
-    auc_1bn = ext_payload["auction_prices"]["at_F1bn"]
-    opt_1bn = ext_payload["staged_real_options"]["at_F1bn"]
-    s_band = ext_payload["frontier_sensitivity_bands"]
-    p_bench = ext_payload["shapley_attribution"]["permutation_benchmark"]
-    print(
-        f"Prop D1 (Auction Prices at F=$1bn): S_bg -> "
-        f"r=0: {auc_1bn['bg_price_variance_share_pct']['r=0.0']:.1f}%, "
-        f"r=0.5: {auc_1bn['bg_price_variance_share_pct']['r=0.5']:.1f}%, "
-        f"WC_piv={auc_1bn['winners_curse_shading_vs_n2']:.3f} sigma_q"
-    )
-    print(
-        f"Prop D2 (Speed Race): Critical pilot duration tau* -> "
-        f"Delta=+50% (r=0): {ext_payload['speed_race']['tau_star_delta50_r0_months']:.2f} mos | "
-        f"Active config: {ext_payload['speed_race']['tau_star_active_config_months']:.2f} mos"
-    )
-    print(
-        f"Prop D3 (Dynamic Spawning): Steady state pi_y* = {ext_payload['dynamic_spawning']['pi_y_star']:.3f}, "
-        f"rho* = {ext_payload['dynamic_spawning']['rho_star']:.3f}"
-    )
-    print(
-        f"Prop D4 (Staged Real Options at F=$1bn, psi=12%): Selection gain + Put option = "
-        f"${opt_1bn['selection_gain_millions']:.1f}m + ${opt_1bn['abandonment_option_millions']:.1f}m"
-    )
-    print(
-        f"Permutation Shapley vs Exact 2^n max relative error: "
-        f"n=12 (forced) = {p_bench['n12_forced_max_rel_error'] * 100.0:.2f}%, "
-        f"n=13 (8,192 subsets) = {p_bench['n13_natural_max_rel_error'] * 100.0:.2f}%"
-    )
-    print(
-        f"Frontier Sensitivity F* (rho={cfg.rho}, n_ref={cfg.n_ref}): ${s_band['F_star_point_m']:.1f}m "
-        f"(sensitivity range: ${s_band['F_star_sensitivity_range_m'][0]:.0f}m - "
-        f"${s_band['F_star_sensitivity_range_m'][1]:.0f}m)"
-    )
+        auc_1bn = ext_payload["auction_prices"]["at_F1bn"]
+        opt_1bn = ext_payload["staged_real_options"]["at_F1bn"]
+        s_band = ext_payload["frontier_sensitivity_bands"]
+        p_bench = ext_payload["shapley_attribution"]["permutation_benchmark"]
+        print(
+            f"Prop D1 (Auction Prices at F=$1bn): S_bg -> "
+            f"r=0: {auc_1bn['bg_price_variance_share_pct']['r=0.0']:.1f}%, "
+            f"r=0.5: {auc_1bn['bg_price_variance_share_pct']['r=0.5']:.1f}%, "
+            f"WC_piv={auc_1bn['winners_curse_shading_vs_n2']:.3f} sigma_q"
+        )
+        print(
+            f"Prop D2 (Speed Race): Critical pilot duration tau* -> "
+            f"Delta=+50% (r=0): {ext_payload['speed_race']['tau_star_delta50_r0_months']:.2f} mos | "
+            f"Active config (+{cfg.pilot_boost * 100.0:.0f}%, r={cfg.r_risk:g}): "
+            f"{ext_payload['speed_race']['tau_star_active_config_months']:.2f} mos"
+        )
+        print(
+            f"Prop D3 (Dynamic Spawning): Steady state pi_y* = {ext_payload['dynamic_spawning']['pi_y_star']:.3f}, "
+            f"rho* = {ext_payload['dynamic_spawning']['rho_star']:.3f}"
+        )
+        print(
+            f"Prop D4 (Staged Real Options at F=$1bn, psi={cfg.psi_pilot * 100.0:.2g}%, "
+            f"Delta=+{cfg.pilot_boost * 100.0:.0f}%): Selection gain + Put option = "
+            f"${opt_1bn['selection_gain_millions']:.1f}m + ${opt_1bn['abandonment_option_millions']:.1f}m"
+        )
+        print(
+            f"Permutation Shapley vs Exact 2^n max relative error: "
+            f"n=12 (forced, {diag_12_str(p_bench)}) = {p_bench['n12_forced_max_rel_error'] * 100.0:.2f}%, "
+            f"n=13 (8,192 subsets) = {p_bench['n13_natural_max_rel_error'] * 100.0:.2f}%"
+        )
+        print(
+            f"Frontier Sensitivity F* (rho={cfg.rho}, n_ref={cfg.n_ref}): ${s_band['F_star_point_m']:.1f}m "
+            f"(sensitivity range: ${s_band['F_star_sensitivity_range_m'][0]:.0f}m - "
+            f"${s_band['F_star_sensitivity_range_m'][1]:.0f}m)"
+        )
 
-    generate_figures_6_to_9(ext_payload, cfg)
-    save_results_manifest({"formalized_extensions": ext_payload})
-    print(f"Figures 6 to 9 (PNG + Type-42 PDF) and extension manifests saved to: {OUTPUT_DIR}")
+        generate_figures_6_to_9(ext_payload, cfg)
+        save_results_manifest({"formalized_extensions": ext_payload}, expected_config=cfg)
+        print(f"Figures 6 to 9 (PNG + Type-42 PDF) and extension manifests saved to: {OUTPUT_DIR}")
+
+
+def diag_12_str(p_bench: dict) -> str:
+    return f"{int(p_bench.get('n12_actual_perms', p_bench.get('n_perms', 5000)))} perms"
 
 
 if __name__ == "__main__":

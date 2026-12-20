@@ -205,6 +205,11 @@ def simulate_common_value_auction_across_F(
         rho05 = float(equilibrium_rho(pi_y, pi_p, 0.5))
         _, v2 = second_order_stat_standard_normal_moments(n_b)
         ana_share_05 = float(rho05 / (rho05 + v2 * (1.0 - rho05))) * 100.0
+        if int(n_sims) >= 1500:
+            require(
+                abs(mc_share_05 - ana_share_05) < 5.0,
+                f"Prop D1 MC price variance share mismatch at n={n_b}: mc={mc_share_05:.2f}% vs exact={ana_share_05:.2f}%.",
+            )
         mw_bg_share_mc.append({
             "n_bidders": n_b,
             "mc_bg_price_var_share_r05_pct": mc_share_05,
@@ -299,12 +304,25 @@ def analyze_speed_vs_evidence_race(
         critical_pilot_duration_tau_star(delta_active_abs, r=active_r, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0
     )
 
-    tau_near1_months = float(
-        critical_pilot_duration_tau_star(delta_active_abs, r=1.0 - 1e-6, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0
+    tau_r0_active_months = float(
+        critical_pilot_duration_tau_star(delta_active_abs, r=0.0, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0
+    )
+    u_probe = min(1e-5, 0.01 * float(pi_y) / max(float(pi_p) + delta_active_abs, 1e-12))
+    tau_u1_months = float(
+        critical_pilot_duration_tau_star(
+            delta_active_abs, r=1.0 - u_probe, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race
+        )
+        * 12.0
+    )
+    tau_u2_months = float(
+        critical_pilot_duration_tau_star(
+            delta_active_abs, r=1.0 - 0.1 * u_probe, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race
+        )
+        * 12.0
     )
     require(
-        tau_near1_months < 1e-3,
-        f"Expected tau* -> 0 as r -> 1, got tau_near1_months={tau_near1_months:.6e}.",
+        tau_u1_months < tau_r0_active_months and tau_u2_months < 0.12 * max(tau_u1_months, 1e-300),
+        f"Expected O(1 - r) vanishing of tau* as r -> 1, got tau(1-u)={tau_u1_months:.6e}, tau(1-0.1u)={tau_u2_months:.6e}.",
     )
 
     return {
@@ -458,7 +476,7 @@ def bachelier_abandonment_put(mu: float, s: float, strike_K: float) -> float:
 def evaluate_staged_real_options_across_F(
     F_grid: np.ndarray,
     psi_pilot_share: float = 0.12,
-    delta_pi_p: float = 0.75,
+    delta_pi_p: float = 0.50,
     pi_exec_signal: float = 2.0,
     mu_V: float = 0.0,
     sigma_V: float = 650.0,
@@ -529,6 +547,7 @@ def evaluate_staged_real_options_across_F(
         "F_grid": np.asarray(F_grid, dtype=float).tolist(),
         "psi_pilot_share": psi_pilot_share,
         "delta_pi_p": float(delta_pi_p),
+        "pilot_boost_fraction": float(delta_pi_p) / float(pi_p),
         "r_risk": float(r),
         "w_upfront_millions": w_up_list,
         "w_staged_millions": w_staged_list,

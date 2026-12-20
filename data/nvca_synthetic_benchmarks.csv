@@ -1,0 +1,10 @@
+period,year_numeric,total_funds,top_k_count,top_k_capital_share,total_commitments_usd_bn,unit_type,is_observed,data_provenance,source_note
+2015,2015.0,477,10,0.165,35.9,funds,False,calibrated_historical_benchmark,"Synthetic historical top-10 concentration benchmark paired with backfilled US VC fund count (477 funds, $35.9B commitments; no sampling CI attached)"
+2016,2016.0,525,10,0.172,41.1,funds,False,calibrated_historical_benchmark,"Synthetic historical top-10 concentration benchmark paired with backfilled US VC fund count (525 funds, $41.1B commitments; no sampling CI attached)"
+2017,2017.0,530,10,0.158,34.3,funds,False,calibrated_historical_benchmark,"Synthetic historical top-10 concentration benchmark paired with backfilled US VC fund count (530 funds, $34.3B commitments; no sampling CI attached)"
+2018,2018.0,608,10,0.184,53.8,funds,False,calibrated_historical_benchmark,"Synthetic historical top-10 concentration benchmark paired with backfilled US VC fund count (608 funds, $53.8B commitments; no sampling CI attached)"
+2019,2019.0,527,10,0.179,44.2,funds,False,calibrated_historical_benchmark,"Synthetic historical top-10 concentration benchmark paired with backfilled US VC fund count (527 funds, $44.2B commitments; no sampling CI attached)"
+2020,2020.0,695,10,0.195,92.9,funds,False,calibrated_historical_benchmark,"Synthetic historical top-10 concentration benchmark paired with backfilled US VC fund count (695 funds, $92.9B commitments; no sampling CI attached)"
+2022,2022.0,1090,10,0.238,222.7,funds,False,calibrated_historical_benchmark,"Synthetic historical mega-fund top-10 concentration benchmark (1,090 funds, $222.7B commitments; no sampling CI attached)"
+2023,2023.0,720,10,0.265,107.4,funds,False,calibrated_historical_benchmark,"Synthetic post-ZIRP consolidation top-10 concentration benchmark (720 funds, $107.4B commitments; no sampling CI attached)"
+2024,2024.0,1019,10,0.298,101.9,funds,False,calibrated_historical_benchmark,"Synthetic AI mega-fund top-10 concentration benchmark (1,019 funds, $101.9B commitments; no sampling CI attached)"

@@ -28,10 +28,11 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from typing import Dict, List, Tuple
 
 from kingmaking import KingmakingConfig, ValidationError, require
-from kingmaking.core import advisory_file_lock, load_results_manifest, save_results_manifest
+from kingmaking.core import BUILD_LOCK_FILENAME, advisory_file_lock, load_results_manifest, save_results_manifest
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_DIR = os.path.join(BASE_DIR, "outputs")
@@ -130,6 +131,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pi-y0-spawn", type=float, default=0.15, help="Initial cohort pedigree precision in D3 (default: 0.15)")
     parser.add_argument("--theta-cat-bias", type=float, default=1.50, help="Category consensus bias (sigma_q units) (default: 1.50)")
     parser.add_argument("--alt-paradigm-edge", type=float, default=0.35, help="Alternative paradigm mean edge (sigma_q units) (default: 0.35)")
+    parser.add_argument("--c-syndicate", type=float, default=5.0, help="Syndicate member count c (default: 5.0)")
+    parser.add_argument("--gamma-syndicate", type=float, default=0.70, help="Syndicate ticket deployment fraction gamma (default: 0.70)")
+    parser.add_argument("--pi-exec-signal", type=float, default=2.0, help="Pilot execution/architectural signal precision in D4 (default: 2.0)")
+    parser.add_argument("--funding-boost-sigma", type=float, default=1.0, help="Ex-post compute boost (sigma_q units) in D3 (default: 1.0)")
+    parser.add_argument("--core-bias-loading", type=float, default=1.00, help="Core allocator category-bias loading (default: 1.00)")
+    parser.add_argument("--periph-bias-loading", type=float, default=0.15, help="Peripheral allocator category-bias loading (default: 0.15)")
     parser.add_argument("--bootstrap-draws", type=int, default=2000, help="Bootstrap resamples for CIs (default: 2000)")
     parser.add_argument("--seed", type=int, default=2026, help="Deterministic RNG seed (default: 2026)")
     parser.add_argument(
@@ -198,15 +205,16 @@ def get_environment_provenance() -> dict:
         },
         "dataset_sha256": {
             "frontier_ai_rounds.csv": _sha256_file(os.path.join(BASE_DIR, "data", "frontier_ai_rounds.csv")),
-            "nvca_concentration_2015_2026.csv": _sha256_file(
-                os.path.join(BASE_DIR, "data", "nvca_concentration_2015_2026.csv")
+            "nvca_observed_moments.csv": _sha256_file(os.path.join(BASE_DIR, "data", "nvca_observed_moments.csv")),
+            "nvca_synthetic_benchmarks.csv": _sha256_file(
+                os.path.join(BASE_DIR, "data", "nvca_synthetic_benchmarks.csv")
             ),
         },
     }
 
 
-def get_subprocess_env(cfg: KingmakingConfig, force_pdf_fallback: bool = False) -> dict:
-    """Prepares a shared writable MPLCONFIGDIR, TeX Live PATH, and serialized CLI config."""
+def get_subprocess_env(cfg: KingmakingConfig, run_id: str, force_pdf_fallback: bool = False) -> dict:
+    """Prepares a shared writable MPLCONFIGDIR, TeX Live PATH, build lock token, and serialized CLI config."""
     env = os.environ.copy()
     default_mpl = os.path.expanduser("~/.matplotlib")
     if "MPLCONFIGDIR" not in env and not os.access(default_mpl, os.W_OK):
@@ -217,6 +225,8 @@ def get_subprocess_env(cfg: KingmakingConfig, force_pdf_fallback: bool = False) 
     if os.path.isdir(texbin) and texbin not in env.get("PATH", ""):
         env["PATH"] = f"{texbin}:{env.get('PATH', '')}"
     env["KINGMAKING_CONFIG_JSON"] = json.dumps(cfg.to_dict())
+    env["KINGMAKING_BUILD_LOCK_HELD"] = run_id
+    env["KINGMAKING_RUN_ID"] = run_id
     if force_pdf_fallback:
         env["KINGMAKING_FORCE_PDF_FALLBACK"] = "1"
     else:
@@ -250,7 +260,7 @@ def run_stage(stage_idx: int, total_stages: int, script_name: str, description: 
     return elapsed
 
 
-def prepare_clean_build(cfg: KingmakingConfig, force_pdf_fallback: bool = False) -> float:
+def prepare_clean_build(cfg: KingmakingConfig, run_id: str, force_pdf_fallback: bool = False) -> float:
     """Removes stale intermediate manifest and LaTeX build outputs AFTER config validation."""
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     stale_targets = [
@@ -271,26 +281,34 @@ def prepare_clean_build(cfg: KingmakingConfig, force_pdf_fallback: bool = False)
     min_mtime = time.time() - 0.5
     git_info = get_git_provenance()
     env_info = get_environment_provenance()
-    save_results_manifest({
-        "mode": cfg.mode,
-        "is_paper_baseline": cfg.is_paper_baseline,
-        "is_paper_model_params": cfg.is_paper_model_params,
-        "is_exact_replication_seed": cfg.is_exact_replication_seed,
-        "active_config": cfg.to_dict(),
-        "provenance": {
-            "git_revision": git_info["git_revision"],
-            "git_dirty": git_info["git_dirty"],
-            "python_version": env_info["python_version"],
-            "packages": env_info["packages"],
-            "dataset_sha256": env_info["dataset_sha256"],
-            "optimized_bytecode": not __debug__,
-            "force_pdf_fallback": bool(force_pdf_fallback),
+    save_results_manifest(
+        {
+            "run_id": run_id,
+            "config_fingerprint": cfg.fingerprint,
+            "mode": cfg.mode,
+            "is_paper_baseline": cfg.is_paper_baseline,
+            "is_paper_model_params": cfg.is_paper_model_params,
+            "is_exact_replication_seed": cfg.is_exact_replication_seed,
+            "active_config": cfg.to_dict(),
+            "provenance": {
+                "run_id": run_id,
+                "config_fingerprint": cfg.fingerprint,
+                "git_revision": git_info["git_revision"],
+                "git_dirty": git_info["git_dirty"],
+                "python_version": env_info["python_version"],
+                "packages": env_info["packages"],
+                "dataset_sha256": env_info["dataset_sha256"],
+                "optimized_bytecode": not __debug__,
+                "force_pdf_fallback": bool(force_pdf_fallback),
+            },
         },
-    })
+        expected_config=cfg,
+        allow_config_replace=True,
+    )
     return min_mtime
 
 
-def verify_final_artifacts(min_mtime: float, cfg: KingmakingConfig) -> Tuple[List[Tuple[str, int]], int, str]:
+def verify_final_artifacts(min_mtime: float, cfg: KingmakingConfig, run_id: str) -> Tuple[List[Tuple[str, int]], int, str]:
     """Confirms every expected PDF, PNG, CSV, HTML, and JSON deliverable exists, is fresh, and passes PDF audit."""
     verified: List[Tuple[str, int]] = []
     missing_or_stale: List[str] = []
@@ -310,6 +328,14 @@ def verify_final_artifacts(min_mtime: float, cfg: KingmakingConfig) -> Tuple[Lis
     require(
         manifest.get("active_config") == cfg.to_dict(),
         f"Manifest active_config {manifest.get('active_config')} does not match requested config {cfg.to_dict()}.",
+    )
+    require(
+        manifest.get("config_fingerprint") == cfg.fingerprint,
+        f"Manifest config_fingerprint {manifest.get('config_fingerprint')} != {cfg.fingerprint}.",
+    )
+    require(
+        manifest.get("run_id") == run_id,
+        f"Manifest run_id {manifest.get('run_id')} != expected {run_id}.",
     )
     build_meta: Dict[str, object] = manifest.get("build_metadata", {})  # type: ignore[assignment]
     pdf_mode = str(build_meta.get("pdf_build_mode", "unknown"))
@@ -371,6 +397,12 @@ def main(argv: List[str] | None = None) -> None:
             pi_y0_spawn=args.pi_y0_spawn,
             theta_cat_bias=args.theta_cat_bias,
             alt_paradigm_edge=args.alt_paradigm_edge,
+            c_syndicate=args.c_syndicate,
+            gamma_syndicate=args.gamma_syndicate,
+            pi_exec_signal=args.pi_exec_signal,
+            funding_boost_sigma=args.funding_boost_sigma,
+            core_bias_loading=args.core_bias_loading,
+            periph_bias_loading=args.periph_bias_loading,
             bootstrap_draws=args.bootstrap_draws,
             seed=args.seed,
         )
@@ -378,47 +410,51 @@ def main(argv: List[str] | None = None) -> None:
         print(f"[CONFIG ERROR] {exc}", file=sys.stderr)
         sys.exit(2)
 
-    build_lock_path = os.path.join(OUTPUT_DIR, ".kingmaking_build.lock")
+    build_lock_path = os.path.join(OUTPUT_DIR, BUILD_LOCK_FILENAME)
+    run_id = uuid.uuid4().hex[:12]
+    lock_acquired = False
     try:
-        lock_ctx = advisory_file_lock(build_lock_path, blocking=False)
-        lock_ctx.__enter__()
-    except ValidationError as exc:
-        print(f"[CONCURRENCY ERROR] {exc}", file=sys.stderr)
-        sys.exit(3)
+        with advisory_file_lock(build_lock_path, blocking=False):
+            lock_acquired = True
+            build_min_mtime = prepare_clean_build(cfg, run_id=run_id, force_pdf_fallback=args.force_pdf_fallback)
+            shared_env = get_subprocess_env(cfg, run_id=run_id, force_pdf_fallback=args.force_pdf_fallback)
 
-    try:
-        build_min_mtime = prepare_clean_build(cfg, force_pdf_fallback=args.force_pdf_fallback)
-        shared_env = get_subprocess_env(cfg, force_pdf_fallback=args.force_pdf_fallback)
-
-        stages = list(PIPELINE_STAGES)
-        if not args.skip_tests:
-            stages.append(
-                (
-                    "test_replication.py",
-                    "Unit & 2,500-draw property-based verification suite across all outputs",
+            stages = list(PIPELINE_STAGES)
+            if not args.skip_tests:
+                stages.append(
+                    (
+                        "test_replication.py",
+                        "Unit & 2,500-draw property-based verification suite across all outputs",
+                    )
                 )
+
+            total_stages = len(stages)
+            print("=" * 82)
+            print("KINGMAKING (ZAVA 2026) — END-TO-END REPLICATION & EXTENSIONS PIPELINE")
+            print("=" * 82)
+            print(
+                f"Mode: {cfg.mode.upper()} | Active Config: alpha={cfg.alpha}, rho={cfg.rho}, phi={cfg.phi}, "
+                f"n_ref={cfg.n_ref}, pi_y={cfg.pi_y}, pi_p={cfg.pi_p}, r_risk={cfg.r_risk}, "
+                f"pilot_boost={cfg.pilot_boost}, bootstrap_draws={cfg.bootstrap_draws}, seed={cfg.seed}"
             )
 
-        total_stages = len(stages)
-        print("=" * 82)
-        print("KINGMAKING (ZAVA 2026) — END-TO-END REPLICATION & EXTENSIONS PIPELINE")
-        print("=" * 82)
-        print(
-            f"Mode: {cfg.mode.upper()} | Active Config: alpha={cfg.alpha}, rho={cfg.rho}, phi={cfg.phi}, "
-            f"n_ref={cfg.n_ref}, pi_y={cfg.pi_y}, pi_p={cfg.pi_p}, r_risk={cfg.r_risk}, "
-            f"pilot_boost={cfg.pilot_boost}, bootstrap_draws={cfg.bootstrap_draws}, seed={cfg.seed}"
-        )
+            pipeline_t0 = time.perf_counter()
+            stage_timings: List[Tuple[str, float]] = []
+            for idx, (script_name, desc) in enumerate(stages, start=1):
+                dt = run_stage(idx, total_stages, script_name, desc, env=shared_env)
+                stage_timings.append((script_name, dt))
 
-        pipeline_t0 = time.perf_counter()
-        stage_timings: List[Tuple[str, float]] = []
-        for idx, (script_name, desc) in enumerate(stages, start=1):
-            dt = run_stage(idx, total_stages, script_name, desc, env=shared_env)
-            stage_timings.append((script_name, dt))
-
-        verified_files, pdf_pages, pdf_mode = verify_final_artifacts(min_mtime=build_min_mtime, cfg=cfg)
-        total_elapsed = time.perf_counter() - pipeline_t0
-    finally:
-        lock_ctx.__exit__(None, None, None)
+            verified_files, pdf_pages, pdf_mode = verify_final_artifacts(
+                min_mtime=build_min_mtime,
+                cfg=cfg,
+                run_id=run_id,
+            )
+            total_elapsed = time.perf_counter() - pipeline_t0
+    except ValidationError as exc:
+        if not lock_acquired:
+            print(f"[CONCURRENCY ERROR] {exc}", file=sys.stderr)
+            sys.exit(3)
+        raise
 
     print(f"\n{'=' * 82}")
     print(f"PIPELINE COMPLETED SUCCESSFULLY IN {total_elapsed:.2f}s ({total_stages}/{total_stages} STAGES PASSED)")

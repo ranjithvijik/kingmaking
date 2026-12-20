@@ -41,7 +41,7 @@ Once $F$ crosses the critical threshold $F^*(\alpha, \rho)$, every 1% rise in co
 3. **Generalized Co-Investment Topologies, Shapley Attribution & Category Bias (`Figure 8`, `Tables DI–DII`):**
    - Evaluates 100-allocator peeling across **Core-Periphery**, **Bubna–Das–Prabhala Multi-Community Cliques**, **Barabási–Albert Scale-Free Graphs**, and **FTC Strategic Cloud Hub-and-Spoke Networks**, comparing exact $2^{n}$ and benchmarked incremental-Schur permutation **Shapley values** $\psi_i^{\mathrm{Shapley}}$ against marginal removal loss $\Delta_i = g_i^2/[R^{-1}]_{ii}$ (`Equation 16`).
 4. **Empirical Calibration, Finite-Sample Estimation & Sensitivity Bands (`Figure 9`, `Table DIII`):**
-   - Overlays 16 source-verified 2023–2025 frontier pre-product AI rounds ([data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv)) onto model curves, reports both continuum Lorenz ($\hat{\alpha}_{\mathrm{Lorenz}}$) and finite-sample median-unbiased ($\tilde{\alpha}_{\mathrm{FS}}$) Pareto tail estimators with unshifted $B = 2,000$ parametric bootstrap 95% CIs strictly on observed NVCA/PitchBook vintages ([data/nvca_concentration_2015_2026.csv](data/nvca_concentration_2015_2026.csv)), harmonizes Q1 2026 firm-to-fund counting units, and evaluates the deterministic **Frontier Calibration Sensitivity Band** ($\alpha \in [1.10, 1.40] \implies F^* \in [\$850\text{m}, \$1,525\text{m}]$ at $\rho=0.20$).
+   - Overlays 16 publicly reported 2023–2025 frontier pre-product AI rounds with format-checked `https://` press/blog URLs ([data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv)) onto model curves, separates published NVCA/PitchBook empirical concentration moments ([data/nvca_observed_moments.csv](data/nvca_observed_moments.csv)) from synthetic historical calibration benchmarks ([data/nvca_synthetic_benchmarks.csv](data/nvca_synthetic_benchmarks.csv)), reports both continuum Lorenz ($\hat{\alpha}_{\mathrm{Lorenz}}$) and finite-sample median-unbiased ($\tilde{\alpha}_{\mathrm{FS}}$) Pareto tail estimators with $B = 2,000$ parametric bootstrap 95% CIs strictly on observed vintages (flagging $\tilde{\alpha}_{\mathrm{FS}} \le 1$ infinite-mean extrapolations), harmonizes Q1 2026 firm-to-fund counting units, and evaluates the deterministic **Frontier Calibration Sensitivity Band** ($\alpha \in [1.10, 1.40] \implies F^* \in [\$850\text{m}, \$1,523\text{m}]$ at $\rho=0.20$).
 5. **Automated Native BibTeX Code-to-PDF Pipeline & Standalone Interactive Simulator:**
    - Compiles the 33-page journal-formatted [outputs/Kingmaking_Replication_Report.pdf](outputs/Kingmaking_Replication_Report.pdf) dynamically from live JSON outputs + 52-entry [outputs/latex/references.bib](outputs/latex/references.bib) without touching the reference [Kingmaking.pdf](Kingmaking.pdf), and exports the zero-dependency browser simulator [outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html).
 
@@ -144,7 +144,6 @@ flowchart TD
     S2 --> CSV1["outputs/table1_calibration.csv & table_BI_thresholds.csv"]
 
     DATA1[("data/frontier_ai_rounds.csv")] --> S3["Stage 3: script2_figures_1_to_4.py (Figures 1-4 + Sensitivity Band)"]
-    DATA2[("data/nvca_concentration_2015_2026.csv")] --> S3
     S2 --> S3
     S3 --> FIGS14["outputs/figure1..4 (PDF & PNG)"]
 
@@ -155,7 +154,7 @@ flowchart TD
 
     S4 --> S5["Stage 5: script5_extensions_networks_empirical.py (Props D1-D4, Shapley, Figs 6-9)"]
     DATA1 --> S5
-    DATA2 --> S5
+    DATA2[("data/nvca_observed_moments.csv + nvca_synthetic_benchmarks.csv")] --> S5
     S5 --> BUS
     S5 --> FIGS69["outputs/figure6..9 (PDF & PNG) + Table D CSVs"]
 
@@ -382,7 +381,7 @@ sequenceDiagram
 | [run_all.py](run_all.py) | Backward-compatible CLI entry-point forwarding directly to `main.main()` | `main.main` | Identical to `python3 main.py` |
 | [script0_symbolic_proofs.py](script0_symbolic_proofs.py) | `SymPy` algebraic derivation & zero-residual verification of Equations `(1)–(20)`, all 12 Appendix A proofs, and Propositions `D1–D4` | `sympy`, `kingmaking.core.save_results_manifest` | Merges `symbolic_proofs` certificate dictionary into `outputs/replication_results.json` |
 | [script1_propositions_and_calibration.py](script1_propositions_and_calibration.py) | Numerical verification of Propositions `1–6`, Lemma `1`, Corollaries `1–2`, quadrature vs. Monte Carlo checks, and baseline calibration tables | `kingmaking.core`, `kingmaking.quadrature` | Writes `outputs/table1_calibration.csv`, `outputs/table_BI_thresholds.csv`; merges 9 result blocks into `outputs/replication_results.json` |
-| [script2_figures_1_to_4.py](script2_figures_1_to_4.py) | Generates publication-grade **Figures 1–4** with source-verified 2023–2025 AI deal markers and Frontier Sensitivity Bands | `kingmaking.{KingmakingConfig, core, empirical, plotting}`, `data/*.csv` | Writes `outputs/figure1..4.{png,pdf}` |
+| [script2_figures_1_to_4.py](script2_figures_1_to_4.py) | Generates publication-grade **Figures 1–4** with 2023–2025 AI deal markers and deterministic Frontier Sensitivity Bands | `kingmaking.{KingmakingConfig, core, empirical, plotting}`, `data/frontier_ai_rounds.csv` | Writes `outputs/figure1..4.{png,pdf}` |
 | [script3_network_and_figure5.py](script3_network_and_figure5.py) | Verifies Section VI core-periphery GLS weights (`Proposition 7`), network peeling (`Proposition 8`), neighbor-coordination `Remark`, and renders **Figure 5** | `kingmaking.{core, networks, empirical, plotting}`, `data/frontier_ai_rounds.csv` | Writes `outputs/figure5_kingmakers_in_network.{png,pdf}`; merges `prop7_network`, `prop8_peeling`, `section6_remark` into `replication_results.json` |
 | [script5_extensions_networks_empirical.py](script5_extensions_networks_empirical.py) | Solves formalized Section VII extensions (`D1–D4`), 4 network topologies, exact/permutation Shapley attribution, category bias, and renders **Figures 6–9** | `kingmaking.{KingmakingConfig, core, networks, extensions, empirical, plotting}`, `data/*.csv` | Writes `outputs/figure6..9.{png,pdf}`, `outputs/table_D_*.csv` (4 CSVs); merges `formalized_extensions` into `replication_results.json` |
 | [script4_generate_pdf.py](script4_generate_pdf.py) | Dynamic LaTeX/BibTeX code-to-PDF compiler + standalone HTML simulator exporter (with Matplotlib fallback if TeX is absent) | `kingmaking.bibtex_db`, `kingmaking/simulator_template.html`, `outputs/replication_results.json`, `outputs/figure1..9.pdf` | Writes `outputs/latex/{references.bib, generated_macros.tex, table_*.tex, *.tex, *.bbl}`, `outputs/Kingmaking_Replication_Report.pdf`, `outputs/kingmaking_simulator.html` |
@@ -402,8 +401,9 @@ sequenceDiagram
 | [kingmaking/bibtex_db.py](kingmaking/bibtex_db.py) | `build_references_bib()` (52 standards-compliant BibTeX entries) | `script4_generate_pdf.py` |
 | [kingmaking/readme_diagrams.py](kingmaking/readme_diagrams.py) | `export_all_readme_diagrams()` (3 multicolor GitHub-safe vector SVG architecture/flow diagrams) | `script4_generate_pdf.py` -> `outputs/diagrams/*.svg` |
 | [kingmaking/simulator_template.html](kingmaking/simulator_template.html) | Self-contained white-theme HTML5/CSS/SVG/JS interactive atlas covering all 17 figure panels (`Figures 1–9`), 8 scenarios, and all 11 tables (`Tables I, BI, CI–CV, DI–DIII` + 16 deals) | Injected with live JSON manifest & exported fresh to `outputs/kingmaking_simulator.html` by `script4_generate_pdf.py` |
-| [data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv) | 16 pre-product frontier AI financing rounds (2023–2025: Mistral, World Labs, Poolside, Magic, SSI, Thinking Machines Lab, etc.) | `empirical.py` -> `script2`, `script3`, `script5` |
-| [data/nvca_concentration_2015_2026.csv](data/nvca_concentration_2015_2026.csv) | 12 annual NVCA/PitchBook US VC fund-concentration vintages (2015–2026 Q1) | `empirical.py` -> `script2`, `script5` |
+| [data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv) | 16 publicly reported pre-product frontier AI rounds (2023–2025) with format-checked `https://` press/blog URLs | `empirical.py` -> `script2`, `script3`, `script5` |
+| [data/nvca_observed_moments.csv](data/nvca_observed_moments.csv) | 3 published empirical NVCA/PitchBook US VC concentration moments (`2021`, `2025`, `2026-Q1`) | `empirical.py` -> `script5` |
+| [data/nvca_synthetic_benchmarks.csv](data/nvca_synthetic_benchmarks.csv) | 9 synthetic historical top-10 concentration calibration benchmarks (`2015–2020`, `2022–2024`, no sampling CIs) | `empirical.py` -> `script5` |
 
 ---
 
@@ -413,15 +413,15 @@ sequenceDiagram
 | :--- | :--- | :--- | :--- |
 | **Sec. II & App. B** (`The Kingmaker Set`) | `Eqs. (1), (3)` · `Prop. 1` · `Table I` | `kingmaking/core.py` | $\alpha_{2025}=1.38$, $\alpha_{\text{Q1 2026}}=1.10$; baseline $\alpha=1.25 \implies n(\$1\text{bn}) = 5.6$, $n(\$2\text{bn}) = 2.4$ (`Figure 1`) |
 | **Sec. III** (`What Kingmakers Know`) | `Eqs. (2), (4)–(9)` · `Lemma 1` · `Props. 2–3` · `Cor. 1` · `Table BI` | `kingmaking/core.py`, `kingmaking/quadrature.py` | $\Lambda_{5,100} = 2.018205$; ceiling $n_{\mathrm{eff}} < 1/\rho = 5.0$ at $\rho=0.2$; critical threshold $F^* = \$1,099\text{m}$ (`Figure 2`) |
-| **Sec. IV** (`Why Kingmakers Think Alike`) | `Eqs. (10)–(12)` · `Prop. 4` | `kingmaking/core.py` | Beauty-contest tilt $\omega(r) = 1/(1-r)$ drives $\rho(r) \to 1$ and ranking precision $\Pi(n) \to \pi_y$ as $r \to 1$ (`Figure 3`) |
+| **Sec. IV** (`Why Kingmakers Think Alike`) | `Eqs. (10)–(12)` · `Prop. 4` | `kingmaking/core.py` | Beauty-contest tilt $\omega(r) = \pi_y / [\pi_y + (1-r)\pi_p]$ drives $\rho(r) \to 1$ and ranking precision $\Pi(n) \to \pi_y$ as $r \to 1$ (`Figure 3`) |
 | **Sec. V** (`Evidence vs. Headcount`) | `Eq. (13)` · `Props. 5–6` · `Cor. 2` | `kingmaking/core.py` | At $n=10$, pilot precision boost $\Delta/\pi_p = +29\%$ ($r=0$) or $+8\%$ ($r=0.5$) beats $n \to \infty$ (`Figure 4`) |
 | **Sec. VI** (`Kingmakers in a Network`) | `Eqs. (14)–(16)` · `Props. 7–8` · `Remark` | `kingmaking/networks.py` | Peripheral removal loss exceeds core ($\Delta_p > \Delta_c$); at $F \approx \$631\text{m}$, network $n_{\mathrm{eff}} = 1.8$ vs. $3.5$ homogeneous (`Figure 5`) |
 | **Sec. VII / App. D1** (`Pre-Product Prices`) | `Eq. (17)` · `Prop. D1` | `kingmaking/extensions.py` | Milgrom–Weber pivotal bid shading shrinks as $n(F)$ falls; marginal pedigree pass-through rises $2.4\% \to 11.1\%$ ($r=0$), and $S_{\mathrm{bg}}(\$1\text{bn}) = 77.5\%$ at $r=0.5$ (`Figure 6a`) |
 | **Sec. VII / App. D2** (`Speed vs. Evidence`) | `Eq. (18)` · `Prop. D2` | `kingmaking/extensions.py` | Critical pilot duration $\tau^*(\Delta=+50\%) = 1.90\text{ mos}$ ($r=0$) and $3.49\text{ mos}$ ($r=0.5$), collapsing to $0$ as $r \to 1$ (`Figure 6b`) |
 | **Sec. VII / App. D3** (`Dynamic Spawning`) | `Eq. (19)` · `Prop. D3` | `kingmaking/extensions.py` | Closed-form pedigree steady state $\pi_y^* = 1.045$ ($\rho^* = 0.511$ at $r=0$), amplifying endogenous consensus lock-in (`Figure 7a`) |
-| **Sec. VII / App. D4** (`Staged Real Options`) | `Eq. (20)` · `Prop. D4` | `kingmaking/extensions.py` | At $F=\$1\text{bn}$ ($\psi=0.12$), staged financing yields $\$107.1\text{m}$ selection gain + $\$60.3\text{m}$ Bachelier abandonment put value (`Figure 7b`) |
+| **Sec. VII / App. D4** (`Staged Real Options`) | `Eq. (20)` · `Prop. D4` | `kingmaking/extensions.py` | At $F=\$1\text{bn}$ ($\psi=0.12, \Delta/\pi_p=+50\%$), staged financing yields $\$95.5\text{m}$ selection gain + $\$63.4\text{m}$ Bachelier abandonment put value (`Figure 7b`) |
 | **App. D5** (`Topologies, Shapley & Bias`) | `Tables DI–DII` · `Figure 8` | `kingmaking/networks.py` | Exact $2^{n}$ & benchmarked permutation Shapley attribution across 4 graphs; preserving $50\%$ peripheral syndicates raises $F=\$1\text{bn}$ wrong-consensus winner survival from $46.9\%$ to $72.2\%$ |
-| **App. D6** (`Empirical Estimation & Bands`) | `Table DIII` · `Figure 9` | `kingmaking/empirical.py` | Observed NVCA vintages report both Lorenz ($\hat{\alpha}_{\mathrm{Lorenz}}$) & finite-sample median-unbiased ($\tilde{\alpha}_{\mathrm{FS}}$ + 95% CIs); Frontier Calibration Sensitivity Band ($\alpha \in [1.10, 1.40]$) spans $F^* \in [\$850\text{m}, \$1,525\text{m}]$ around $\$1,099\text{m}$ at $\rho=0.20$ |
+| **App. D6** (`Empirical Estimation & Bands`) | `Table DIII` · `Figure 9` | `kingmaking/empirical.py` | Observed NVCA vintages report both Lorenz ($\hat{\alpha}_{\mathrm{Lorenz}}$) & finite-sample median-unbiased ($\tilde{\alpha}_{\mathrm{FS}}$ + 95% CIs, flagging $\tilde{\alpha}_{\mathrm{FS}} \le 1$ infinite-mean extrapolations); Frontier Calibration Sensitivity Band ($\alpha \in [1.10, 1.40]$) spans $F^* \in [\$850\text{m}, \$1,523\text{m}]$ around $\$1,099\text{m}$ at $\rho=0.20$ |
 
 ---
 
@@ -531,8 +531,9 @@ kingmaking/
 │   ├── readme_diagrams.py                            # Multicolor vector SVG diagram generator for README.md
 │   └── simulator_template.html                       # Zero-dependency interactive HTML simulator template
 ├── data/
-│   ├── frontier_ai_rounds.csv                        # 16 frontier pre-product AI rounds (2023-2025)
-│   └── nvca_concentration_2015_2026.csv              # 12 NVCA/PitchBook US VC fund concentration vintages
+│   ├── frontier_ai_rounds.csv                        # 16 publicly reported pre-product AI rounds (2023-2025)
+│   ├── nvca_observed_moments.csv                     # 3 published empirical NVCA/PitchBook VC moments
+│   └── nvca_synthetic_benchmarks.csv                 # 9 synthetic historical VC concentration benchmarks
 ├── script0_symbolic_proofs.py                        # Stage 1: SymPy proofs (Equations 1-20 & D1-D4)
 ├── script1_propositions_and_calibration.py           # Stage 2: Propositions 1-6, quadrature, MC, Tables I/BI
 ├── script2_figures_1_to_4.py                         # Stage 3: Publication Figures 1-4 + empirical overlays

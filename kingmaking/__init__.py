@@ -7,6 +7,7 @@ by Marta Zava (SDA Bocconi School of Management, November 2026).
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import hashlib
 import json
 import math
 import os
@@ -50,6 +51,12 @@ PAPER_BASELINE_PARAMS: Dict[str, Any] = {
     "pi_y0_spawn": 0.15,
     "theta_cat_bias": 1.50,
     "alt_paradigm_edge": 0.35,
+    "c_syndicate": 5.0,
+    "gamma_syndicate": 0.70,
+    "pi_exec_signal": 2.0,
+    "funding_boost_sigma": 1.0,
+    "core_bias_loading": 1.00,
+    "periph_bias_loading": 0.15,
 }
 
 PAPER_DEFAULT_BOOTSTRAP_DRAWS: int = 2000
@@ -82,6 +89,12 @@ class KingmakingConfig:
     pi_y0_spawn: float = 0.15
     theta_cat_bias: float = 1.50
     alt_paradigm_edge: float = 0.35
+    c_syndicate: float = 5.0
+    gamma_syndicate: float = 0.70
+    pi_exec_signal: float = 2.0
+    funding_boost_sigma: float = 1.0
+    core_bias_loading: float = 1.00
+    periph_bias_loading: float = 0.15
     bootstrap_draws: int = PAPER_DEFAULT_BOOTSTRAP_DRAWS
     seed: int = PAPER_DEFAULT_SEED
 
@@ -114,6 +127,12 @@ class KingmakingConfig:
             "pi_y0_spawn",
             "theta_cat_bias",
             "alt_paradigm_edge",
+            "c_syndicate",
+            "gamma_syndicate",
+            "pi_exec_signal",
+            "funding_boost_sigma",
+            "core_bias_loading",
+            "periph_bias_loading",
         )
         for name in float_fields:
             val = getattr(self, name)
@@ -179,6 +198,23 @@ class KingmakingConfig:
             self.alt_paradigm_edge >= 0.0,
             f"Alternative paradigm edge alt_paradigm_edge must be >= 0, got {self.alt_paradigm_edge}.",
         )
+        require(self.c_syndicate > 0.0, f"Syndicate size c_syndicate must be > 0, got {self.c_syndicate}.")
+        require(
+            0.0 < self.gamma_syndicate <= 1.0,
+            f"Syndicate deployment fraction gamma_syndicate must lie in (0, 1], got {self.gamma_syndicate}.",
+        )
+        require(
+            self.pi_exec_signal > 0.0,
+            f"Pilot architectural signal precision pi_exec_signal must be > 0, got {self.pi_exec_signal}.",
+        )
+        require(
+            self.funding_boost_sigma >= 0.0,
+            f"Ex-post compute boost funding_boost_sigma must be >= 0, got {self.funding_boost_sigma}.",
+        )
+        require(
+            self.core_bias_loading >= 0.0 and self.periph_bias_loading >= 0.0,
+            "Category bias loadings core_bias_loading and periph_bias_loading must be >= 0.",
+        )
 
         # Simulation / RNG bounds (NumPy default_rng requires non-negative integer seed)
         require(
@@ -232,13 +268,28 @@ class KingmakingConfig:
     def to_dict(self) -> dict:
         return asdict(self)
 
+    @property
+    def fingerprint(self) -> str:
+        """Deterministic 16-hex-char SHA-256 fingerprint of all active configuration fields."""
+        canonical = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+
     @classmethod
     def from_env_or_defaults(cls) -> "KingmakingConfig":
         raw = os.environ.get("KINGMAKING_CONFIG_JSON", "").strip()
         if not raw:
             return cls()
+
+        def _reject_const(tok: str) -> Any:
+            raise ValidationError(f"Non-RFC-8259 constant {tok!r} in KINGMAKING_CONFIG_JSON.")
+
+        def _finite_float(num_str: str) -> float:
+            val = float(num_str)
+            require(math.isfinite(val), f"Overflowed float literal {num_str!r} in KINGMAKING_CONFIG_JSON.")
+            return val
+
         try:
-            data = json.loads(raw)
+            data = json.loads(raw, parse_constant=_reject_const, parse_float=_finite_float)
         except json.JSONDecodeError as exc:
             raise ValidationError(f"Malformed KINGMAKING_CONFIG_JSON environment payload: {exc}") from exc
         require(isinstance(data, dict), "KINGMAKING_CONFIG_JSON must decode to a JSON object.")
