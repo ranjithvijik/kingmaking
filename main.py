@@ -20,6 +20,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -30,7 +31,7 @@ import time
 from typing import Dict, List, Tuple
 
 from kingmaking import KingmakingConfig, ValidationError, require
-from kingmaking.core import load_results_manifest, save_results_manifest
+from kingmaking.core import advisory_file_lock, load_results_manifest, save_results_manifest
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_DIR = os.path.join(BASE_DIR, "outputs")
@@ -119,7 +120,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pi-y", type=float, default=0.25, help="Public background precision pi_y (default: 0.25)")
     parser.add_argument("--pi-p", type=float, default=1.00, help="Private diligence precision pi_p (default: 1.00)")
     parser.add_argument("--r-risk", type=float, default=0.00, help="Next-round financing risk weight r (default: 0.0)")
-    parser.add_argument("--pilot-boost", type=float, default=0.50, help="Pilot diligence precision boost (default: 0.50)")
+    parser.add_argument("--pilot-boost", type=float, default=0.50, help="Fractional pilot precision boost Delta/pi_p (default: 0.50)")
+    parser.add_argument("--psi-pilot", type=float, default=0.12, help="Pilot cost share psi in D4 real options (default: 0.12)")
+    parser.add_argument("--lambda-race", type=float, default=0.25, help="Annual preemption arrival hazard in D2 (default: 0.25)")
+    parser.add_argument("--sigma-v-scale", type=float, default=650.0, help="Payoff scale ($m/sigma_q) in D4 (default: 650.0)")
+    parser.add_argument("--sigma-arch", type=float, default=600.0, help="Architectural payoff volatility ($m) in D4 (default: 600.0)")
+    parser.add_argument("--delta-y-decay", type=float, default=0.25, help="Cohort pedigree obsolescence rate in D3 (default: 0.25)")
+    parser.add_argument("--eta-spawn", type=float, default=0.14, help="Entrepreneurial spawning transmission in D3 (default: 0.14)")
+    parser.add_argument("--pi-y0-spawn", type=float, default=0.15, help="Initial cohort pedigree precision in D3 (default: 0.15)")
+    parser.add_argument("--theta-cat-bias", type=float, default=1.50, help="Category consensus bias (sigma_q units) (default: 1.50)")
+    parser.add_argument("--alt-paradigm-edge", type=float, default=0.35, help="Alternative paradigm mean edge (sigma_q units) (default: 0.35)")
     parser.add_argument("--bootstrap-draws", type=int, default=2000, help="Bootstrap resamples for CIs (default: 2000)")
     parser.add_argument("--seed", type=int, default=2026, help="Deterministic RNG seed (default: 2026)")
     parser.add_argument(
@@ -131,7 +141,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def get_git_revision() -> str:
+def get_git_provenance() -> dict:
+    rev = "unknown"
+    dirty = False
     try:
         out = subprocess.check_output(
             ["git", "rev-parse", "--short=12", "HEAD"],
@@ -139,9 +151,58 @@ def get_git_revision() -> str:
             stderr=subprocess.DEVNULL,
             text=True,
         ).strip()
-        return out or "unknown"
+        if out:
+            rev = out
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain"],
+            cwd=BASE_DIR,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        dirty = bool(status)
     except Exception:
-        return "unknown"
+        pass
+    return {"git_revision": rev, "git_dirty": dirty}
+
+
+def _sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def get_environment_provenance() -> dict:
+    import matplotlib
+    import numpy
+    import pandas
+    import scipy
+    import sympy
+
+    try:
+        import fitz
+        pymupdf_ver = getattr(fitz, "__version__", "installed")
+    except ImportError:
+        pymupdf_ver = "missing"
+
+    return {
+        "python_version": platform.python_version(),
+        "packages": {
+            "numpy": numpy.__version__,
+            "scipy": scipy.__version__,
+            "pandas": pandas.__version__,
+            "matplotlib": matplotlib.__version__,
+            "sympy": sympy.__version__,
+            "PyMuPDF": str(pymupdf_ver),
+        },
+        "dataset_sha256": {
+            "frontier_ai_rounds.csv": _sha256_file(os.path.join(BASE_DIR, "data", "frontier_ai_rounds.csv")),
+            "nvca_concentration_2015_2026.csv": _sha256_file(
+                os.path.join(BASE_DIR, "data", "nvca_concentration_2015_2026.csv")
+            ),
+        },
+    }
 
 
 def get_subprocess_env(cfg: KingmakingConfig, force_pdf_fallback: bool = False) -> dict:
@@ -208,13 +269,20 @@ def prepare_clean_build(cfg: KingmakingConfig, force_pdf_fallback: bool = False)
             os.remove(path)
 
     min_mtime = time.time() - 0.5
+    git_info = get_git_provenance()
+    env_info = get_environment_provenance()
     save_results_manifest({
         "mode": cfg.mode,
         "is_paper_baseline": cfg.is_paper_baseline,
+        "is_paper_model_params": cfg.is_paper_model_params,
+        "is_exact_replication_seed": cfg.is_exact_replication_seed,
         "active_config": cfg.to_dict(),
         "provenance": {
-            "git_revision": get_git_revision(),
-            "python_version": platform.python_version(),
+            "git_revision": git_info["git_revision"],
+            "git_dirty": git_info["git_dirty"],
+            "python_version": env_info["python_version"],
+            "packages": env_info["packages"],
+            "dataset_sha256": env_info["dataset_sha256"],
             "optimized_bytecode": not __debug__,
             "force_pdf_fallback": bool(force_pdf_fallback),
         },
@@ -294,6 +362,15 @@ def main(argv: List[str] | None = None) -> None:
             pi_p=args.pi_p,
             r_risk=args.r_risk,
             pilot_boost=args.pilot_boost,
+            psi_pilot=args.psi_pilot,
+            lambda_race=args.lambda_race,
+            sigma_V_scale=args.sigma_v_scale,
+            sigma_arch=args.sigma_arch,
+            delta_y_decay=args.delta_y_decay,
+            eta_spawn=args.eta_spawn,
+            pi_y0_spawn=args.pi_y0_spawn,
+            theta_cat_bias=args.theta_cat_bias,
+            alt_paradigm_edge=args.alt_paradigm_edge,
             bootstrap_draws=args.bootstrap_draws,
             seed=args.seed,
         )
@@ -301,36 +378,47 @@ def main(argv: List[str] | None = None) -> None:
         print(f"[CONFIG ERROR] {exc}", file=sys.stderr)
         sys.exit(2)
 
-    build_min_mtime = prepare_clean_build(cfg, force_pdf_fallback=args.force_pdf_fallback)
-    shared_env = get_subprocess_env(cfg, force_pdf_fallback=args.force_pdf_fallback)
+    build_lock_path = os.path.join(OUTPUT_DIR, ".kingmaking_build.lock")
+    try:
+        lock_ctx = advisory_file_lock(build_lock_path, blocking=False)
+        lock_ctx.__enter__()
+    except ValidationError as exc:
+        print(f"[CONCURRENCY ERROR] {exc}", file=sys.stderr)
+        sys.exit(3)
 
-    stages = list(PIPELINE_STAGES)
-    if not args.skip_tests:
-        stages.append(
-            (
-                "test_replication.py",
-                "Unit & 2,500-draw property-based verification suite across all outputs",
+    try:
+        build_min_mtime = prepare_clean_build(cfg, force_pdf_fallback=args.force_pdf_fallback)
+        shared_env = get_subprocess_env(cfg, force_pdf_fallback=args.force_pdf_fallback)
+
+        stages = list(PIPELINE_STAGES)
+        if not args.skip_tests:
+            stages.append(
+                (
+                    "test_replication.py",
+                    "Unit & 2,500-draw property-based verification suite across all outputs",
+                )
             )
+
+        total_stages = len(stages)
+        print("=" * 82)
+        print("KINGMAKING (ZAVA 2026) — END-TO-END REPLICATION & EXTENSIONS PIPELINE")
+        print("=" * 82)
+        print(
+            f"Mode: {cfg.mode.upper()} | Active Config: alpha={cfg.alpha}, rho={cfg.rho}, phi={cfg.phi}, "
+            f"n_ref={cfg.n_ref}, pi_y={cfg.pi_y}, pi_p={cfg.pi_p}, r_risk={cfg.r_risk}, "
+            f"pilot_boost={cfg.pilot_boost}, bootstrap_draws={cfg.bootstrap_draws}, seed={cfg.seed}"
         )
 
-    total_stages = len(stages)
-    print("=" * 82)
-    print("KINGMAKING (ZAVA 2026) — END-TO-END REPLICATION & EXTENSIONS PIPELINE")
-    print("=" * 82)
-    print(
-        f"Mode: {cfg.mode.upper()} | Active Config: alpha={cfg.alpha}, rho={cfg.rho}, phi={cfg.phi}, "
-        f"n_ref={cfg.n_ref}, pi_y={cfg.pi_y}, pi_p={cfg.pi_p}, r_risk={cfg.r_risk}, "
-        f"pilot_boost={cfg.pilot_boost}, bootstrap_draws={cfg.bootstrap_draws}, seed={cfg.seed}"
-    )
+        pipeline_t0 = time.perf_counter()
+        stage_timings: List[Tuple[str, float]] = []
+        for idx, (script_name, desc) in enumerate(stages, start=1):
+            dt = run_stage(idx, total_stages, script_name, desc, env=shared_env)
+            stage_timings.append((script_name, dt))
 
-    pipeline_t0 = time.perf_counter()
-    stage_timings: List[Tuple[str, float]] = []
-    for idx, (script_name, desc) in enumerate(stages, start=1):
-        dt = run_stage(idx, total_stages, script_name, desc, env=shared_env)
-        stage_timings.append((script_name, dt))
-
-    verified_files, pdf_pages, pdf_mode = verify_final_artifacts(min_mtime=build_min_mtime, cfg=cfg)
-    total_elapsed = time.perf_counter() - pipeline_t0
+        verified_files, pdf_pages, pdf_mode = verify_final_artifacts(min_mtime=build_min_mtime, cfg=cfg)
+        total_elapsed = time.perf_counter() - pipeline_t0
+    finally:
+        lock_ctx.__exit__(None, None, None)
 
     print(f"\n{'=' * 82}")
     print(f"PIPELINE COMPLETED SUCCESSFULLY IN {total_elapsed:.2f}s ({total_stages}/{total_stages} STAGES PASSED)")

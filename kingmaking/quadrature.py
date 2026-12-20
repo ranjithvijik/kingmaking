@@ -5,6 +5,7 @@ in Proposition 2 and Appendix A Winner-Takes-Most Selection Yardsticks.
 
 from __future__ import annotations
 
+import math
 import numpy as np
 from scipy import integrate, special, stats
 
@@ -21,7 +22,9 @@ def exact_lambda_mM(m: int, M: int, tail_bound: float = 12.0) -> float:
     The integration window automatically expands with sqrt(2 ln M) for large candidate pools.
     """
     require(isinstance(m, (int, np.integer)) and isinstance(M, (int, np.integer)), "m and M must be integers.")
+    require(not isinstance(m, bool) and not isinstance(M, bool), "m and M cannot be booleans.")
     require(1 <= m <= M, f"Require 1 <= m <= M, got m={m}, M={M}.")
+    require(math.isfinite(float(tail_bound)) and float(tail_bound) > 0.0, f"Invalid tail_bound={tail_bound!r}.")
     if m == M:
         return 0.0
 
@@ -55,8 +58,12 @@ def exact_prob_winner_funded(
     with an adaptive [s_1 - 9*tau, s_1 + 9*tau] inner transition window and analytical
     normal-CDF upper tail so high-precision regimes (small tau) remain resolved.
     """
+    require(isinstance(m, (int, np.integer)) and isinstance(M, (int, np.integer)), "m and M must be integers.")
+    require(not isinstance(m, bool) and not isinstance(M, bool), "m and M cannot be booleans.")
     require(1 <= m <= M, f"Require 1 <= m <= M, got m={m}, M={M}.")
-    require(sigma_q > 0.0, f"sigma_q must be > 0, got {sigma_q}.")
+    require(math.isfinite(float(Pi)) and float(Pi) >= 0.0, f"Pi must be finite and >= 0, got {Pi!r}.")
+    require(math.isfinite(float(sigma_q)) and float(sigma_q) > 0.0, f"sigma_q must be finite and > 0, got {sigma_q!r}.")
+    require(math.isfinite(float(lower_bound)), f"lower_bound must be finite, got {lower_bound!r}.")
     require(n_quad >= 16, f"n_quad must be >= 16, got {n_quad}.")
     if m >= M:
         return 1.0
@@ -116,8 +123,13 @@ def exact_expected_max_funded_quality(
     conditioning on the (M-m)-th standardized signal threshold T above which the m funded
     teams are conditionally i.i.d. draws from (q | s_bar > T).
     """
+    require(isinstance(m, (int, np.integer)) and isinstance(M, (int, np.integer)), "m and M must be integers.")
+    require(not isinstance(m, bool) and not isinstance(M, bool), "m and M cannot be booleans.")
     require(1 <= m <= M, f"Require 1 <= m <= M, got m={m}, M={M}.")
-    require(sigma_q > 0.0, f"sigma_q must be > 0, got {sigma_q}.")
+    require(math.isfinite(float(Pi)) and float(Pi) >= 0.0, f"Pi must be finite and >= 0, got {Pi!r}.")
+    require(math.isfinite(float(q_bar)), f"q_bar must be finite, got {q_bar!r}.")
+    require(math.isfinite(float(sigma_q)) and float(sigma_q) > 0.0, f"sigma_q must be finite and > 0, got {sigma_q!r}.")
+    require(math.isfinite(float(grid_bound)) and float(grid_bound) > 0.0, f"grid_bound must be > 0, got {grid_bound!r}.")
     require(n_grid >= 64, f"n_grid must be >= 64, got {n_grid}.")
     if m == M:
         return float(q_bar + sigma_q * exact_lambda_mM(1, M))
@@ -207,6 +219,6 @@ def audit_quadrature_convergence(
     return {
         "max_lambda_tail_diff": float(max_lambda_tail_diff),
         "max_prob_quad_standard_diff": float(max_prob_standard_diff),
-        "max_prob_quad_64_vs_96_diff": float(max_prob_order_diff),
+        "max_prob_quad_96_vs_128_diff": float(max_prob_order_diff),
         "max_emax_grid_320_vs_640_diff": float(max_emax_grid_diff),
     }

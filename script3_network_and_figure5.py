@@ -54,8 +54,8 @@ def verify_proposition_7(cfg: KingmakingConfig, n_sims: int = 80000) -> dict:
     )
 
     n_irr = 12
-    # Scale excess loadings safely if cfg.rho is close to 1
-    headroom = max(0.05, 0.92 - cfg.rho)
+    # Scale excess loadings proportional to 1 - cfg.rho so row squared norms stay < 1 across all 0 < cfg.rho < 1
+    headroom = 0.90 * (1.0 - cfg.rho)
     core_var = min(0.45, 0.65 * headroom)
     comm_var = min(0.25, 0.45 * headroom)
     load_sf = np.full(n_irr, np.sqrt(cfg.rho))
@@ -217,7 +217,7 @@ def verify_proposition_8_and_frontier_numbers(cfg: KingmakingConfig) -> dict:
     if phi > 0.0 and nc >= 2:
         require(overstatement_ratio > 1.0, "Homogeneous correlation must overstate core-only network precision.")
 
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         require(round(F_core_only, -1) == 630.0, "Baseline F_core_only != $630m.")
         require(round(neff_at_Fcore_homog, 1) == 3.5, "Baseline homog neff at F_core != 3.5.")
         require(round(neff_at_Fcore_network, 1) == 1.8, "Baseline network neff at F_core != 1.8.")
@@ -260,7 +260,7 @@ def verify_section6_remark(cfg: KingmakingConfig) -> dict:
     degrees = np.sum(A, axis=1)
     G = A / degrees[:, None]
 
-    r_uniform = cfg.r_risk if (not cfg.is_paper_baseline and cfg.r_risk > 0.0) else 0.5
+    r_uniform = cfg.r_risk if (not cfg.is_paper_model_params and cfg.r_risk > 0.0) else 0.5
     eq_unif = solve_network_beauty_contest(G, r_uniform, pi_y=cfg.pi_y, pi_p=cfg.pi_p)
     target_omega = float(beauty_contest_weight(cfg.pi_y, cfg.pi_p, r_uniform))
     require(
@@ -412,7 +412,7 @@ def generate_figure5(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
     xticks = [100, 300, 1000, 3000]
     ax.xaxis.set_major_locator(FixedLocator(xticks))
     ax.xaxis.set_major_formatter(FixedFormatter(["100", "300", "1,000", "3,000"]))
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         ax.set_yticks([0, 1, 2, 3, 4, 5])
     ax.minorticks_off()
 

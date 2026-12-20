@@ -17,8 +17,12 @@ Validates:
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
 import ast
+import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -73,17 +77,33 @@ class TestKingmakingReplication(unittest.TestCase):
         """Config domain/finiteness/cross-field checks and immutable replicate vs. scenario propagation."""
         base_cfg = KingmakingConfig()
         self.assertEqual(base_cfg.mode, "replicate")
+        self.assertTrue(base_cfg.is_paper_model_params)
+        self.assertTrue(base_cfg.is_exact_replication_seed)
         self.assertTrue(base_cfg.is_paper_baseline)
 
-        # Immutable replicate mode rejects non-baseline economic parameters
+        # Frozen dataclass: post-validation mutation is impossible
+        with self.assertRaises(FrozenInstanceError):
+            base_cfg.alpha = 1.50  # type: ignore[misc]
+
+        # Replicate mode with custom seed/bootstrap_draws flips is_paper_baseline False while keeping model params True
+        reseed_cfg = KingmakingConfig(mode="replicate", seed=9999, bootstrap_draws=500)
+        self.assertTrue(reseed_cfg.is_paper_model_params)
+        self.assertFalse(reseed_cfg.is_exact_replication_seed)
+        self.assertFalse(reseed_cfg.is_paper_baseline)
+
+        # Immutable replicate mode rejects non-baseline economic or structural parameters
         with self.assertRaises(ValidationError):
             KingmakingConfig(mode="replicate", alpha=1.40)
         with self.assertRaises(ValidationError):
             KingmakingConfig(mode="replicate", r_risk=0.25)
+        with self.assertRaises(ValidationError):
+            KingmakingConfig(mode="replicate", psi_pilot=0.20)
 
-        # Domain & cross-field bounds rejected even in scenario mode
+        # Domain & cross-field bounds rejected even in scenario mode (including negative seeds)
         invalid_kwargs_list = [
             {"mode": "invalid_mode"},
+            {"mode": "scenario", "seed": -1},
+            {"mode": "replicate", "seed": -5},
             {"mode": "scenario", "alpha": 1.0},
             {"mode": "scenario", "alpha": float("nan")},
             {"mode": "scenario", "rho": 0.0},
@@ -97,6 +117,12 @@ class TestKingmakingReplication(unittest.TestCase):
             {"mode": "scenario", "r_risk": 1.0},
             {"mode": "scenario", "r_risk": -0.1},
             {"mode": "scenario", "pilot_boost": 0.0},
+            {"mode": "scenario", "psi_pilot": 0.0},
+            {"mode": "scenario", "psi_pilot": 1.0},
+            {"mode": "scenario", "lambda_race": 0.0},
+            {"mode": "scenario", "sigma_V_scale": -1.0},
+            {"mode": "scenario", "delta_y_decay": 1.0},
+            {"mode": "scenario", "theta_cat_bias": -0.1},
             {"mode": "scenario", "m_funded": 100, "M_candidates": 100},
             {"mode": "scenario", "bootstrap_draws": 10},
             {"mode": "scenario", "alpha": True},
@@ -143,6 +169,24 @@ class TestKingmakingReplication(unittest.TestCase):
             leftovers = [fn for fn in os.listdir(tmp_dir) if fn.startswith(".tmp_")]
             self.assertEqual(leftovers, [])
 
+            # Non-finite values (NaN / Infinity) must be rejected on write AND read (RFC-8259)
+            with self.assertRaises(ValidationError):
+                core.save_results_manifest({"bad_nan": float("nan")}, json_path=mpath)
+            with self.assertRaises(ValidationError):
+                core.save_results_manifest({"bad_inf": float("inf")}, json_path=mpath)
+
+            df_nan = pd.DataFrame({"yr": [2020, 2025], "ci_lo": [np.nan, 1.05]})
+            recs = empirical.dataframe_to_strict_json_records(df_nan)
+            self.assertIsNone(recs[0]["ci_lo"])
+            self.assertEqual(recs[1]["ci_lo"], 1.05)
+            strict_dumped = json.dumps(recs, allow_nan=False)
+            self.assertIn("null", strict_dumped)
+
+            with open(mpath, "w", encoding="utf-8") as nan_f:
+                nan_f.write('{"legacy_nan": NaN}')
+            with self.assertRaises(ValidationError):
+                core.load_results_manifest(mpath)
+
             # Corrupt existing manifest must raise ValidationError, never silently reset to {}
             with open(mpath, "w", encoding="utf-8") as bad_f:
                 bad_f.write("{corrupt json")
@@ -150,6 +194,30 @@ class TestKingmakingReplication(unittest.TestCase):
                 core.save_results_manifest({"stage_c": 3}, json_path=mpath)
             with self.assertRaises(ValidationError):
                 core.load_results_manifest(mpath)
+
+            # Cross-process non-blocking whole-build advisory lock contention check
+            lock_path = os.path.join(tmp_dir, ".kingmaking_build.lock")
+            with core.advisory_file_lock(lock_path, blocking=False):
+                probe = subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        (
+                            "import sys\n"
+                            f"sys.path.insert(0, {BASE_DIR!r})\n"
+                            "from kingmaking import ValidationError\n"
+                            "from kingmaking.core import advisory_file_lock\n"
+                            "try:\n"
+                            f"    with advisory_file_lock({lock_path!r}, blocking=False): pass\n"
+                            "except ValidationError:\n"
+                            "    sys.exit(42)\n"
+                            "sys.exit(0)"
+                        ),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(probe.returncode, 42, f"Expected lock contention exit 42, got {probe.returncode}: {probe.stderr}")
 
     def test_mixed_scalar_and_array_broadcasting(self):
         """All public analytical functions broadcast mixed scalar and array inputs without TypeError."""
@@ -175,6 +243,19 @@ class TestKingmakingReplication(unittest.TestCase):
         bc_res = core.beauty_contest_weight(arr3, 1.0, 0.2)
         self.assertIsInstance(bc_res, np.ndarray)
         self.assertEqual(bc_res.shape, (3,))
+
+        # Public API domain and finiteness guards
+        for bad_call in (
+            lambda: core.kingmakers_n(-10.0),
+            lambda: core.kingmakers_n(float("nan")),
+            lambda: core.effective_judgments(0.0, 0.2),
+            lambda: core.effective_judgments(10.0, 1.2),
+            lambda: core.precision_valuation(10.0, -0.1, 1.0, 0.0),
+            lambda: core.precision_valuation(10.0, 0.25, 1.0, 1.2),
+            lambda: core.threshold_F_star(1.0, 0.2),
+        ):
+            with self.assertRaises(ValidationError):
+                bad_call()
 
     def test_symbolic_proofs_equations_1_to_20_and_D1_to_D4(self):
         """SymPy CAS: Exact algebraic verification of Equations (1)-(16), Appendix A & Propositions D1-D4."""
@@ -295,7 +376,7 @@ class TestKingmakingReplication(unittest.TestCase):
             m=5,
         )
         self.assertLess(conv["max_lambda_tail_diff"], 1e-11)
-        self.assertLess(conv["max_prob_quad_64_vs_96_diff"], 5e-5)
+        self.assertLess(conv["max_prob_quad_96_vs_128_diff"], 5e-5)
         self.assertLess(conv["max_emax_grid_320_vs_640_diff"], 3e-3)
 
         pis = [0.5, 2.0, 10.0, 50.0]
@@ -328,6 +409,7 @@ class TestKingmakingReplication(unittest.TestCase):
         self.assertAlmostEqual(var_2, 1.0 - 1.0 / np.pi, places=9)
 
         auc_sim = extensions.simulate_common_value_auction_across_F(np.array([100.0, 1000.0, 2512.0]), n_sims=2000)
+        self.assertGreaterEqual(auc_sim["n_bidders_floored_at_2_grid_points"], 1)
         self.assertTrue(np.all(np.array(auc_sim["winners_curse_shading"]) >= -1e-12))
         self.assertAlmostEqual(auc_sim["winners_curse_shading"][-1], 0.0, places=10)
         self.assertTrue(np.all(np.diff(auc_sim["mw_bg_passthrough_share_pct"]) > 0))
@@ -337,7 +419,27 @@ class TestKingmakingReplication(unittest.TestCase):
         self.assertGreater(t_hi, t_lo)
         self.assertLess(extensions.critical_pilot_duration_tau_star(0.50, r=1.0 - 1e-7, n=10.0), 1e-5)
 
+        # Fractional pilot_boost unit consistency when pi_p != 1.0 (e.g., pi_p=2.0, pilot_boost=0.50 => Delta_abs=1.0)
+        race_pip2 = extensions.analyze_speed_vs_evidence_race(
+            n=10.0,
+            pi_y=0.25,
+            pi_p=2.0,
+            active_r=0.0,
+            pilot_boost=0.50,
+            lambda_race=0.25,
+        )
+        expected_tau_pip2 = extensions.critical_pilot_duration_tau_star(
+            1.0, r=0.0, n=10.0, pi_y=0.25, pi_p=2.0, lambda_race=0.25
+        ) * 12.0
+        self.assertAlmostEqual(race_pip2["active_delta_pi_p_abs"], 1.0, places=12)
+        self.assertAlmostEqual(race_pip2["tau_star_active_config_months"], expected_tau_pip2, places=12)
+        self.assertGreater(race_pip2["tau_star_active_config_months"], 0.80)
+
         spw = extensions.simulate_dynamic_spawning_and_self_fulfilling(T_cohorts=15, n_sims=777, batch_size=300)
+        self.assertFalse(spw["interior_regime_adjusted"])
+        spw_adj = extensions.simulate_dynamic_spawning_and_self_fulfilling(n=2.0, T_cohorts=6, n_sims=200, batch_size=200)
+        self.assertTrue(spw_adj["interior_regime_adjusted"])
+        self.assertEqual(spw_adj["requested_n"], 2.0)
         self.assertTrue(np.all(np.diff(spw["rho_path"]) > 0))
         py_cur = 0.15
         for _ in range(250):
@@ -361,6 +463,37 @@ class TestKingmakingReplication(unittest.TestCase):
             self.assertTrue(np.allclose(R_mat, R_mat.T, atol=1e-12))
             self.assertTrue(np.allclose(np.diag(R_mat), 1.0, atol=1e-12))
             self.assertGreater(float(np.min(np.linalg.eigvalsh(R_mat))), 1e-6)
+
+        # Row-stochastic graph contract enforcement in solve_network_beauty_contest
+        valid_G = np.array([[0.0, 0.5, 0.5], [0.5, 0.0, 0.5], [0.5, 0.5, 0.0]])
+        bc_sol = networks.solve_network_beauty_contest(valid_G, r_vec=0.4)
+        self.assertEqual(bc_sol["omega"].shape, (3,))
+        with self.assertRaises(ValidationError):
+            networks.solve_network_beauty_contest(np.array([[0.0, -0.2, 1.2], [0.5, 0.0, 0.5], [0.5, 0.5, 0.0]]), r_vec=0.4)
+        with self.assertRaises(ValidationError):
+            networks.solve_network_beauty_contest(np.array([[0.0, 0.3, 0.3], [0.5, 0.0, 0.5], [0.5, 0.5, 0.0]]), r_vec=0.4)
+
+        # High-correlation regime (rho = 0.94, 0.96, 0.985) and dynamic n_total > 100 scaling
+        for rho_hi in (0.94, 0.96, 0.985):
+            phi_hi = 0.005
+            for R_hi in (
+                networks.build_core_periphery_R(10, 30, rho0=rho_hi, phi=phi_hi),
+                networks.build_multi_community_R(40, rho0=rho_hi, phi=phi_hi),
+                networks.build_scale_free_R(40, rho0=rho_hi),
+                networks.build_strategic_cloud_hub_spoke_R(40, rho0=rho_hi, phi=phi_hi),
+            ):
+                self.assertGreater(networks.neff_from_matrix(R_hi), 1.0)
+            hi_cfg = KingmakingConfig(mode="scenario", rho=rho_hi, phi=phi_hi)
+            p7_hi = s3.verify_proposition_7(hi_cfg)
+            self.assertGreater(p7_hi["neff_irregular"], 1.0)
+
+        for R_140 in (
+            networks.build_multi_community_R(140, rho0=0.20, phi=0.30),
+            networks.build_scale_free_R(140, rho0=0.20),
+            networks.build_strategic_cloud_hub_spoke_R(140, rho0=0.20, phi=0.30),
+        ):
+            self.assertEqual(R_140.shape, (140, 140))
+            self.assertGreater(networks.neff_from_matrix(R_140), 1.0)
 
         # Invalid correlation matrices must raise ValidationError (never masked by clipping)
         bad_asym = np.array([[1.0, 0.4], [0.2, 1.0]])
@@ -409,10 +542,17 @@ class TestKingmakingReplication(unittest.TestCase):
         """Finite-sample median-unbiased Pareto estimator reproduces S_obs; no fake CIs on benchmarks."""
         deals_df, audit = empirical.load_and_audit_frontier_deals()
         self.assertEqual(audit["n_deals"], 16)
-        self.assertEqual(audit["n_verified_source_urls"], 16)
+        self.assertEqual(audit["n_present_https_source_urls"], 16)
         self.assertEqual(audit["null_counts_by_column"]["amount_usd_millions"], 0)
         self.assertIn("valuation_missing", deals_df.columns)
         self.assertTrue(deals_df["source_url"].str.startswith("https://").all())
+
+        # Unclipped bootstrap inversion vs. direct per-draw brentq root-solving on extreme Q1 2026 concentration
+        boot_interp = empirical.bootstrap_pareto_alpha_ci(172, 5, 0.731, n_boot=60, seed=2026, direct_root_solve=False)
+        boot_direct = empirical.bootstrap_pareto_alpha_ci(172, 5, 0.731, n_boot=60, seed=2026, direct_root_solve=True)
+        self.assertEqual(boot_interp["n_clipped_boundary_draws"], 0)
+        self.assertEqual(boot_direct["n_clipped_boundary_draws"], 0)
+        self.assertLess(float(np.max(np.abs(boot_interp["boot_samples"] - boot_direct["boot_samples"]))), 5e-3)
 
         # Independent simulation check: alpha_fs_unbiased must reproduce observed top-k share!
         rng = np.random.default_rng(77777)
@@ -499,6 +639,31 @@ class TestKingmakingReplication(unittest.TestCase):
         self.assertIn("background-color: #ffffff", sim_html)
         self.assertIn("<title>Kingmaking Interactive Simulator</title>", sim_html)
         self.assertIn("Frontier sensitivity range", sim_html)
+
+        # Strict RFC-8259 JSON compliance check on BOTH replication_results.json AND inline simulator JSON
+        def _reject_non_rfc8259(token: str) -> None:
+            raise ValidationError(f"Non-RFC-8259 JSON constant encountered: {token}")
+
+        with open(os.path.join(OUTPUT_DIR, "replication_results.json"), "r", encoding="utf-8") as jf:
+            strict_disk_manifest = json.loads(jf.read(), parse_constant=_reject_non_rfc8259)
+        self.assertIn("formalized_extensions", strict_disk_manifest)
+
+        m_start = "/*__MANIFEST_START__*/"
+        m_end = "/*__MANIFEST_END__*/"
+        self.assertEqual(sim_html.count(m_start), 1)
+        self.assertEqual(sim_html.count(m_end), 1)
+        inline_json_escaped = sim_html.split(m_start, 1)[1].split(m_end, 1)[0].strip()
+        inline_json_raw = inline_json_escaped.replace("<\\/", "</").replace("<\\!--", "<!--")
+        strict_inline_manifest = json.loads(inline_json_raw, parse_constant=_reject_non_rfc8259)
+        self.assertIn("nvca_bootstrap_records", strict_inline_manifest)
+        self.assertIn("empirical_deals_records", strict_inline_manifest)
+
+        with open(os.path.join(BASE_DIR, "kingmaking", "simulator_template.html"), "r", encoding="utf-8") as tpl_f:
+            tpl_html = tpl_f.read()
+        self.assertEqual(tpl_html.count(m_start), 1)
+        self.assertEqual(tpl_html.count(m_end), 1)
+        tpl_inline_raw = tpl_html.split(m_start, 1)[1].split(m_end, 1)[0].strip().replace("<\\/", "</").replace("<\\!--", "<!--")
+        json.loads(tpl_inline_raw, parse_constant=_reject_non_rfc8259)
         for stage_id in (
             "stage-fig1",
             "stage-fig2a",

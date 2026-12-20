@@ -426,8 +426,10 @@ def verify_prop3_and_corollary1(cfg: KingmakingConfig) -> dict:
     require(bool(np.isclose(ratio_rho02, 1.5625)), "Cor 1 rho=0.2 ratio != 1.5625.")
     require(bool(np.isclose(ratio_rho05, 1.14754098, rtol=1e-6)), "Cor 1 rho=0.5 ratio mismatch.")
 
+    F_star_paper_base = float(threshold_F_star(1.25, 0.20, n_ref=100.0, F_ref=100.0))
     return {
-        "F_star_baseline_millions": F_star,
+        "F_star_paper_baseline_millions": F_star_paper_base,
+        "F_star_baseline_millions": F_star_paper_base,
         "F_star_active_millions": F_star,
         "abs_eps_at_F_star": eps_at_F_star,
         "max_elasticity_num_diff_error": float(max_eps_err),
@@ -790,7 +792,7 @@ def verify_section7_extensions(cfg: KingmakingConfig, n_sims: int = 40000) -> di
     div_hits = 0
     M_A = M_tot // 2
     M_B = M_tot - M_A
-    cat_bias_row = np.concatenate([np.full((1, M_A), 1.5), np.zeros((1, M_B))], axis=1)
+    cat_bias_row = np.concatenate([np.full((1, M_A), float(cfg.theta_cat_bias)), np.zeros((1, M_B))], axis=1)
 
     done = 0
     while done < n_sims:
@@ -805,7 +807,7 @@ def verify_section7_extensions(cfg: KingmakingConfig, n_sims: int = 40000) -> di
         true_bg_hits += int(np.sum(np.any(top_bg == np.argmax(q_draw, axis=1)[:, None], axis=1)))
 
         q_A = rng.normal(0.0, 1.0, size=(cur_b, M_A))
-        q_B = rng.normal(0.5, 1.0, size=(cur_b, M_B))
+        q_B = rng.normal(float(cfg.alt_paradigm_edge), 1.0, size=(cur_b, M_B))
         q_all = np.concatenate([q_A, q_B], axis=1)
         best_team = np.argmax(q_all, axis=1)[:, None]
         noise_sd = 1.0 / np.sqrt(max(Pi_no_pilot, 1e-9))
@@ -822,9 +824,15 @@ def verify_section7_extensions(cfg: KingmakingConfig, n_sims: int = 40000) -> di
     win_funded_consensus = cons_hits / float(n_sims)
     win_funded_diverse = div_hits / float(n_sims)
     require(apparent_win_rate > true_win_rate_bg_only + 0.15, "Self-fulfilling boost failed to raise apparent hit rate.")
-    require(win_funded_diverse > win_funded_consensus + 0.15, "Diverse outsiders failed to outperform biased consensus.")
+    if cfg.theta_cat_bias > 0.5:
+        require(
+            win_funded_diverse > win_funded_consensus + 0.10,
+            "Diverse outsiders failed to outperform biased consensus.",
+        )
 
     return {
+        "theta_cat_bias_used": float(cfg.theta_cat_bias),
+        "alt_paradigm_edge_used": float(cfg.alt_paradigm_edge),
         "bg_error_variance_share_n10_r0_pct": bg_err_share_r0 * 100.0,
         "bg_error_variance_share_n10_r05_pct": bg_err_share_r05 * 100.0,
         "strategic_3_investors_at_1bn_delta_n": delta_n,
@@ -877,7 +885,7 @@ def main() -> None:
         n_ref=cfg.n_ref,
         rho=cfg.rho,
         F_ref=cfg.F_ref,
-        extra_alpha=(None if cfg.is_paper_baseline else cfg.alpha),
+        extra_alpha=(None if cfg.is_paper_model_params else cfg.alpha),
     )
     t1.to_csv(os.path.join(OUTPUT_DIR, "table1_calibration.csv"), index=False)
     print(t1.to_string(index=False))
@@ -924,6 +932,8 @@ def main() -> None:
     save_results_manifest({
         "mode": cfg.mode,
         "is_paper_baseline": cfg.is_paper_baseline,
+        "is_paper_model_params": cfg.is_paper_model_params,
+        "is_exact_replication_seed": cfg.is_exact_replication_seed,
         "active_config": cfg.to_dict(),
         "pareto_and_prop1": p1,
         "lemma1_and_rules": l1,

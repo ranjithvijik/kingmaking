@@ -48,8 +48,8 @@ from kingmaking.plotting import (
 
 
 def _featured_deal_points():
-    """Returns curated deduplicated landmark round sizes (F, short_label) for axis overlays."""
-    deals_df, _ = load_and_audit_frontier_deals()
+    """Returns curated deduplicated landmark round sizes (F, short_label) and dataset audit."""
+    deals_df, deals_audit = load_and_audit_frontier_deals()
     landmarks = [
         (113.0, "Mistral (€105m)"),
         (230.0, "World Labs ($230m)"),
@@ -60,7 +60,7 @@ def _featured_deal_points():
     csv_amounts = set(np.round(deals_df["amount_usd_millions"].to_numpy(dtype=float), 1))
     for amt, _ in landmarks:
         require(round(amt, 1) in csv_amounts, f"Landmark amount {amt} missing from frontier_ai_rounds.csv.")
-    return deals_df, landmarks
+    return deals_df, deals_audit, landmarks
 
 
 def generate_figure1(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
@@ -68,21 +68,25 @@ def generate_figure1(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
     F_min = float(cfg.F_ref)
     F_max = max(5000.0, 5.0 * F_min)
     F = np.geomspace(F_min, F_max, 600)
+    deals_df, deals_audit, landmarks = _featured_deal_points()
 
     fig, ax = plt.subplots(figsize=(7.4, 5.0))
     style_axes(ax)
 
-    ax.axvspan(105.0, 2000.0, color="#EFEFEF", alpha=1.0, zorder=0)
-    ax.text(
-        np.sqrt(105.0 * 2000.0),
-        max(330.0, 3.3 * cfg.n_ref),
-        "Range of pre-product rounds,\n2023 to 2025",
-        ha="center",
-        va="center",
-        fontsize=9.3,
-        color="#444444",
-        zorder=4,
-    )
+    span_lo = max(F_min, float(deals_audit["cited_round_size_min_m"]))
+    span_hi = min(F_max, float(deals_audit["cited_round_size_max_m"]))
+    if span_hi > span_lo:
+        ax.axvspan(span_lo, span_hi, color="#EFEFEF", alpha=1.0, zorder=0)
+        ax.text(
+            np.sqrt(span_lo * span_hi),
+            max(330.0, 3.3 * cfg.n_ref),
+            "Range of pre-product rounds,\n2023 to 2025",
+            ha="center",
+            va="center",
+            fontsize=9.3,
+            color="#444444",
+            zorder=4,
+        )
 
     specs = [
         (1.10, COL_BLUE, LS_SOLID, 2.0, r"$\alpha = 1.1$"),
@@ -128,7 +132,6 @@ def generate_figure1(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
     )
 
     if show_overlays:
-        deals_df, landmarks = _featured_deal_points()
         all_F = deals_df["amount_usd_millions"].to_numpy(dtype=float)
         in_dom = all_F[(all_F >= F_min) & (all_F <= F_max)]
         ax.scatter(
@@ -257,7 +260,7 @@ def generate_figure2(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
         ax2.plot(F, elast, linestyle=ls, color=col, linewidth=lw, zorder=3)
 
     if show_overlays:
-        deals_df, _ = _featured_deal_points()
+        deals_df, _, _ = _featured_deal_points()
         deal_F = deals_df["amount_usd_millions"].to_numpy(dtype=float)
         deal_F = deal_F[(deal_F >= F_min) & (deal_F <= F_max)]
         deal_n = kingmakers_n(deal_F, alpha=alpha, n_ref=cfg.n_ref, F_ref=cfg.F_ref)
@@ -297,14 +300,14 @@ def generate_figure2(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
         ax.set_xlabel(r"$F$ (\$ millions, log scale)")
 
     ax1.set_ylim(0.0, max(21.5, max_ceil * 1.075))
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         ax1.set_yticks([0, 5, 10, 15, 20])
     ax1.set_ylabel(r"Effective independent judgments, $n_{\mathrm{eff}}$")
     ax1.set_title("(a) What the kingmakers know", loc="left", pad=8)
     ax1.legend(loc="center right", frameon=False, handlelength=2.2, fontsize=8.2)
 
     ax2.set_ylim(0.0, max(1.38, alpha * 1.12))
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         ax2.set_yticks([0.00, 0.25, 0.50, 0.75, 1.00, 1.25])
     ax2.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
     ax2.set_ylabel(r"Information lost per 1% rise in $F$, $|\varepsilon(F)|$")
@@ -338,7 +341,7 @@ def generate_figure3(cfg: KingmakingConfig) -> None:
         rho_vals = equilibrium_rho(ratio * pi_p, pi_p, r)
         ax1.plot(r, rho_vals, linestyle=ls, color=col, linewidth=lw, label=lbl, zorder=3)
 
-    if not cfg.is_paper_baseline and cfg.r_risk > 0.0:
+    if not cfg.is_paper_model_params and cfg.r_risk > 0.0:
         ax1.axvline(cfg.r_risk, color=COL_AMBER, linestyle=LS_DOTTED, linewidth=1.2, zorder=2)
 
     ax1.set_xlim(0.0, 1.015)
@@ -360,7 +363,7 @@ def generate_figure3(cfg: KingmakingConfig) -> None:
     ax2.plot(r, eff_pool, linestyle=LS_DASHDOT, color=COL_GRAY, linewidth=1.85, label="Efficient pooling", zorder=3)
     ax2.plot(r, ceil_r, linestyle=LS_DASHED, color=COL_VERMILION, linewidth=2.0, label=r"Ceiling, $n \to \infty$", zorder=3)
     ax2.plot(r, Pi_n, linestyle=LS_SOLID, color=COL_BLUE, linewidth=2.0, label=rf"Average valuation, $n = {n}$", zorder=4)
-    if not cfg.is_paper_baseline and cfg.r_risk > 0.0:
+    if not cfg.is_paper_model_params and cfg.r_risk > 0.0:
         ax2.axvline(cfg.r_risk, color=COL_AMBER, linestyle=LS_DOTTED, linewidth=1.2, label=rf"Active $r = {cfg.r_risk:g}$", zorder=2)
 
     y_top = max(10.9, float(max(eff_val, np.max(ceil_r))) * 1.06)
@@ -368,7 +371,7 @@ def generate_figure3(cfg: KingmakingConfig) -> None:
     ax2.set_ylim(0.0, y_top)
     ax2.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
     ax2.xaxis.set_major_formatter(FormatStrFormatter("%.1f"))
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         ax2.set_yticks([0, 2, 4, 6, 8, 10])
     ax2.set_xlabel(r"Weight on the next round's valuation, $r$")
     ax2.set_ylabel(r"Precision of the market's ranking, $\Pi$")
@@ -397,7 +400,7 @@ def generate_figure4(cfg: KingmakingConfig) -> None:
     ]
 
     r_left = 0.0
-    r_right = 0.5 if (cfg.is_paper_baseline or abs(cfg.r_risk) < 1e-9) else cfg.r_risk
+    r_right = 0.5 if (cfg.is_paper_model_params or abs(cfg.r_risk) < 1e-9) else cfg.r_risk
     right_title = (
         r"(b) Financing risk, $r = 0.5$"
         if abs(r_right - 0.5) < 1e-9
@@ -417,13 +420,13 @@ def generate_figure4(cfg: KingmakingConfig) -> None:
             ax.axhline(ceil_val, color=col, linestyle=LS_DOTTED, linewidth=1.05, alpha=0.8, zorder=2)
 
         ax.set_xlim(1.0, float(n[-1]))
-        if cfg.is_paper_baseline:
+        if cfg.is_paper_model_params:
             ax.set_xticks([10, 20, 30, 40, 50, 60])
         ax.set_xlabel(r"Number of kingmakers, $n$")
         ax.set_title(title, loc="left", pad=8)
 
     ax1.set_ylim(0.0, y_max)
-    if cfg.is_paper_baseline:
+    if cfg.is_paper_model_params:
         ax1.set_yticks([0.0, 2.5, 5.0, 7.5, 10.0, 12.5])
     ax1.yaxis.set_major_formatter(FormatStrFormatter("%.1f"))
     ax1.set_ylabel(r"Precision of the market's ranking, $\Pi(n)$")

@@ -605,7 +605,7 @@ Suppose running a pilot of precision gain $\Delta > 0$ delays commitment by $\ta
 with $\partial\tau^*/\partial\Delta > 0$, $\partial\tau^*/\partial\lambda_{\mathrm{race}} < 0$, and $\lim_{r \to 1^-} \tau^*(\Delta, r, n) = 0$.
 \propend
 
-Figure~\ref{fig:fig6} plots both results: as $F$ rises across the frontier domain, marginal public-background pass-through in $b^*(y_j, x; n)$ rises from \ExtAucPassLow\% to \ExtAucPassHigh\% (while $S_{\mathrm{bg}}$ at $F=\$1\text{bn}$ reaches \ExtAucBgRZeroOneBn\% at $r=0$ and \ExtAucBgRFiveOneBn\% at $r=0.5$), and at $\Delta/\pi_p = +50\%$ ($\lambda_{\mathrm{race}} = 0.25/\text{yr}$), $\tau^*$ equals \ExtTauFiftyRZero{} months at $r=0$ (\ExtTauFiftyRFive{} months at $r=0.5$) and collapses to zero as $r \to 1$.
+Figure~\ref{fig:fig6} plots both results: as $F$ rises across the frontier domain, marginal public-background pass-through in $b^*(y_j, x; n)$ rises from \ExtAucPassLow\% to \ExtAucPassHigh\% (while $S_{\mathrm{bg}}$ at $F=\$1\text{bn}$ reaches \ExtAucBgRZeroOneBn\% at $r=0$ and \ExtAucBgRFiveOneBn\% at $r=0.5$), and at $\Delta/\pi_p = +50\%$ ($\lambda_{\mathrm{race}} = \ExtLambdaRace/\text{yr}$), $\tau^*$ equals \ExtTauFiftyRZero{} months at $r=0$ (\ExtTauFiftyRFive{} months at $r=0.5$) and collapses to zero as $r \to 1$.
 
 \begin{figure}[!htbp]
 \centering
@@ -622,7 +622,7 @@ Under multi-cohort entrepreneurial spawning \citep{GompersLernerScharfstein2005}
 \begin{equation}\label{eq:19}
 \pi_y^* = \frac{(1 - r)\pi_p\big(\eta_{\mathrm{spawn}} n - \delta_y(1 - r)\big)}{n(\delta_y - \eta_{\mathrm{spawn}})} > 0,
 \end{equation}
-along which $\rho_t \to \rho^* = \ExtSpawnRhoStar$ rises endogenously ($\pi_y^* = \ExtSpawnPiStar$ in Figure~\ref{fig:fig7}a).
+along which $\rho_t \to \rho^* = \ExtSpawnRhoStar$ rises endogenously ($\pi_y^* = \ExtSpawnPiStar$ in Figure~\ref{fig:fig7}a\ExtSpawningAdjNote).
 \propend
 
 \prophead{D4}{Staged pilot-to-scale real options}
@@ -630,7 +630,7 @@ Comparing upfront commitment $F$ against a pilot $\psi F$ followed by scale-up o
 \begin{equation}\label{eq:20}
 P_{\mathrm{abandon}}(\mu, s, K_{\mathrm{scale}}) = (K_{\mathrm{scale}} - \mu)\,\Phi\!\left(\frac{K_{\mathrm{scale}} - \mu}{s}\right) + s\,\phi\!\left(\frac{K_{\mathrm{scale}} - \mu}{s}\right) > 0,
 \end{equation}
-satisfying $\partial P_{\mathrm{abandon}}/\partial K_{\mathrm{scale}} = \Phi((K_{\mathrm{scale}}-\mu)/s)$ and $\partial P_{\mathrm{abandon}}/\partial s = \phi((K_{\mathrm{scale}}-\mu)/s) > 0$ (yielding \$\ExtOptSelectOneBn m selection gain plus \$\ExtOptPutOneBn m abandonment option value per slot at $F=\$1\text{bn}, \psi=12\%$).
+satisfying $\partial P_{\mathrm{abandon}}/\partial K_{\mathrm{scale}} = \Phi((K_{\mathrm{scale}}-\mu)/s)$ and $\partial P_{\mathrm{abandon}}/\partial s = \phi((K_{\mathrm{scale}}-\mu)/s) > 0$ (yielding \$\ExtOptSelectOneBn m selection gain plus \$\ExtOptPutOneBn m abandonment option value per slot at $F=\$1\text{bn}, \psi=\ExtPsiPilotPct\%$; total gain spans \$\ExtOptVolLowTotalM m to \$\ExtOptVolHighTotalM m across $\pm 25\%$ payoff-scale perturbations).
 \propend
 
 \begin{figure}[!htbp]

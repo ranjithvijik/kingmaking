@@ -59,7 +59,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-- **Python:** `3.10+` with exact pinned dependencies in [requirements.txt](requirements.txt) (`numpy==1.26.4`, `scipy==1.16.1`, `pandas==2.3.3`, `matplotlib==3.10.6`, `sympy==1.14.0`, `PyMuPDF==1.26.4`). `PyMuPDF` (`fitz`) is explicitly required so PDF page, equation, and citation verification never skips silently.
+- **Python:** **Python `3.11–3.12`** for the exact pinned lockfile in [requirements.txt](requirements.txt) (`numpy==1.26.4`, `scipy==1.16.1`, `pandas==2.3.3`, `matplotlib==3.10.6`, `sympy==1.14.0`, `PyMuPDF==1.26.4`; `scipy==1.16.1` requires Python `>=3.11` and `numpy==1.26.4` provides binary wheels up to Python `3.12`). `PyMuPDF` (`fitz`) is explicitly required so PDF page, equation, and citation verification never skips silently.
 - **LaTeX (Auto-Detected Dual Build Contract):** When **both** `pdflatex` and `bibtex` are available on `PATH`, `script4_generate_pdf.py` compiles the native journal PDF (`build_metadata.pdf_build_mode = "latex"`). If either binary is absent—or `--force-pdf-fallback` is passed—it records `pdf_build_mode = "fallback"` and renders a pure-Python multi-page Matplotlib PDF verified against mode-appropriate test assertions.
 
 ### Run Everything with One Command
@@ -107,9 +107,18 @@ python3 main.py \
 | `--pi-y` | `0.25` | Public founder background / pedigree signal precision $\pi_y > 0$ (`Section IV`) |
 | `--pi-p` | `1.00` | Private investor due-diligence signal precision $\pi_p > 0$ (`Section IV`) |
 | `--r-risk` | `0.00` | Weight on next-round beauty-contest valuation $r \in [0, 1)$ (`Equation 10`) |
-| `--pilot-boost` | `0.50` | Fractional private precision gain $\Delta / \pi_p > 0$ from cheap technical pilots (`Section V`) |
+| `--pilot-boost` | `0.50` | Fractional private precision gain $\Delta / \pi_p > 0$ from cheap technical pilots (`Section V`, `D2`, `D4`) |
+| `--psi-pilot` | `0.12` | Pilot cost fraction $\psi \in (0, 1)$ in Proposition D4 staged real options |
+| `--lambda-race` | `0.25` | Annual Poisson preemption arrival hazard $\lambda_{\mathrm{race}} > 0$ in Proposition D2 |
+| `--sigma-v-scale` | `650.0` | Dollar payoff scale $\sigma_V > 0$ ($\$ \text{m}/\sigma_q$) in Proposition D4 |
+| `--sigma-arch` | `600.0` | Architectural payoff volatility $\sigma_{\mathrm{arch}} > 0$ ($\$ \text{m}$) in Proposition D4 |
+| `--delta-y-decay` | `0.25` | Inter-cohort pedigree obsolescence rate $\delta_y \in (0, 1)$ in Proposition D3 |
+| `--eta-spawn` | `0.14` | Entrepreneurial spawning transmission $\eta_{\mathrm{spawn}} \in (0, \delta_y)$ in Proposition D3 |
+| `--pi-y0-spawn` | `0.15` | Initial cohort pedigree precision $\pi_{y,0} > 0$ in Proposition D3 |
+| `--theta-cat-bias` | `1.50` | Category-level consensus hype bias $\theta_{\mathrm{cat}} \ge 0$ ($\sigma_q$ units) |
+| `--alt-paradigm-edge` | `0.35` | Mean quality edge of alternative paradigm ($\sigma_q$ units) in category-bias simulations |
 | `--bootstrap-draws` | `2000` | Parametric Pareto bootstrap draws $B \ge 50$ for observed-vintage finite-sample 95% CIs |
-| `--seed` | `2026` | Deterministic pseudo-random seed across Monte Carlo, Shapley, and bootstrap routines |
+| `--seed` | `2026` | Non-negative 63-bit RNG seed ($0 \le \text{seed} \le 2^{63}-1$) across all stochastic routines |
 | `--force-pdf-fallback` | `False` | Force pure-Python Matplotlib `PdfPages` build (`pdf_build_mode = "fallback"`) even if TeX is installed |
 | `--skip-tests` | `False` | Omit Stage 7 (`test_replication.py`) for faster exploratory sweeps |
 
@@ -188,7 +197,7 @@ flowchart TD
 
 ### Why the Stage Order Matters
 
-1. **`script0` -> `script1` -> `script3` -> `script5`** incrementally populate distinct top-level namespaces inside `outputs/replication_results.json` (`symbolic_proofs`, `pareto_and_prop1`, `prop2_and_wtm`, `prop7_network`, `prop8_peeling`, `formalized_extensions`, etc.) via lock-safe (`fcntl.flock`) + atomic (`tempfile.mkstemp` + `os.fsync` + `os.replace`) updates in `kingmaking.core.save_results_manifest()`.
+1. **`script0` -> `script1` -> `script3` -> `script5`** incrementally populate distinct top-level namespaces inside `outputs/replication_results.json` (`symbolic_proofs`, `pareto_and_prop1`, `prop2_and_wtm`, `prop7_network`, `prop8_peeling`, `formalized_extensions`, etc.) as **strict RFC-8259 JSON** (`allow_nan=False`, missing benchmark CIs serialized as `null`) via cross-platform advisory file locking (`fcntl.flock` on POSIX / `msvcrt.locking` on Windows) + atomic `tempfile.mkstemp` + `os.fsync` + `os.replace` updates in `kingmaking.core.save_results_manifest()`, protected end-to-end by `outputs/.kingmaking_build.lock`.
 2. **`script2`, `script3`, and `script5`** render all nine vector PDF figures (`outputs/figure1..9.pdf`) with embedded Type-42 TrueType fonts and STIX math glyphs *before* LaTeX runs.
 3. **`script4_generate_pdf.py`** executes *after* all JSON keys and all 9 vector PDF figures exist, translating live numerical values into LaTeX `\newcommand` macros (`generated_macros.tex`) and `booktabs` fragments (`table_*.tex`), writing `references.bib`, and running the 4-pass `pdflatex -> bibtex -> pdflatex -> pdflatex` build.
 4. **`test_replication.py`** runs last so it can verify mathematical properties, symbolic proof certificates, CSV schemas, BibTeX resolution (zero `??` references in the compiled PDF), and every generated artifact simultaneously.
@@ -317,7 +326,7 @@ Level 2 (Depends on Level 0 & Level 1):
 
 ## 5. Shared State Bus & Automated Code-to-PDF Sequence
 
-A central design principle of this repository is **zero hardcoded numbers in the compiled PDF report**. Every calibrated threshold, quadrature integral, Monte Carlo check, symbolic proof status, Shapley share, and bootstrap confidence interval in [outputs/Kingmaking_Replication_Report.pdf](outputs/Kingmaking_Replication_Report.pdf) is injected dynamically from Python computations through `outputs/replication_results.json`:
+A central design principle of this repository is **zero hardcoded computed outputs in the compiled PDF report** (with every economic and Section VII structural parameter exposed on `KingmakingConfig` and the CLI). Every calibrated threshold, quadrature integral, Monte Carlo check, symbolic proof status, Shapley share, and finite-sample bootstrap confidence interval in [outputs/Kingmaking_Replication_Report.pdf](outputs/Kingmaking_Replication_Report.pdf) is injected dynamically from Python computations through strict RFC-8259 `outputs/replication_results.json`:
 
 ![Shared State Bus & Zero-Hardcoding Code-to-PDF Sequence](outputs/diagrams/code_to_pdf_sequence.svg)
 
@@ -495,8 +504,8 @@ The 12 test suites validate:
 7. **`test_appendix_b_pareto_calibration_and_tables`:** Cell-by-cell regression tests against published **Table I** and **Table BI**.
 8. **`test_quadrature_convergence_and_propositions_4_to_8`:** Audits multi-order quadrature, composite-grid, and tail-cutoff convergence across $M \in \{20, 100, 500\}$ and $\Pi \in \{0.05, 1.0, 4.5, 50.0\}$, plus Section IV–VI benchmarks (`29%`, `8%`, `1.8` vs. `3.5`).
 9. **`test_formalized_section7_extensions_D1_to_D4`:** Closed-form $n=2$ Milgrom–Weber pivotal tie identity, non-negative $n \ge 3$ winner's-curse shading $\mathrm{WC}_{\mathrm{piv}}(F) \ge 0$, monotone rising public-background pass-through (`2.4% -> 11.1%`), preemption threshold $\tau^*$ collapse as $r \to 1$, 10-decimal fixed-point convergence to $\pi_y^*$, and Bachelier put positivity.
-10. **`test_networks_matrix_validation_forced_shapley_and_odd_M`:** Matrix boundary validation (`ValidationError` on invalid/singular correlation matrices), SPD checks across all four 100-node topologies, forced permutation-Shapley accuracy against exact $2^{10}$ and $2^{13}$ Shapley values, odd-`M` handling, and exact $F=\$1\text{bn}$ outsider-syndicate counterfactuals.
-11. **`test_empirical_finite_sample_unbiased_pareto_and_sensitivity_separation`:** Verified `https://` `source_url` provenance on all 16 AI deals, exact finite-sample median recovery $\mathrm{Median}[S_{k,N}(\tilde{\alpha}_{\mathrm{FS}})] = S_{\mathrm{obs}}$ on observed NVCA vintages, absence of synthetic sampling CIs on calibrated benchmark rows, and Q1 2026 firm-to-fund harmonization monotonicity.
+10. **`test_networks_matrix_validation_forced_shapley_and_odd_M`:** Matrix boundary validation (`ValidationError` on invalid/singular correlation matrices and non-row-stochastic neighbor graphs), SPD and high-correlation (`rho0 >= 0.94..0.98`) checks across all four topologies, forced permutation-Shapley accuracy against exact $2^{10}$, $2^{12}$, and $2^{13}$ Shapley values, odd-`M` handling, and exact $F=\$1\text{bn}$ outsider-syndicate counterfactuals.
+11. **`test_empirical_finite_sample_unbiased_pareto_and_sensitivity_separation`:** Strict deal schema and format-checked `https://` `source_url` presence on all 16 AI deals, simulation-based finite-sample median recovery $\mathrm{Median}_{R=1500}[S_{k,N}(\tilde{\alpha}_{\mathrm{FS}})] = S_{\mathrm{obs}}$, unclipped adaptive bootstrap inversion (verified directly against per-draw `brentq`), absence of synthetic sampling CIs on calibrated benchmark rows, and Q1 2026 firm-to-fund harmonization monotonicity.
 12. **`test_html_safe_script_serialization_and_dual_pdf_build_contract`:** Confirms HTML `<script>` injection escaping (`html_safe_json_dumps`), pure-Python Matplotlib `fallback` PDF build contract, native `latex` `.bib`/`.bbl` compilation, **zero** BibTeX `.blg` warnings, **zero** LaTeX `Overfull \hbox` warnings, zero unresolved `??` citations, and presence of all PDF/PNG figures and Equations `(1)–(20)` inside `outputs/Kingmaking_Replication_Report.pdf`.
 
 ---

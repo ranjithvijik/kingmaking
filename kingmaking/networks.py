@@ -151,8 +151,25 @@ def solve_network_beauty_contest(
 ) -> dict:
     """Section VI Remark: Linear Bayesian Nash Equilibrium on row-stochastic neighbor graph G."""
     G_arr = np.asarray(G, dtype=float)
-    require(G_arr.ndim == 2 and G_arr.shape[0] == G_arr.shape[1] and G_arr.shape[0] >= 1, "G must be a non-empty 2D square matrix.")
+    require(
+        G_arr.ndim == 2 and G_arr.shape[0] == G_arr.shape[1] and G_arr.shape[0] >= 2,
+        f"Neighbor graph G must be a 2D square matrix of size n >= 2, got {G_arr.shape}.",
+    )
     require(bool(np.all(np.isfinite(G_arr))), "Neighbor graph G contains non-finite entries.")
+    require(
+        bool(np.all(G_arr >= -1e-15)),
+        f"Row-stochastic neighbor graph G cannot contain negative weights (min={float(np.min(G_arr)):.3e}).",
+    )
+    row_sums = np.sum(G_arr, axis=1)
+    require(
+        bool(np.allclose(row_sums, 1.0, rtol=0.0, atol=1e-8)),
+        f"Neighbor graph G must be row-stochastic (every row summing to 1.0), got row_sums range "
+        f"[{float(np.min(row_sums)):.6f}, {float(np.max(row_sums)):.6f}].",
+    )
+    require(
+        math.isfinite(float(pi_y)) and math.isfinite(float(pi_p)) and math.isfinite(float(sigma_q)) and math.isfinite(float(q_bar)),
+        "Precisions pi_y, pi_p, sigma_q, and q_bar must be finite.",
+    )
     require(pi_y > 0.0 and pi_p > 0.0 and sigma_q > 0.0, "Precisions pi_y, pi_p and sigma_q must be strictly positive.")
     n = G_arr.shape[0]
     r_arr = np.broadcast_to(np.asarray(r_vec, dtype=float), (n,))
@@ -190,9 +207,31 @@ def _factor_loadings_to_correlation(F_loadings: np.ndarray) -> np.ndarray:
     return validate_correlation_matrix(R)
 
 
+def _scale_community_sizes(n_total: int, base_sizes: tuple[int, ...]) -> tuple[int, ...]:
+    """Scales community sizes proportionally to sum to arbitrary n_total >= len(base_sizes)."""
+    require(n_total >= len(base_sizes), f"n_total={n_total} must be >= {len(base_sizes)} communities.")
+    base_sum = sum(base_sizes)
+    if n_total == base_sum:
+        return base_sizes
+    raw = [max(1.0, n_total * (s / float(base_sum))) for s in base_sizes]
+    ints = [max(1, int(math.floor(x))) for x in raw]
+    diff = n_total - sum(ints)
+    order = sorted(range(len(base_sizes)), key=lambda idx: raw[idx] - ints[idx], reverse=(diff >= 0))
+    step = 1 if diff >= 0 else -1
+    k = 0
+    while diff != 0:
+        idx = order[k % len(order)]
+        if ints[idx] + step >= 1:
+            ints[idx] += step
+            diff -= step
+        k += 1
+    return tuple(ints)
+
+
 def build_multi_community_R(
     n_total: int = 100,
     rho0: float = 0.20,
+    phi: float = 0.30,
     community_sizes: tuple[int, ...] = (10, 14, 18, 24, 34),
     community_phis: tuple[float, ...] = (0.30, 0.24, 0.18, 0.12, 0.06),
     bridge_weight: float = 0.05,
@@ -200,31 +239,38 @@ def build_multi_community_R(
     """
     Bubna, Das, and Prabhala (2020) Multi-Community VC Cliques:
     Allocators ordered from largest capital (index 0) to smallest (index n_total-1).
-    Larger flagship funds cluster in tighter syndication cliques (higher community_phi),
-    with a cross-clique bridge factor connecting adjacent capital tiers.
+    Larger flagship funds cluster in tighter syndication cliques (scaled by ``phi / 0.30``),
+    with a cross-clique bridge factor connecting adjacent capital tiers and smooth headroom
+    scaling across the entire domain ``0 < rho0 < 1``.
     """
-    require(sum(community_sizes) == n_total, "community_sizes must sum to n_total.")
     require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
-    # Scale community_phis proportionally if rho0 + max(phi_c) + bridge headroom >= 0.98
-    max_phi = max(community_phis)
-    scale = min(1.0, (0.96 - rho0) / max(max_phi + 0.5 * bridge_weight, 1e-12))
-    require(scale > 0.0, f"Insufficient correlation headroom for rho0={rho0}.")
-    eff_phis = tuple(p * scale for p in community_phis)
-    eff_bridge = bridge_weight * scale
+    require(0.0 <= phi < 1.0, f"phi must lie in [0, 1), got {phi}.")
+    sizes = _scale_community_sizes(int(n_total), community_sizes)
+    require(sum(sizes) == int(n_total), "Scaled community_sizes must sum to n_total.")
 
-    n_comm = len(community_sizes)
-    F_mat = np.zeros((n_total, 1 + n_comm + (n_comm - 1)), dtype=float)
+    phi_ratio = float(phi) / 0.30
+    scaled_phis = tuple(p * phi_ratio for p in community_phis)
+    scaled_bridge = float(bridge_weight) * phi_ratio
+
+    max_phi = max(scaled_phis)
+    denom = max(max_phi + 0.5 * scaled_bridge, 1e-12)
+    scale = min(1.0, 0.88 * (1.0 - float(rho0)) / denom) if max_phi > 0.0 else 0.0
+    eff_phis = tuple(p * scale for p in scaled_phis)
+    eff_bridge = scaled_bridge * scale
+
+    n_comm = len(sizes)
+    F_mat = np.zeros((int(n_total), 1 + n_comm + (n_comm - 1)), dtype=float)
     F_mat[:, 0] = np.sqrt(rho0)
 
     cursor = 0
-    for c_idx, (sz, phi_c) in enumerate(zip(community_sizes, eff_phis)):
+    for c_idx, (sz, phi_c) in enumerate(zip(sizes, eff_phis)):
         sl = slice(cursor, cursor + sz)
         has_bridge = eff_bridge if c_idx < n_comm - 1 else 0.0
         F_mat[sl, 1 + c_idx] = np.sqrt(max(0.0, phi_c - has_bridge))
         if c_idx < n_comm - 1:
             bridge_col = 1 + n_comm + c_idx
             F_mat[sl, bridge_col] = np.sqrt(eff_bridge)
-            next_half = slice(cursor + sz, cursor + sz + max(1, community_sizes[c_idx + 1] // 2))
+            next_half = slice(cursor + sz, cursor + sz + max(1, sizes[c_idx + 1] // 2))
             F_mat[next_half, bridge_col] = np.sqrt(0.5 * eff_bridge)
         cursor += sz
 
@@ -243,11 +289,11 @@ def build_scale_free_R(
     Early/high-capital nodes (low index) enter first and attract preferential
     co-investment links. Shared social/deal-flow signals propagate over normalized graph
     neighborhoods (I + 0.70 A), scaled so more central hubs carry higher shared-network
-    variance phi_i = phi_max * (deg_i / max_deg)^0.75.
+    variance phi_i = eff_phi_max * (deg_i / max_deg)^0.75 across all ``0 < rho0 < 1``.
     """
     require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
-    eff_phi_max = min(float(phi_max), 0.96 - rho0)
-    require(eff_phi_max >= 0.0, f"Insufficient correlation headroom for rho0={rho0}.")
+    require(float(phi_max) >= 0.0, f"phi_max must be >= 0, got {phi_max}.")
+    eff_phi_max = min(float(phi_max), 0.88 * (1.0 - float(rho0)))
     rng = np.random.default_rng(seed)
     m0 = max(m_attach + 1, 4)
     require(n_total >= m0, f"n_total={n_total} must be >= m0={m0}.")
@@ -286,6 +332,7 @@ def build_strategic_cloud_hub_spoke_R(
     n_hyperscalers: int = 4,
     n_core_vcs: int = 10,
     rho0: float = 0.20,
+    phi: float = 0.30,
     phi_cloud: float = 0.38,
     phi_core: float = 0.28,
     phi_partnership: float = 0.14,
@@ -294,19 +341,26 @@ def build_strategic_cloud_hub_spoke_R(
     Federal Trade Commission (2025) Strategic Cloud Hub-and-Spoke Topology:
     - Top n_hyperscalers (indices 0..n_hyperscalers-1: GPU/cloud hyperscalers) share
       cloud-telemetry & compute-allocation factor phi_cloud plus partnership overlap
-      phi_partnership with core VCs.
+      phi_partnership with core VCs (scaled proportionally by ``phi / 0.30``).
     - Next n_core_vcs (flagship multistage VCs) share core VC consensus phi_core plus
       cloud partnership factor phi_partnership.
     - Remaining peripheral VCs share baseline SF consensus rho0 plus sparse spoke links.
     """
     require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
+    require(0.0 <= phi < 1.0, f"phi must lie in [0, 1), got {phi}.")
     require(n_total >= n_hyperscalers + n_core_vcs, "n_total must be >= n_hyperscalers + n_core_vcs.")
-    spoke_var = 0.06
-    scale = min(1.0, (0.96 - rho0) / max(phi_cloud + spoke_var, phi_core + spoke_var, 1e-12))
-    require(scale > 0.0, f"Insufficient correlation headroom for rho0={rho0}.")
-    eff_cloud = phi_cloud * scale
-    eff_core = phi_core * scale
-    eff_part = min(phi_partnership * scale, eff_cloud, eff_core)
+
+    phi_ratio = float(phi) / 0.30
+    sc_cloud = float(phi_cloud) * phi_ratio
+    sc_core = float(phi_core) * phi_ratio
+    sc_part = float(phi_partnership) * phi_ratio
+    spoke_var = 0.06 * phi_ratio
+
+    denom = max(sc_cloud + spoke_var, sc_core + spoke_var, 1e-12)
+    scale = min(1.0, 0.88 * (1.0 - float(rho0)) / denom) if denom > 1e-11 else 0.0
+    eff_cloud = sc_cloud * scale
+    eff_core = sc_core * scale
+    eff_part = min(sc_part * scale, eff_cloud, eff_core)
     eff_spoke = spoke_var * scale
 
     F_mat = np.zeros((n_total, 4 + n_hyperscalers), dtype=float)

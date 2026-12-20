@@ -15,6 +15,7 @@ Formalized Mathematical & Numerical Solvers for Section VII Open Theoretical Ext
 
 from __future__ import annotations
 
+import math
 import numpy as np
 from scipy import stats
 
@@ -178,7 +179,11 @@ def simulate_common_value_auction_across_F(
         return float(mw_info["winners_curse_shading_vs_n2"]), rel_bg_pct, s_dict, s_act
 
     active_r_curve = []
+    n_floored_at_2 = 0
     for F_val in F_grid:
+        raw_n = float(kingmakers_n(float(F_val), alpha=alpha, n_ref=n_ref, F_ref=F_ref))
+        if raw_n < 2.0:
+            n_floored_at_2 += 1
         wc_val, rel_bg, s_dict, s_act = eval_at_F(float(F_val))
         wc_shading_curve.append(wc_val)
         mw_passthrough_share_pct.append(rel_bg)
@@ -211,6 +216,8 @@ def simulate_common_value_auction_across_F(
 
     return {
         "F_grid": np.asarray(F_grid, dtype=float).tolist(),
+        "auction_min_bidders_floor": 2.0,
+        "n_bidders_floored_at_2_grid_points": int(n_floored_at_2),
         "winners_curse_shading": wc_shading_curve,
         "mw_bg_passthrough_share_pct": mw_passthrough_share_pct,
         "bg_price_variance_share_pct": resale_bg_shares,
@@ -240,13 +247,16 @@ def critical_pilot_duration_tau_star(
 ):
     """
     Proposition D2: Exact critical pilot duration tau*(Delta, r, n) (in years when
-    lambda_race is annual preemption arrival rate) below which running a pilot
+    lambda_race is annual preemption arrival rate) below which running a pilot with
+    ABSOLUTE private-precision increase ``delta_pi_p`` (= boost_fraction * pi_p)
     strictly increases expected discounted/unpreempted frontier surplus:
         tau* = (1 / lambda_race) * ln( r(Pi(n; pi_p + Delta, r)) / r(Pi(n; pi_p, r)) ).
     """
-    require(lambda_race > 0.0, f"lambda_race must be > 0, got {lambda_race}.")
+    require(math.isfinite(float(lambda_race)) and float(lambda_race) > 0.0, f"lambda_race must be > 0, got {lambda_race}.")
+    delta_arr = np.asarray(delta_pi_p, dtype=float)
+    require(bool(np.all(np.isfinite(delta_arr)) and np.all(delta_arr > 0.0)), f"delta_pi_p must be finite and > 0, got {delta_pi_p!r}.")
     Pi_0 = precision_valuation(n, pi_y, pi_p, r)
-    Pi_1 = precision_valuation(n, pi_y, np.asarray(pi_p, dtype=float) + np.asarray(delta_pi_p, dtype=float), r)
+    Pi_1 = precision_valuation(n, pi_y, np.asarray(pi_p, dtype=float) + delta_arr, r)
     r_0 = np.asarray(correlation_r_Pi(Pi_0, sigma_q=sigma_q), dtype=float)
     r_1 = np.asarray(correlation_r_Pi(Pi_1, sigma_q=sigma_q), dtype=float)
     res = np.log(r_1 / np.maximum(r_0, 1e-300)) / float(lambda_race)
@@ -261,25 +271,36 @@ def analyze_speed_vs_evidence_race(
     pilot_boost: float = 0.50,
     lambda_race: float = 0.25,
 ) -> dict:
-    """Computes critical pilot duration curves across (Delta, r) for Figure 6(b) and Table DI."""
-    delta_grid = np.linspace(0.05, 1.50, 120)
+    """Computes critical pilot duration curves across fractional pilot boosts (Delta / pi_p) and r.
+
+    ``pilot_boost`` is a fractional gain relative to ``pi_p`` (e.g., ``0.50`` means ``+50%``
+    diligence precision, i.e., ``Delta_abs = 0.50 * pi_p``), matching ``KingmakingConfig.pilot_boost``,
+    Stage 2 (``script1``), and Proposition D4 across all ``pi_p``.
+    """
+    require(float(pi_p) > 0.0 and float(pilot_boost) > 0.0, "pi_p and pilot_boost must be > 0.")
+    boost_fraction_grid = np.linspace(0.05, 1.50, 120)
+    delta_grid_abs = boost_fraction_grid * float(pi_p)
     r_grid = np.linspace(0.0, 0.95, 120)
 
     tau_by_r = {
-        "r=0.0": (critical_pilot_duration_tau_star(delta_grid, r=0.0, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0).tolist(),
-        "r=0.5": (critical_pilot_duration_tau_star(delta_grid, r=0.5, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0).tolist(),
-        "r=0.8": (critical_pilot_duration_tau_star(delta_grid, r=0.8, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0).tolist(),
+        "r=0.0": (critical_pilot_duration_tau_star(delta_grid_abs, r=0.0, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0).tolist(),
+        "r=0.5": (critical_pilot_duration_tau_star(delta_grid_abs, r=0.5, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0).tolist(),
+        "r=0.8": (critical_pilot_duration_tau_star(delta_grid_abs, r=0.8, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0).tolist(),
     }
 
-    tau_50pct_r0_months = float(critical_pilot_duration_tau_star(0.50, r=0.0, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0)
-    tau_50pct_r05_months = float(critical_pilot_duration_tau_star(0.50, r=0.5, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0)
-    tau_100pct_r0_months = float(critical_pilot_duration_tau_star(1.00, r=0.0, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0)
+    delta_50_abs = 0.50 * float(pi_p)
+    delta_100_abs = 1.00 * float(pi_p)
+    delta_active_abs = float(pilot_boost) * float(pi_p)
+
+    tau_50pct_r0_months = float(critical_pilot_duration_tau_star(delta_50_abs, r=0.0, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0)
+    tau_50pct_r05_months = float(critical_pilot_duration_tau_star(delta_50_abs, r=0.5, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0)
+    tau_100pct_r0_months = float(critical_pilot_duration_tau_star(delta_100_abs, r=0.0, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0)
     tau_active_months = float(
-        critical_pilot_duration_tau_star(pilot_boost, r=active_r, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0
+        critical_pilot_duration_tau_star(delta_active_abs, r=active_r, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0
     )
 
     tau_near1_months = float(
-        critical_pilot_duration_tau_star(pilot_boost, r=1.0 - 1e-6, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0
+        critical_pilot_duration_tau_star(delta_active_abs, r=1.0 - 1e-6, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0
     )
     require(
         tau_near1_months < 1e-3,
@@ -287,10 +308,12 @@ def analyze_speed_vs_evidence_race(
     )
 
     return {
-        "lambda_race_annual": lambda_race,
+        "lambda_race_annual": float(lambda_race),
         "active_r": float(active_r),
-        "active_pilot_boost": float(pilot_boost),
-        "delta_grid": delta_grid.tolist(),
+        "active_pilot_boost_fraction": float(pilot_boost),
+        "active_delta_pi_p_abs": float(delta_active_abs),
+        "boost_fraction_grid": boost_fraction_grid.tolist(),
+        "delta_grid": delta_grid_abs.tolist(),
         "r_grid": r_grid.tolist(),
         "tau_star_months_by_r": tau_by_r,
         "tau_star_delta50_r0_months": tau_50pct_r0_months,
@@ -395,7 +418,12 @@ def simulate_dynamic_spawning_and_self_fulfilling(
 
     return {
         "cohorts": cohorts,
+        "requested_n": float(n),
         "n_spawning_headcount": float(n_spawn),
+        "interior_regime_adjusted": bool(abs(float(n_spawn) - float(n)) > 1e-12),
+        "delta_y": float(delta_y),
+        "eta_spawn": float(eta_spawn),
+        "pi_y_0": float(pi_y_0),
         "pi_y_star": pi_y_star,
         "rho_star": rho_star,
         "pi_y_path": pi_y_path,
@@ -416,6 +444,11 @@ def bachelier_abandonment_put(mu: float, s: float, strike_K: float) -> float:
     E[max(0, K - V_hat)] for V_hat ~ N(mu, s^2):
         (K - mu) * Phi((K - mu) / s) + s * phi((K - mu) / s).
     """
+    require(
+        math.isfinite(float(mu)) and math.isfinite(float(s)) and math.isfinite(float(strike_K)),
+        "mu, s, and strike_K must be finite.",
+    )
+    require(float(s) >= 0.0, f"Volatility s must be >= 0, got {s}.")
     if s <= 1e-14:
         return float(max(0.0, strike_K - mu))
     z = (strike_K - mu) / s
