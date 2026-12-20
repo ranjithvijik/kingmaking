@@ -31,6 +31,7 @@ from kingmaking.empirical import (
     dataframe_to_strict_json_records,
     estimate_historical_nvca_trajectory,
     load_and_audit_frontier_deals,
+    run_independent_empirical_diagnostics,
 )
 from kingmaking.extensions import (
     analyze_speed_vs_evidence_race,
@@ -391,6 +392,16 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         n_boot=cfg.bootstrap_draws,
         seed=cfg.seed,
     )
+    indep_diag = run_independent_empirical_diagnostics(
+        alpha_baseline=cfg.alpha,
+        rho=cfg.rho,
+        n_ref=cfg.n_ref,
+        F_ref=cfg.F_ref,
+        c_synd=cfg.c_syndicate,
+        gamma_synd=cfg.gamma_syndicate,
+        n_pred_sims=20000,
+        seed=cfg.seed,
+    )
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     deals_annotated.to_csv(os.path.join(OUTPUT_DIR, "table_D_frontier_deals_annotated.csv"), index=False)
@@ -431,6 +442,7 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         "empirical_deals_audit": deals_audit,
         "empirical_deals_records": deals_records,
         "nvca_bootstrap_records": nvca_records,
+        "independent_empirical_diagnostics": indep_diag,
         "frontier_sensitivity_bands": {
             "band_type": sensitivity_bands["band_type"],
             "band_definition": sensitivity_bands["band_definition"],
@@ -725,26 +737,51 @@ def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
         zorder=3,
     )
 
-    # 2. Plot observed published NVCA / PitchBook moments with genuine finite-sample 95% bootstrap error bars
+    # 2. Plot observed annual NVCA fund moments separately from unit-mismatched Q1 2026 firm/fund moment
     obs_df = nvca_df[obs_mask].copy()
-    obs_x = obs_df["year_numeric"].to_numpy(dtype=float)
-    obs_y = obs_df["alpha_fs_unbiased"].to_numpy(dtype=float)
-    obs_lo = obs_df["alpha_ci95_lo"].to_numpy(dtype=float)
-    obs_hi = obs_df["alpha_ci95_hi"].to_numpy(dtype=float)
-    yerr = np.vstack([np.maximum(0.0, obs_y - obs_lo), np.maximum(0.0, obs_hi - obs_y)])
-    ax1.errorbar(
-        obs_x,
-        obs_y,
-        yerr=yerr,
-        fmt="o",
-        color=COL_BLUE,
-        ecolor=COL_BLUE,
-        elinewidth=1.4,
-        capsize=3.5,
-        markersize=6.2,
-        label=r"Observed NVCA/PitchBook $\tilde{\alpha}_{\mathrm{FS}}$ (95% CI)",
-        zorder=5,
-    )
+    annual_obs_df = obs_df[obs_df["unit_type"].astype(str) == "funds"].copy()
+    qtr_obs_df = obs_df[obs_df["unit_type"].astype(str) != "funds"].copy()
+
+    if len(annual_obs_df) > 0:
+        ann_x = annual_obs_df["year_numeric"].to_numpy(dtype=float)
+        ann_y = annual_obs_df["alpha_fs_unbiased"].to_numpy(dtype=float)
+        ann_lo = annual_obs_df["alpha_ci95_lo"].to_numpy(dtype=float)
+        ann_hi = annual_obs_df["alpha_ci95_hi"].to_numpy(dtype=float)
+        ann_err = np.vstack([np.maximum(0.0, ann_y - ann_lo), np.maximum(0.0, ann_hi - ann_y)])
+        ax1.errorbar(
+            ann_x,
+            ann_y,
+            yerr=ann_err,
+            fmt="o",
+            color=COL_BLUE,
+            ecolor=COL_BLUE,
+            elinewidth=1.4,
+            capsize=3.5,
+            markersize=6.2,
+            label=r"Observed NVCA annual funds $\tilde{\alpha}_{\mathrm{FS}}$ (95% CI)",
+            zorder=5,
+        )
+    if len(qtr_obs_df) > 0:
+        q_x = qtr_obs_df["year_numeric"].to_numpy(dtype=float)
+        q_y = qtr_obs_df["alpha_fs_unbiased"].to_numpy(dtype=float)
+        q_lo = qtr_obs_df["alpha_ci95_lo"].to_numpy(dtype=float)
+        q_hi = qtr_obs_df["alpha_ci95_hi"].to_numpy(dtype=float)
+        q_err = np.vstack([np.maximum(0.0, q_y - q_lo), np.maximum(0.0, q_hi - q_y)])
+        ax1.errorbar(
+            q_x,
+            q_y,
+            yerr=q_err,
+            fmt="s",
+            mfc="white",
+            mec=COL_AMBER,
+            color=COL_AMBER,
+            ecolor=COL_AMBER,
+            elinewidth=1.2,
+            capsize=3.2,
+            markersize=6.0,
+            label=r"Q1 2026 firm/fund moment (descriptive only)",
+            zorder=5,
+        )
     ax1.axhline(
         cfg.alpha,
         color=COL_VERMILION,
@@ -857,7 +894,7 @@ def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
         nm = str(r_deal["company"])
         f_v = float(r_deal["amount_usd_millions"])
         v_v = float(r_deal["valuation_usd_millions"]) / 1000.0
-        if nm in ("Mistral AI", "World Labs", "Poolside") and f_v in (113.0, 230.0, 500.0):
+        if nm in ("Mistral AI", "World Labs", "Poolside") and f_v in (113.0, 130.0, 500.0):
             ax2.annotate(nm, xy=(f_v, v_v), xytext=(f_v * 1.07, v_v * 1.18), fontsize=7.9, color=COL_DARK)
         elif "Safe Superintelligence" in nm and f_v == 1000.0:
             ax2.annotate("SSI (Seed)", xy=(f_v, v_v), xytext=(f_v * 0.56, v_v * 1.25), fontsize=7.9, color=COL_DARK)

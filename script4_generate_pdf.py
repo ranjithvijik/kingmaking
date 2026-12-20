@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import json
 
 from kingmaking import KingmakingConfig, require
@@ -52,6 +53,72 @@ def find_bibtex() -> str | None:
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return None
+
+
+def probe_functional_latex_toolchain(pdflatex_bin: str | None, bibtex_bin: str | None) -> tuple[bool, str]:
+    """
+    Verifies that BOTH ``pdflatex`` and ``bibtex`` are not merely present on PATH,
+    but functionally capable of compiling a minimal document loading every LaTeX
+    package, font encoding, and ``apalike`` bibliography style required by the report.
+    """
+    if not pdflatex_bin or not bibtex_bin:
+        return False, f"pdflatex={bool(pdflatex_bin)}, bibtex={bool(bibtex_bin)}"
+
+    probe_tex = r"""\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{textcomp}
+\usepackage[sc]{mathpazo}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[round,authoryear]{natbib}
+\usepackage{hyperref}
+\begin{document}
+Probe \citep{Zava2026} \texteuro.
+\bibliographystyle{apalike}
+\bibliography{probe}
+\end{document}
+"""
+    probe_bib = (
+        "@article{Zava2026,\n"
+        "  author = {Zava, Marta},\n"
+        "  title = {Kingmaking Probe},\n"
+        "  journal = {Working Paper},\n"
+        "  year = {2026}\n"
+        "}\n"
+    )
+    try:
+        with tempfile.TemporaryDirectory(prefix="kingmaking_tex_probe_") as tmp_dir:
+            with open(os.path.join(tmp_dir, "probe.tex"), "w", encoding="utf-8") as tf:
+                tf.write(probe_tex)
+            with open(os.path.join(tmp_dir, "probe.bib"), "w", encoding="utf-8") as bf:
+                bf.write(probe_bib)
+            cmd_pdf = [pdflatex_bin, "-interaction=nonstopmode", "-halt-on-error", "probe.tex"]
+            r1 = subprocess.run(cmd_pdf, cwd=tmp_dir, capture_output=True, text=True, timeout=25)
+            if r1.returncode != 0:
+                return False, f"pdflatex toolchain probe failed (exit {r1.returncode})"
+            rb = subprocess.run([bibtex_bin, "probe"], cwd=tmp_dir, capture_output=True, text=True, timeout=20)
+            if rb.returncode != 0:
+                return False, f"bibtex toolchain probe failed (exit {rb.returncode})"
+            r2 = subprocess.run(cmd_pdf, cwd=tmp_dir, capture_output=True, text=True, timeout=25)
+            if r2.returncode != 0:
+                return False, f"pdflatex second-pass probe failed (exit {r2.returncode})"
+            pdf_out = os.path.join(tmp_dir, "probe.pdf")
+            bbl_out = os.path.join(tmp_dir, "probe.bbl")
+            if not (os.path.isfile(pdf_out) and os.path.getsize(pdf_out) > 0 and os.path.isfile(bbl_out)):
+                return False, "LaTeX probe produced empty or missing probe.pdf/probe.bbl"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"LaTeX toolchain probe error: {type(exc).__name__}: {exc}"
+
+    return True, "verified_functional_pdflatex_and_bibtex"
 
 
 def tex_escape(text: object) -> str:
@@ -96,9 +163,9 @@ def html_safe_json_dumps(payload: dict) -> str:
 
 
 def _find_table1_share_row(table1_records: list[dict], target_alpha: float) -> dict:
-    """Locates the 'Share of ceiling, rho * n_eff' row corresponding to target_alpha (or 1.25)."""
+    """Locates the exact 'Share of ceiling, rho * n_eff' row for target_alpha (never falling back to 1.25)."""
+    target_f = float(target_alpha)
     current_alpha = None
-    fallback_row = None
     for row in table1_records:
         if row.get("alpha"):
             try:
@@ -106,12 +173,13 @@ def _find_table1_share_row(table1_records: list[dict], target_alpha: float) -> d
             except ValueError:
                 current_alpha = None
         if row.get("Metric") == "Share of ceiling, rho * n_eff":
-            if current_alpha is not None and abs(current_alpha - 1.25) < 1e-6:
-                fallback_row = row
-            if current_alpha is not None and abs(current_alpha - target_alpha) < 1e-6:
+            if current_alpha is not None and abs(current_alpha - target_f) < 1e-9:
                 return row
-    require(fallback_row is not None, "Could not locate Share of ceiling row in table1_records.")
-    return fallback_row  # type: ignore[return-value]
+    require(
+        False,
+        f"Could not locate exact 'Share of ceiling, rho * n_eff' row for target_alpha={target_f!r} in table1_records.",
+    )
+    raise AssertionError("Unreachable")
 
 
 def build_macros_tex(res: dict) -> str:
@@ -139,16 +207,20 @@ def build_macros_tex(res: dict) -> str:
         for col in ("alpha=1.10", "alpha=1.25", "alpha=1.40")
     ]
     base_share_row = _find_table1_share_row(res["table1_records"], float(active_cfg["alpha"]))
+    exact_shares = p3.get("ceiling_shares_active", {})
+    share_300m = float(exact_shares.get("$300m", base_share_row["$300m"]))
+    share_1bn = float(exact_shares.get("$1bn", base_share_row["$1bn"]))
+    share_2bn = float(exact_shares.get("$2bn", base_share_row["$2bn"]))
 
     if run_mode == "scenario":
         scenario_banner = (
             r"\vspace{6pt}\noindent\fbox{\parbox{0.96\textwidth}{\footnotesize "
             r"\textbf{Custom Scenario Mode (\texttt{-{}-mode scenario}):} "
             rf"All stage computations, tables, and figures in this build reflect active CLI parameters "
-            rf"$\alpha = {active_cfg['alpha']:.2f}$, $\rho_0 = {active_cfg['rho']:.2f}$, "
-            rf"$\phi = {active_cfg['phi']:.2f}$, $n_{{\mathrm{{ref}}}} = {active_cfg['n_ref']:.0f}$, "
-            rf"$\pi_y = {active_cfg['pi_y']:.2f}$, $\pi_p = {active_cfg['pi_p']:.2f}$, "
-            rf"$r = {active_cfg['r_risk']:.2f}$, and pilot boost $+\Delta/\pi_p = {active_cfg['pilot_boost']*100.0:.0f}\%$."
+            rf"$\alpha = {active_cfg['alpha']:.4g}$, $\rho_0 = {active_cfg['rho']:.4g}$, "
+            rf"$\phi = {active_cfg['phi']:.4g}$, $n_{{\mathrm{{ref}}}} = {active_cfg['n_ref']:.4g}$, "
+            rf"$\pi_y = {active_cfg['pi_y']:.4g}$, $\pi_p = {active_cfg['pi_p']:.4g}$, "
+            rf"$r = {active_cfg['r_risk']:.4g}$, and pilot boost $+\Delta/\pi_p = {active_cfg['pilot_boost']*100.0:.4g}\%$."
             r"}}\vspace{6pt}"
         )
     else:
@@ -167,6 +239,12 @@ def build_macros_tex(res: dict) -> str:
     harm_k7 = next(x for x in q1_harm if int(x["assumed_funds_for_5_firms"]) == 7)
     perm_bench = ext["shapley_attribution"]["permutation_benchmark"]
     dl_aud = ext["empirical_deals_audit"]
+    idiag = ext["independent_empirical_diagnostics"]
+    top10_rec = idiag["nvca_2025_top10_reconstruction"]
+    dist_cmp = idiag["distribution_comparison_2025"]
+    pred_chk = idiag["fixed_alpha_predictive_checks"]
+    pois_avail = idiag["poisson_stochastic_availability"]
+    thresh_id = idiag["threshold_identification_and_syndication"]
     spawning_adj_note = (
         rf" (evaluated at interior headcount $n = {spw['n_spawning_headcount']:.1f}$)"
         if spw.get("interior_regime_adjusted", False)
@@ -182,7 +260,7 @@ def build_macros_tex(res: dict) -> str:
         "AlphaPitchBookExact": f"{p1['alpha_2026Q1_PitchBook']:.4f}",
         "AlphaPitchBookRound": f"{p1['alpha_2026Q1_PitchBook']:.2f}",
         "AlphaTwentyOne": f"{p1['alpha_2021_NVCA']:.2f}",
-        "AlphaTwentyOneObsN": f"{p1['alpha_2021_NVCA_N730']:.2f}",
+        "AlphaTwentyOneObsN": f"{p1['alpha_2021_NVCA_N1621']:.2f}",
         "DoublingLossLow": f"{p1['doubling_loss_pct_alpha110']:.1f}",
         "DoublingLossBase": f"{p1['doubling_loss_pct_active_alpha']:.1f}",
         "DoublingLossHigh": f"{p1['doubling_loss_pct_alpha140']:.1f}",
@@ -211,9 +289,9 @@ def build_macros_tex(res: dict) -> str:
         "PropTwoMaxQExact": f"{p2['Exact_Max_Funded_Q']:.4f}",
         "PropTwoMaxQMC": f"{p2['Simulated_Max_Funded_Q']:.4f}",
         # Proposition 3, Table I shares, Table BI bounds & Corollary 1
-        "CeilShareThreeHundredInt": f"{round(float(base_share_row['$300m']) * 100):d}",
-        "CeilShareOneBnInt": f"{round(float(base_share_row['$1bn']) * 100):d}",
-        "CeilShareTwoBnInt": f"{round(float(base_share_row['$2bn']) * 100):d}",
+        "CeilShareThreeHundredInt": f"{round(share_300m * 100):d}",
+        "CeilShareOneBnInt": f"{round(share_1bn * 100):d}",
+        "CeilShareTwoBnInt": f"{round(share_2bn * 100):d}",
         "FStarBaseM": f"{p3['F_star_active_millions']:,.2f}",
         "FStarBaseBn": f"{p3['F_star_active_millions'] / 1000.0:.2f}",
         "FStarBaseBnOneDec": f"{p3['F_star_active_millions'] / 1000.0:.1f}",
@@ -305,7 +383,29 @@ def build_macros_tex(res: dict) -> str:
         "ExtShapleyPermErrTwelve": f"{perm_bench['n12_forced_max_rel_error'] * 100.0:.2f}",
         "ExtShapleyPermErrThirteen": f"{perm_bench['n13_natural_max_rel_error'] * 100.0:.2f}",
         "ExtDealsCount": f"{dl_aud['n_deals']:d}",
+        "ExtDealsPreTechCount": f"{dl_aud['n_pre_technical_evidence']:d}",
+        "ExtDealsPriorTechCount": f"{dl_aud['n_with_prior_technical_evidence']:d}",
         "ExtDealsMedianMult": f"{dl_aud['median_valuation_multiple']:.1f}",
+        "ExtAlphaFSTwentyOne": f"{obs_cis['2021']['alpha_fs_unbiased']:.2f}",
+        "ExtAlphaFSTwentyOneCILo": f"{obs_cis['2021']['alpha_ci95'][0]:.2f}",
+        "ExtAlphaFSTwentyOneCIHi": f"{obs_cis['2021']['alpha_ci95'][1]:.2f}",
+        "ExtTopTenSumM": f"{top10_rec['top10_sum_usd_m']:,.2f}",
+        "ExtTopTenSharePct": f"{top10_rec['reconstructed_top10_share'] * 100.0:.2f}",
+        "ExtTopTenDistinctFirms": f"{top10_rec['n_distinct_firms']:d}",
+        "ExtLightspeedSumBn": f"{top10_rec['lightspeed_combined_usd_m'] / 1000.0:.2f}",
+        "ExtParetoMedianM": f"{dist_cmp['full_pareto']['implied_median_m']:.2f}",
+        "ExtLognormalMedianM": f"{dist_cmp['lognormal']['implied_median_m']:.2f}",
+        "ExtBucketAlphaLow": f"{dist_cmp['upper_tail_pareto_buckets_2025']['local_alpha_250_to_500m']:.2f}",
+        "ExtBucketAlphaHigh": f"{dist_cmp['upper_tail_pareto_buckets_2025']['local_alpha_500_to_1000m']:.2f}",
+        "ExtPredPctTwentyOne": f"{pred_chk['2021']['empirical_cdf_at_observed'] * 100.0:.1f}",
+        "ExtPredPctTwentyFive": f"{pred_chk['2025']['empirical_cdf_at_observed'] * 100.0:.1f}",
+        "ExtPoisZeroTwoBnPct": f"{pois_avail['$2bn']['prob_zero_allocators_pct']:.1f}",
+        "ExtPoisNeffOneBn": f"{pois_avail['$1bn']['poisson_expected_neff']:.2f}",
+        "ExtPoisPluginOneBn": f"{pois_avail['$1bn']['plugin_neff']:.2f}",
+        "ExtPoisNeffTwoBn": f"{pois_avail['$2bn']['poisson_expected_neff']:.2f}",
+        "ExtPoisPluginTwoBn": f"{pois_avail['$2bn']['plugin_neff']:.2f}",
+        "ExtFStarSyndBn": f"{thresh_id['F_star_syndicate_c5_gamma07_millions'] / 1000.0:.2f}",
+        "ExtFStarGridRatio": f"{thresh_id['table_BI_max_to_min_ratio']:.0f}",
         "ExtLambdaRace": f"{float(active_cfg.get('lambda_race', 0.25)):.2g}",
         "ExtPsiPilotPct": f"{float(active_cfg.get('psi_pilot', 0.12)) * 100.0:.0f}",
         "ExtOptVolLowTotalM": f"{struct_sens['d4_F1bn_total_gain_m_at_0p75x_vol']:.1f}",
@@ -692,14 +792,14 @@ def build_table_D3_nvca_bootstrap_tex(res: dict) -> str:
     lines.extend([
         r"\bottomrule",
         r"\end{tabular*}}",
-        rf"\tabnotes{{$\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} = [1 - \ln S / \ln p]^{{-1}}$ is Appendix~B's continuum Lorenz inversion; $\tilde{{\alpha}}_{{\mathrm{{FS}}}}$ is the simulation-based finite-sample median-unbiased estimator solving $\mathrm{{Median}}_{{R=1500}}[S_{{k,N}}(\tilde{{\alpha}}_{{\mathrm{{FS}}}})] = S_{{\mathrm{{obs}}}}$. Grid-untruncated parametric bootstrap 95\% confidence intervals (180-node grid plus adaptive Brent root-solving for tail draws, with tracked open-interval endpoint diagnostics) are attached exclusively to observed published NVCA/PitchBook moments (\citealt{{NVCA2026,PitchBookNVCA2026}}); synthetic historical benchmarks (2015--2020, 2022--2024) carry no sampling CI (\texttt{{---}}). For 2021 ($13.0\%$ share), using $N=730$ closed funds gives $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} = {p1_2021_note(res):.2f}$ (vs.\ {bnd['note_2021_fixed_N585_lorenz_alpha']:.2f} at fixed $N=585$). $^*$Equation~(1) and Proposition~3 require $\alpha > 1$ (finite mean fund size); when $\tilde{{\alpha}}_{{\mathrm{{FS}}}} \le 1$ or lower CI bounds cross $1.0$ (infinite-mean Pareto regime), continuum $F^*(\tilde{{\alpha}}_{{\mathrm{{FS}}}})$ is suppressed as \texttt{{N/A}}$^*${q1_ext_note}. $^\dagger$In 2026-Q1, the numerator counts 5 firms while the denominator counts 172 funds; harmonizing 5 multi-fund firms to $k \in [5, 8]$ closed funds out of 172 yields $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} \in [{harm_k5['alpha_lorenz']:.2f}, {harm_k8['alpha_lorenz']:.2f}]$ and $\tilde{{\alpha}}_{{\mathrm{{FS}}}} \in [{harm_k5['alpha_fs_unbiased']:.2f}, {harm_k8['alpha_fs_unbiased']:.2f}]$.}}",
+        rf"\tabnotes{{$\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} = [1 - \ln S / \ln p]^{{-1}}$ is Appendix~B's continuum Lorenz inversion; $\tilde{{\alpha}}_{{\mathrm{{FS}}}}$ is the simulation-based finite-sample median-unbiased estimator solving $\mathrm{{Median}}_{{R=1500}}[S_{{k,N}}(\tilde{{\alpha}}_{{\mathrm{{FS}}}})] = S_{{\mathrm{{obs}}}}$. Grid-untruncated parametric bootstrap 95\% confidence intervals (180-node grid plus adaptive Brent root-solving for tail draws, with tracked open-interval endpoint diagnostics) are attached exclusively to observed published NVCA/PitchBook moments (\citealt{{NVCA2026,PitchBookNVCA2026}}); synthetic historical benchmarks (2015--2020, 2022--2024, paired with official NVCA 2026 Yearbook fund counts $N$ and commitment totals) carry no sampling CI (\texttt{{---}}). For 2021 ($13.0\%$ top-ten share), using the official NVCA 2026 Yearbook count of $N=1{{,}}621$ closed funds gives $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} = {p1_2021_note(res):.2f}$ and $\tilde{{\alpha}}_{{\mathrm{{FS}}}} = \ExtAlphaFSTwentyOne$ (95\% CI $[\ExtAlphaFSTwentyOneCILo, \ExtAlphaFSTwentyOneCIHi]$; vs.\ {bnd['note_2021_fixed_N585_lorenz_alpha']:.2f} at fixed $N=585$). $^*$Equation~(1) and Proposition~3 require $\alpha > 1$ (finite mean fund size); when $\tilde{{\alpha}}_{{\mathrm{{FS}}}} \le 1$ or lower CI bounds cross $1.0$ (infinite-mean Pareto regime), continuum $F^*(\tilde{{\alpha}}_{{\mathrm{{FS}}}})$ is suppressed as \texttt{{N/A}}$^*${q1_ext_note}. $^\dagger$In 2026-Q1, the numerator counts 5 firms while the denominator counts 172 funds; accordingly, 2026-Q1 is excluded from structural finite-mean calibration and retained solely as a descriptive illustration (harmonizing 5 multi-fund firms to $k \in [5, 8]$ vehicles yields $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} \in [{harm_k5['alpha_lorenz']:.2f}, {harm_k8['alpha_lorenz']:.2f}]$ and $\tilde{{\alpha}}_{{\mathrm{{FS}}}} \in [{harm_k5['alpha_fs_unbiased']:.2f}, {harm_k8['alpha_fs_unbiased']:.2f}]$).}}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
 
 
 def p1_2021_note(res: dict) -> float:
-    return float(res["pareto_and_prop1"]["alpha_2021_NVCA_N730"])
+    return float(res["pareto_and_prop1"]["alpha_2021_NVCA_N1621"])
 
 
 def build_table_audit_tex(res: dict) -> str:
@@ -869,6 +969,7 @@ def build_main_report_tex() -> str:
 % =============================================================================
 % TITLE PAGE (Abstract, JEL codes, Keywords)
 % =============================================================================
+\hypersetup{pageanchor=false}
 \thispagestyle{empty}
 \vspace*{18pt}
 \begin{center}
@@ -893,6 +994,7 @@ Artificial Intelligence Winners}\\[14pt]
 \noindent\emph{Keywords:} venture capital, artificial intelligence, correlated judgment, public information, cost of experimentation
 
 \clearpage
+\hypersetup{pageanchor=true}
 \setcounter{page}{1}
 
 % =============================================================================
@@ -1331,7 +1433,7 @@ which is smaller than $1/(a + \phi)$ because $(n_c\phi + a)((n_c - 1)\phi + a) >
 \setcounter{table}{0}
 \renewcommand{\thetable}{B\Roman{table}}
 
-\topicpar{\textbf{Tail exponent.}}Under~(\ref{eq:1}) with $\alpha > 1$, the continuum Lorenz curve is $L(x) = 1 - (1 - x)^{1 - 1/\alpha}$, so the top fraction $p$ of allocators holds a share $p^{1 - 1/\alpha}$ of capital. Inverting, $\hat{\alpha}_{\mathrm{Lorenz}} = 1/[1 - \ln(\text{share})/\ln p]$. Two published moments give two continuum estimates. In 2025, the ten largest of 585 US venture funds raised $32.9\%$ of commitments (NVCA, 2026): $p = 10/585$ and $\hat{\alpha}_{\mathrm{Lorenz}} = \AlphaNVCARound$ ($\AlphaNVCAExact$; finite-sample median-unbiased $\tilde{\alpha}_{\mathrm{FS}} = \ExtAlphaFSNVCA$ with 95\% finite-sample bootstrap CI $[\ExtAlphaFSNVCACILo, \ExtAlphaFSNVCACIHi]$). In the first quarter of 2026, five firms raised $73.1\%$ of the commitments made to 172 funds (PitchBook and NVCA, 2026): $p = 5/172$ and $\hat{\alpha}_{\mathrm{Lorenz}} = \AlphaPitchBookRound$ ($\AlphaPitchBookExact$; fund-unit harmonization mapping five flagship firms to seven closed vehicles yields $\hat{\alpha}_{\mathrm{Lorenz}} = \ExtAlphaHarmSevenLorenz$ and $\tilde{\alpha}_{\mathrm{FS}} = \ExtAlphaHarmSevenFS$). Both moments describe fundraising flows rather than the stock of capital able to invest; the estimates are therefore indicative. The yearbook also reports that the top-ten share was $13\%$ in 2021 ($\hat{\alpha}_{\mathrm{Lorenz}} = \AlphaTwentyOneObsN$ across $N=730$ closed funds, or $\AlphaTwentyOne$ at fixed $N=585$), so the tail has fattened. The baseline uses $\alpha = 1.25$, and the text reports $1.1$ and $1.4$.
+\topicpar{\textbf{Tail exponent.}}Under~(\ref{eq:1}) with $\alpha > 1$, the continuum Lorenz curve is $L(x) = 1 - (1 - x)^{1 - 1/\alpha}$, so the top fraction $p$ of allocators holds a share $p^{1 - 1/\alpha}$ of capital. Inverting, $\hat{\alpha}_{\mathrm{Lorenz}} = 1/[1 - \ln(\text{share})/\ln p]$. Two published moments give two continuum estimates. In 2025, the ten largest of 585 US venture funds raised $32.9\%$ of commitments (NVCA, 2026): $p = 10/585$ and $\hat{\alpha}_{\mathrm{Lorenz}} = \AlphaNVCARound$ ($\AlphaNVCAExact$; finite-sample median-unbiased $\tilde{\alpha}_{\mathrm{FS}} = \ExtAlphaFSNVCA$ with 95\% finite-sample bootstrap CI $[\ExtAlphaFSNVCACILo, \ExtAlphaFSNVCACIHi]$). In the first quarter of 2026, five firms raised $73.1\%$ of the commitments made to 172 funds (PitchBook and NVCA, 2026): $p = 5/172$ and $\hat{\alpha}_{\mathrm{Lorenz}} = \AlphaPitchBookRound$ ($\AlphaPitchBookExact$; fund-unit harmonization mapping five flagship firms to seven closed vehicles yields $\hat{\alpha}_{\mathrm{Lorenz}} = \ExtAlphaHarmSevenLorenz$ and $\tilde{\alpha}_{\mathrm{FS}} = \ExtAlphaHarmSevenFS$). Both moments describe fundraising flows rather than the stock of capital able to invest; the estimates are therefore indicative. The yearbook also reports that the top-ten share was $13\%$ in 2021 ($\hat{\alpha}_{\mathrm{Lorenz}} = \AlphaTwentyOneObsN$ across the official $N=1{,}621$ closed US funds in \citealt{NVCA2026}, or $\AlphaTwentyOne$ at fixed $N=585$), so the tail has fattened. The baseline uses $\alpha = 1.25$, and the text reports $1.1$ and $1.4$.
 
 \topicpar{\textbf{Level.}}The results on information depend on $N, \kappa$, and $k_{\min}$ only through $n(F)$, normalized by the number of allocators able to fund a \$100 million experiment, $n_{\mathrm{ref}}$. With $n(F) = n_{\mathrm{ref}}(F/100)^{-\alpha}$ in millions of dollars, the threshold is $F^* = 100\,(n_{\mathrm{ref}}\rho)^{1/\alpha}$. Table~\ref{tab:tableBI} reports it for $n_{\mathrm{ref}} \in \{50, 100, 200\}$.
 
@@ -1443,6 +1545,15 @@ Figure~\ref{fig:fig8} and Tables~\ref{tab:topologies}--\ref{tab:shapley} extend 
 
 \input{table_D3_nvca_bootstrap.tex}
 
+\jsubsec{D}{Econometric Identification, Distributional Fit, and Structural Scope}
+Four diagnostic checks clarify the empirical interpretation of the baseline calibration and of the conditional simulation extensions in Propositions~D1--D4:
+\begin{enumerate}
+\item \emph{Fund-size distribution vs.\ upper-tail sufficiency:} Reconstructing the 2025 top-ten vehicles directly from the \citet{NVCA2026} fund table yields \$\ExtTopTenSumM m out of \$67{,}000m (\ExtTopTenSharePct\%), managed by only \ExtTopTenDistinctFirms{} distinct firms because Lightspeed manages three of the ten vehicles (\$\ExtLightspeedSumBn bn combined). Matching the 2025 mean and top-ten share across the full population implies a median fund size of \$\ExtParetoMedianM m under a global Pareto distribution versus \$\ExtLognormalMedianM m under a lognormal distribution and \$26.00m in NVCA's summary tables. However, kingmaking eligibility $K_i \ge F/\kappa$ depends solely on the mega-fund upper tail, where NVCA's 2025 capital-by-size brackets ($\ge \$250\text{m}, \ge \$500\text{m}, \ge \$1\text{bn}$) imply local power-law exponents of \ExtBucketAlphaLow{} and \ExtBucketAlphaHigh{} (consistent with a double Pareto-lognormal body and Pareto upper tail). Under fixed $\alpha = 1.25$, the 2025 share sits at the \ExtPredPctTwentyFive{}th simulated percentile whereas the 2021 share ($N=1{,}621$) sits at the \ExtPredPctTwentyOne{}th percentile; the unit-mismatched 2026-Q1 firm-over-fund ratio ($\tilde{\alpha}_{\mathrm{FS}} = \ExtAlphaFSQOne \le 1$) is excluded from structural calibration.
+\item \emph{Threshold uncertainty, syndication, and stochastic headcount:} Because $\rho$ and $n_{\mathrm{ref}}$ are not directly identified from aggregate fundraising totals, $F^* = \$\FStarBaseM\text{m}$ should be interpreted as a conditional calibrated benchmark within Table~\ref{tab:tableBI}'s $\ExtFStarGridRatio\times$ parameter grid (\$\FStarMinM m to \$\FStarMaxM m), and independent five-member syndication ($\gamma = 0.70$) scales the interior threshold to \$\ExtFStarSyndBn bn when correlation is unchanged. Conversely, if realized allocator availability follows a Poisson count around $n(F)$, Jensen's inequality on concave $n_{\mathrm{eff}}(N)$ reduces expected effective judgments from \ExtPoisPluginOneBn{} to \ExtPoisNeffOneBn{} at \$1bn and from \ExtPoisPluginTwoBn{} to \ExtPoisNeffTwoBn{} at \$2bn (with a \ExtPoisZeroTwoBnPct\% probability of zero eligible solo allocators at \$2bn).
+\item \emph{Round disaggregation, pre-technical evidence, and experiment cost $F$:} Disaggregating cumulative stealth announcements (World Labs and Reflection AI) yields \ExtDealsCount{} individual pre-product rounds, of which \ExtDealsPreTechCount{} closed prior to any public technical paper or model demonstration while \ExtDealsPriorTechCount{} followed early technical releases prior to commercial launch \citep[consistent with early-stage team screening in][]{GompersEtAl2020,JangKaplan2025}. Observed round proceeds also upper-bound the cost $F$ of a single first experiment whenever capital finances multi-year compute commitments, payroll, and follow-on training runs.
+\item \emph{Conditional status of Propositions~D1--D4:} The quantitative outputs in Propositions~D1--D4 (including $\tau^* = \ExtTauFiftyRZero\text{ mos}$, $\rho^* = \ExtSpawnRhoStar$, and \$\ExtOptSelectOneBn m + \$\ExtOptPutOneBn m staged real-option value) are conditional theoretical simulations whose structural hazards and volatilities await deal-level empirical estimation.
+\end{enumerate}
+
 \end{document}
 """
 
@@ -1495,8 +1606,68 @@ def generate_fallback_matplotlib_pdf(res: dict) -> None:
                 plt.close(f_page)
 
 
+def _fmt_slider_dec(val: float, base_dec: int = 2) -> str:
+    factor = 10 ** base_dec
+    if abs(val * factor - round(val * factor)) > 1e-6:
+        return f"{val:.4f}".rstrip("0").rstrip(".")
+    return f"{val:.{base_dec}f}"
+
+
+def _sync_slider_html_defaults(html_text: str, active_cfg: dict) -> str:
+    """Synchronizes static HTML <input type='range'> attributes and readout spans with active_config."""
+    specs = (
+        ("sl-alpha", "val-alpha", float(active_cfg["alpha"]), 2, _fmt_slider_dec(float(active_cfg["alpha"]), 2)),
+        ("sl-rho0", "val-rho0", float(active_cfg["rho"]), 2, _fmt_slider_dec(float(active_cfg["rho"]), 2)),
+        ("sl-phi", "val-phi", float(active_cfg["phi"]), 2, _fmt_slider_dec(float(active_cfg["phi"]), 2)),
+        ("sl-r", "val-r", float(active_cfg["r_risk"]), 2, _fmt_slider_dec(float(active_cfg["r_risk"]), 2)),
+        ("sl-piy", "val-piy", float(active_cfg["pi_y"]), 2, _fmt_slider_dec(float(active_cfg["pi_y"]), 2)),
+        (
+            "sl-delta",
+            "val-delta",
+            float(active_cfg["pilot_boost"]),
+            2,
+            f"+{_fmt_slider_dec(float(active_cfg['pilot_boost']) * 100.0, 0)}%",
+        ),
+        ("sl-nref", "val-nref", float(active_cfg["n_ref"]), 0, _fmt_slider_dec(float(active_cfg["n_ref"]), 0)),
+    )
+    out = html_text
+    for sl_id, val_id, num_v, val_dec, readout_str in specs:
+        inp_pat = (
+            rf'(<input\s+id="{re.escape(sl_id)}"\s+type="range"\s+'
+            r'min="([^"]+)"\s+max="([^"]+)"\s+step="([^"]+)"\s+value="([^"]+)"\s*/>)'
+        )
+
+        def _replace_inp(m: re.Match, v: float = num_v, d: int = val_dec, sid: str = sl_id) -> str:
+            cur_min = float(m.group(2))
+            cur_max = float(m.group(3))
+            step_raw = m.group(4)
+            new_min_str = m.group(2) if v >= cur_min else f"{v:g}"
+            new_max_str = m.group(3) if v <= cur_max else f"{v:g}"
+            new_step_str = step_raw
+            if step_raw != "any":
+                cur_step = float(step_raw)
+                base_m = min(cur_min, v)
+                snapped = base_m + round((v - base_m) / cur_step) * cur_step
+                if abs(snapped - v) > 1e-6:
+                    new_step_str = "any"
+            val_attr = _fmt_slider_dec(v, d)
+            return (
+                f'<input id="{sid}" type="range" min="{new_min_str}" '
+                f'max="{new_max_str}" step="{new_step_str}" value="{val_attr}" />'
+            )
+
+        out, n_inp = re.subn(inp_pat, _replace_inp, out, count=1)
+        require(n_inp == 1, f"Expected slider input id={sl_id!r} in simulator template.")
+
+        span_pat = rf'(<span\s+id="{re.escape(val_id)}"\s+class="slider-readout">)[^<]*(</span>)'
+        out, n_sp = re.subn(span_pat, rf"\g<1>{readout_str}\g<2>", out, count=1)
+        require(n_sp == 1, f"Expected slider readout id={val_id!r} in simulator template.")
+
+    return out
+
+
 def build_simulator_html(res: dict, template_path: str) -> str:
-    """Injects HTML-safe JSON manifest into simulator_template.html, requiring exact single marker match."""
+    """Injects HTML-safe JSON manifest and active_config slider defaults into simulator_template.html."""
     with open(template_path, "r", encoding="utf-8") as tf:
         tpl = tf.read()
 
@@ -1532,11 +1703,13 @@ def build_simulator_html(res: dict, template_path: str) -> str:
         "scale_free_curve": sf_curve,
         "nvca_bootstrap_records": ext["nvca_bootstrap_records"],
         "empirical_deals_records": ext["empirical_deals_records"],
+        "independent_empirical_diagnostics": ext["independent_empirical_diagnostics"],
         "frontier_sensitivity_bands": ext["frontier_sensitivity_bands"],
     }
     json_blob = html_safe_json_dumps(compact)
     replacement = f"/*__MANIFEST_START__*/{json_blob}/*__MANIFEST_END__*/"
-    return re.sub(marker_pattern, lambda _: replacement, tpl, count=1)
+    rendered = re.sub(marker_pattern, lambda _: replacement, tpl, count=1)
+    return _sync_slider_html_defaults(rendered, res["active_config"])
 
 
 def main() -> None:
@@ -1574,9 +1747,13 @@ def main() -> None:
         pdflatex_bin = find_pdflatex()
         bibtex_bin = find_bibtex()
         force_fallback = os.environ.get("KINGMAKING_FORCE_PDF_FALLBACK", "").strip() == "1"
+        if force_fallback:
+            latex_functional, probe_reason = False, "KINGMAKING_FORCE_PDF_FALLBACK=1"
+        else:
+            latex_functional, probe_reason = probe_functional_latex_toolchain(pdflatex_bin, bibtex_bin)
 
-        # Require BOTH pdflatex and bibtex (and no forced fallback) for native LaTeX compilation
-        if pdflatex_bin and bibtex_bin and not force_fallback:
+        # Require functional pdflatex + bibtex toolchain (and no forced fallback) for native LaTeX compilation
+        if latex_functional and pdflatex_bin and bibtex_bin and not force_fallback:
             cmd_latex = [
                 pdflatex_bin,
                 "-interaction=nonstopmode",
@@ -1614,12 +1791,7 @@ def main() -> None:
         else:
             generate_fallback_matplotlib_pdf(res)
             pdf_build_mode = "fallback"
-            reason = (
-                "KINGMAKING_FORCE_PDF_FALLBACK=1"
-                if force_fallback
-                else f"pdflatex={bool(pdflatex_bin)}, bibtex={bool(bibtex_bin)}"
-            )
-            print(f"Using pure-Python Matplotlib fallback PDF ({reason}) -> {FINAL_PDF_PATH}")
+            print(f"Using pure-Python Matplotlib fallback PDF ({probe_reason}) -> {FINAL_PDF_PATH}")
 
         save_results_manifest(
             {
@@ -1627,6 +1799,8 @@ def main() -> None:
                     "pdf_build_mode": pdf_build_mode,
                     "pdflatex_available": bool(pdflatex_bin),
                     "bibtex_available": bool(bibtex_bin),
+                    "latex_toolchain_functional": bool(latex_functional),
+                    "latex_probe_detail": probe_reason,
                     "force_pdf_fallback": force_fallback,
                 }
             },

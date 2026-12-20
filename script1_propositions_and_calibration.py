@@ -63,7 +63,7 @@ def verify_pareto_calibration_and_prop1(cfg: KingmakingConfig) -> dict:
     alpha_2025 = pareto_alpha_from_top_share(p=10.0 / 585.0, share=0.329)
     alpha_2026q1 = pareto_alpha_from_top_share(p=5.0 / 172.0, share=0.731)
     alpha_2021_fixed585 = pareto_alpha_from_top_share(p=10.0 / 585.0, share=0.13)
-    alpha_2021_obs730 = pareto_alpha_from_top_share(p=10.0 / 730.0, share=0.13)
+    alpha_2021_obs1621 = pareto_alpha_from_top_share(p=10.0 / 1621.0, share=0.13)
 
     require(
         bool(np.isclose(pareto_lorenz_top_share(10.0 / 585.0, alpha_2025), 0.329, rtol=1e-12)),
@@ -149,7 +149,7 @@ def verify_pareto_calibration_and_prop1(cfg: KingmakingConfig) -> dict:
         "alpha_2025_NVCA": alpha_2025,
         "alpha_2026Q1_PitchBook": alpha_2026q1,
         "alpha_2021_NVCA": alpha_2021_fixed585,
-        "alpha_2021_NVCA_N730": alpha_2021_obs730,
+        "alpha_2021_NVCA_N1621": alpha_2021_obs1621,
         "doubling_loss_pct_alpha110": drop_11 * 100.0,
         "doubling_loss_pct_alpha125": (1.0 - 2.0 ** (-1.25)) * 100.0,
         "doubling_loss_pct_active_alpha": drop_active * 100.0,
@@ -475,10 +475,17 @@ def verify_prop3_and_corollary1(cfg: KingmakingConfig) -> dict:
     require(bool(np.isclose(ratio_rho05, 1.14754098, rtol=1e-6)), "Cor 1 rho=0.5 ratio mismatch.")
 
     F_star_paper_base = float(threshold_F_star(1.25, 0.20, n_ref=100.0, F_ref=100.0))
+    F_star_syndicate = float(cfg.c_syndicate * cfg.gamma_syndicate * F_star)
+    ceil_shares_active = {
+        lbl: float(rho * float(effective_judgments(kingmakers_n(F_val, alpha=alpha, n_ref=n_ref, F_ref=F_ref), rho)))
+        for lbl, F_val in (("$100m", 100.0), ("$300m", 300.0), ("$1bn", 1000.0), ("$2bn", 2000.0))
+    }
     return {
         "F_star_paper_baseline_millions": F_star_paper_base,
         "F_star_baseline_millions": F_star_paper_base,
         "F_star_active_millions": F_star,
+        "F_star_syndicate_active_millions": F_star_syndicate,
+        "ceiling_shares_active": ceil_shares_active,
         "abs_eps_at_F_star": eps_at_F_star,
         "max_elasticity_num_diff_error": float(max_eps_err),
         "max_selection_elasticity_num_diff_error": float(max_q_eps_err),
@@ -968,7 +975,7 @@ def main() -> None:
         print(f"NVCA 2025 Lorenz (top 10/585 = 32.9%)       -> alpha = {p1['alpha_2025_NVCA']:.4f} (paper: 1.38)")
         print(f"PitchBook/NVCA Q1 2026 Lorenz (5/172=73.1%) -> alpha = {p1['alpha_2026Q1_PitchBook']:.4f} (paper: 1.10)")
         print(
-            f"NVCA 2021 Lorenz (13.0% share)              -> N=730: {p1['alpha_2021_NVCA_N730']:.4f} | "
+            f"NVCA 2021 Lorenz (13.0% share)              -> N=1621: {p1['alpha_2021_NVCA_N1621']:.4f} | "
             f"fixed N=585: {p1['alpha_2021_NVCA']:.4f}"
         )
 

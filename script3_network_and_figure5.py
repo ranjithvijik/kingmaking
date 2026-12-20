@@ -369,7 +369,7 @@ def generate_figure5(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
             label="Observed neolab rounds (2023–25)",
         )
         for amt, lbl, dy in [
-            (230.0, "World Labs", 0.30),
+            (300.0, "Periodic ($300m)", 0.30),
             (500.0, "Poolside ($500m)", 0.32),
             (1000.0, "SSI ($1bn)", -0.36),
             (2000.0, "SSI / TML ($2bn)", 0.28),

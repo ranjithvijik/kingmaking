@@ -57,7 +57,7 @@ def _featured_deal_points(deals_csv_path: str | None = None):
     )
     canonical_landmarks = [
         (113.0, "Mistral (€105m)"),
-        (230.0, "World Labs ($230m)"),
+        (300.0, "Periodic ($300m)"),
         (500.0, "Poolside ($500m)"),
         (1000.0, "SSI ($1bn)"),
         (2000.0, "SSI / TML ($2bn)"),

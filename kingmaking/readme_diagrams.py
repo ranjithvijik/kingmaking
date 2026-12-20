@@ -162,7 +162,7 @@ def build_pipeline_process_flow_svg() -> str:
     p.append(_card(
         748, 98, 318, 80, "#059669", "#ecfdf5",
         "EMPIRICAL & BENCHMARK CSVS", "data/ Audited Input Files",
-        ["frontier_ai_rounds.csv (16 pre-product AI deals)", "nvca_observed_moments.csv + synthetic benchmarks"],
+        ["frontier_ai_rounds.csv (18 single-round AI deals)", "nvca_observed_moments.csv + synthetic benchmarks"],
         title_mono=False,
     ))
 
@@ -346,7 +346,7 @@ def build_architecture_tiers_svg() -> str:
         ("kingmaking/plotting.py", "STIX Math & Type-42 PDF", "#0369a1"),
         ("kingmaking/bibtex_db.py", "52-Entry BibTeX Builder", "#b45309"),
         ("simulator_template.html", "17-Chart / 11-Table UI", "#D55E00"),
-        ("data/*.csv", "16 AI Deals & 12 Vintages", "#15803d"),
+        ("data/*.csv", "18 AI Deals & 12 Vintages", "#15803d"),
     ]
     for idx, (nm, desc, col) in enumerate(row_a):
         cx = 40 + idx * 206
@@ -419,7 +419,7 @@ def build_code_to_pdf_sequence_svg() -> str:
 
         (5, 104, 816, 342, "vermilion", "Trigger Stage 6 automated code-to-PDF & HTML simulator build", False),
         (6, 638, 816, 376, "amber", "Load verified computational, symbolic, Shapley & empirical JSON", True),
-        (7, 816, 816, 412, "vermilion", "Emit generated_macros.tex, 11 booktabs tables & 52-entry references.bib", False),
+        (7, 816, 816, 412, "vermilion", "Emit generated_macros.tex, 11 booktabs tables & 53-entry references.bib", False),
         (8, 816, 816, 448, "vermilion", "Inject compact JSON manifest -> outputs/kingmaking_simulator.html", False),
 
         (9, 816, 994, 520, "emerald", "Pass 1: pdflatex (.aux)  ->  Pass 2: bibtex (compile .bib -> .bbl)", False),

@@ -612,11 +612,14 @@ class TestKingmakingReplication(unittest.TestCase):
     def test_empirical_finite_sample_unbiased_pareto_and_sensitivity_separation(self):
         """Finite-sample median-unbiased Pareto estimator reproduces S_obs; no fake CIs on benchmarks."""
         deals_df, audit = empirical.load_and_audit_frontier_deals()
-        self.assertEqual(audit["n_deals"], 16)
-        self.assertEqual(audit["n_present_https_source_urls"], 16)
+        self.assertEqual(audit["n_deals"], 18)
+        self.assertEqual(audit["n_present_https_source_urls"], 18)
+        self.assertEqual(audit["n_pre_technical_evidence"], 15)
+        self.assertEqual(audit["n_with_prior_technical_evidence"], 3)
         self.assertEqual(audit["null_counts_by_column"]["amount_usd_millions"], 0)
         self.assertIn("valuation_missing", deals_df.columns)
         self.assertTrue(deals_df["source_url"].str.startswith("https://").all())
+        self.assertTrue(deals_df["single_round"].all())
 
         # Unclipped bootstrap inversion vs. direct per-draw brentq root-solving on extreme Q1 2026 concentration
         boot_interp = empirical.bootstrap_pareto_alpha_ci(172, 5, 0.731, n_boot=60, seed=2026, direct_root_solve=False)
@@ -627,7 +630,7 @@ class TestKingmakingReplication(unittest.TestCase):
 
         # Independent simulation check: alpha_fs_unbiased must reproduce observed top-k share!
         rng = np.random.default_rng(77777)
-        for N_val, k_val, s_obs in [(585, 10, 0.329), (172, 5, 0.731), (730, 10, 0.130)]:
+        for N_val, k_val, s_obs in [(585, 10, 0.329), (172, 5, 0.731), (1621, 10, 0.130)]:
             a_fs = empirical.finite_sample_median_unbiased_pareto_alpha(N_val, k_val, s_obs, n_mc=2000, seed=55)
             u_indep = rng.uniform(1e-12, 1.0, size=(3000, N_val))
             e_sh, top_sh = empirical._prepare_exp_order_stats(u_indep, k_val)
@@ -803,7 +806,13 @@ class TestKingmakingReplication(unittest.TestCase):
             log_path = os.path.join(LATEX_DIR, "Kingmaking_Replication_Report.log")
             if os.path.isfile(log_path):
                 with open(log_path, "r", encoding="utf-8", errors="ignore") as logf:
-                    self.assertNotIn("Overfull \\hbox", logf.read(), "Overfull \\hbox detected in LaTeX .log!")
+                    log_text = logf.read()
+                    self.assertNotIn("Overfull \\hbox", log_text, "Overfull \\hbox detected in LaTeX .log!")
+                    self.assertNotIn(
+                        "destination with the same identifier",
+                        log_text,
+                        "Duplicate hyperref PDF page destination warning (ext4) detected in LaTeX .log!",
+                    )
 
             self.assertGreaterEqual(num_pages, 28)
             self.assertNotIn("??", full_text, "Unresolved LaTeX/BibTeX reference (??) found in PDF!")
@@ -1073,6 +1082,218 @@ process.stdout.write(JSON.stringify(out));
         b_direct = empirical.bootstrap_pareto_alpha_ci(172, 5, 0.90, n_boot=100, seed=2026, direct_root_solve=True)
         self.assertAlmostEqual(b_grid["alpha_ci95_lo"], b_direct["alpha_ci95_lo"], delta=0.01)
         self.assertAlmostEqual(b_grid["alpha_ci95_hi"], b_direct["alpha_ci95_hi"], delta=0.02)
+
+    def test_round5_execution_audit_regressions(self):
+        """Covers custom-alpha Table I lookup (1.375), simulator active_config init, TeX probe, and deal ID/URL checks."""
+        import copy
+
+        # 1. Issue 1: Custom alpha = 1.375 preserves full precision (85% / 51% / 29%) and never falls back to 1.25
+        t1_1375 = core.compute_table_1(n_ref=100.0, rho=0.20, F_ref=100.0, extra_alpha=1.375).to_dict(orient="records")
+        row_1375 = s4._find_table1_share_row(t1_1375, 1.375)
+        self.assertEqual((row_1375["$300m"], row_1375["$1bn"], row_1375["$2bn"]), ("0.85", "0.51", "0.29"))
+        with self.assertRaises(ValidationError):
+            s4._find_table1_share_row(t1_1375, 1.999)
+
+        base_manifest = copy.deepcopy(core.load_results_manifest())
+        scen_1375_cfg = KingmakingConfig(mode="scenario", alpha=1.375)
+        custom_manifest_1375 = copy.deepcopy(base_manifest)
+        custom_manifest_1375["mode"] = "scenario"
+        custom_manifest_1375["active_config"] = scen_1375_cfg.to_dict()
+        custom_manifest_1375["table1_records"] = t1_1375
+        custom_manifest_1375["prop3_and_cor1"] = s1.verify_prop3_and_corollary1(scen_1375_cfg)
+        macros_1375 = s4.build_macros_tex(custom_manifest_1375)
+        self.assertIn(r"\newcommand{\CeilShareThreeHundredInt}{85}", macros_1375)
+        self.assertIn(r"\newcommand{\CeilShareOneBnInt}{51}", macros_1375)
+        self.assertIn(r"\newcommand{\CeilShareTwoBnInt}{29}", macros_1375)
+
+        # 2. Issue 2: Simulator initializes sliders & readouts from active_config (alpha=1.35, rho=0.25, r=0.30, delta=0.60)
+        sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+        custom_sim_manifest = copy.deepcopy(base_manifest)
+        custom_sim_manifest["mode"] = "scenario"
+        custom_sim_manifest["active_config"] = KingmakingConfig(
+            mode="scenario", alpha=1.35, rho=0.25, r_risk=0.30, pilot_boost=0.60
+        ).to_dict()
+        rendered_custom_html = s4.build_simulator_html(custom_sim_manifest, sim_tpl)
+        self.assertIn('id="sl-alpha" type="range" min="1.05" max="2.10" step="0.01" value="1.35"', rendered_custom_html)
+        self.assertIn('id="sl-rho0" type="range" min="0.05" max="0.60" step="0.01" value="0.25"', rendered_custom_html)
+        self.assertIn('id="sl-r" type="range" min="0.00" max="0.88" step="0.02" value="0.30"', rendered_custom_html)
+        self.assertIn('id="sl-delta" type="range" min="0.05" max="1.50" step="0.05" value="0.60"', rendered_custom_html)
+
+        node_bin = shutil.which("node")
+        if node_bin is not None:
+            with tempfile.TemporaryDirectory() as tmp_sim_dir:
+                tmp_html_path = os.path.join(tmp_sim_dir, "custom_sim.html")
+                with open(tmp_html_path, "w", encoding="utf-8") as hf:
+                    hf.write(rendered_custom_html)
+                js_init_probe = rf"""
+const fs = require("fs");
+const vm = require("vm");
+const html = fs.readFileSync({json.dumps(tmp_html_path)}, "utf8");
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const elements = new Map();
+function makeEl(id, initProps = {{}}) {{
+  const el = Object.assign({{
+    id, value: "1.25", min: "", max: "", step: "", innerHTML: "", textContent: "",
+    style: {{ setProperty(){{}} }}, dataset: {{}},
+    setAttribute(k, v){{ this[k] = String(v); }}, getAttribute(k){{ return this[k] || ""; }},
+    appendChild(){{}}, remove(){{}},
+    classList: {{ toggle(){{}}, add(){{}}, remove(){{}}, contains(){{ return false; }} }},
+    addEventListener(){{}}, querySelector(){{ return makeEl("child"); }}, querySelectorAll(){{ return []; }},
+    getBoundingClientRect(){{ return {{ width: 640, height: 320, left: 0, top: 0 }}; }}
+  }}, initProps);
+  elements.set(id, el);
+  return el;
+}}
+makeEl("sl-F", {{ min: "2.0", max: "3.69897", step: "0.005", value: "3.0" }});
+makeEl("sl-alpha", {{ min: "1.05", max: "2.10", step: "0.01", value: "1.25" }});
+makeEl("sl-rho0", {{ min: "0.05", max: "0.60", step: "0.01", value: "0.20" }});
+makeEl("sl-phi", {{ min: "0.00", max: "0.45", step: "0.01", value: "0.30" }});
+makeEl("sl-r", {{ min: "0.00", max: "0.88", step: "0.02", value: "0.00" }});
+makeEl("sl-piy", {{ min: "0.05", max: "1.00", step: "0.05", value: "0.25" }});
+makeEl("sl-delta", {{ min: "0.05", max: "1.50", step: "0.05", value: "0.50" }});
+makeEl("sl-nref", {{ min: "40", max: "220", step: "10", value: "100" }});
+const ctx = {{
+  console, HTMLElement: function(){{}}, Math, Number, String, Boolean, Array, Object, JSON,
+  RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+  window: {{ addEventListener(){{}}, innerWidth: 1440 }},
+  document: {{
+    createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelector: (s) => makeEl(s), querySelectorAll(){{ return []; }}, addEventListener(){{}}
+  }}
+}};
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+process.stdout.write(JSON.stringify({{
+  params: ctx.getParams(),
+  desc: elements.get("scenario-desc") ? elements.get("scenario-desc").innerHTML : ""
+}}));
+"""
+                proc_sim = subprocess.run([node_bin, "-e", js_init_probe], cwd=BASE_DIR, capture_output=True, text=True)
+                self.assertEqual(proc_sim.returncode, 0, f"Node simulator init probe failed: {proc_sim.stderr}")
+                sim_init = json.loads(proc_sim.stdout)
+                self.assertAlmostEqual(sim_init["params"]["alpha"], 1.35, places=9)
+                self.assertAlmostEqual(sim_init["params"]["rho0"], 0.25, places=9)
+                self.assertAlmostEqual(sim_init["params"]["r"], 0.30, places=9)
+                self.assertAlmostEqual(sim_init["params"]["delta"], 0.60, places=9)
+                self.assertIn("Active CLI Scenario Configuration", sim_init["desc"])
+
+        # 3. Issue 3: Functional TeX toolchain probe distinguishes broken binaries from functional TeX installations
+        self.assertFalse(s4.probe_functional_latex_toolchain(None, None)[0])
+        with tempfile.TemporaryDirectory() as broken_tex_dir:
+            broken_bin = os.path.join(broken_tex_dir, "broken_tex")
+            with open(broken_bin, "w", encoding="utf-8") as bf:
+                bf.write("#!/bin/sh\nexit 1\n")
+            os.chmod(broken_bin, 0o755)
+            ok_broken, reason_broken = s4.probe_functional_latex_toolchain(broken_bin, broken_bin)
+            self.assertFalse(ok_broken)
+            self.assertIn("failed", reason_broken)
+
+        # 4. Issue 4: Empirical validator rejects fractional/non-positive deal_ids and malformed https:// URLs
+        valid_deals_df = pd.read_csv(empirical.DEALS_CSV_PATH)
+        with tempfile.TemporaryDirectory() as bad_csv_dir:
+            frac_id_df = valid_deals_df.copy()
+            frac_id_df["deal_id"] = frac_id_df["deal_id"].astype(float) + 0.5
+            frac_csv = os.path.join(bad_csv_dir, "frac_id.csv")
+            frac_id_df.to_csv(frac_csv, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(csv_path=frac_csv)
+
+            zero_id_df = valid_deals_df.copy()
+            zero_id_df.loc[0, "deal_id"] = 0
+            zero_csv = os.path.join(bad_csv_dir, "zero_id.csv")
+            zero_id_df.to_csv(zero_csv, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(csv_path=zero_csv)
+
+            for bad_url in (
+                "https://",
+                "https:///path-only",
+                "https://singleword/article",
+                "https://techcrunch.com/has space/article",
+                "https://user:pass@techcrunch.com/article",
+                "https://techcrunch.com:notaport/article",
+                "http://techcrunch.com/article",
+            ):
+                bad_url_df = valid_deals_df.copy()
+                bad_url_df.loc[0, "source_url"] = bad_url
+                bad_url_csv = os.path.join(bad_csv_dir, "bad_url.csv")
+                bad_url_df.to_csv(bad_url_csv, index=False)
+                with self.assertRaises(ValidationError, msg=f"Expected ValidationError for malformed URL {bad_url!r}"):
+                    empirical.load_and_audit_frontier_deals(csv_path=bad_url_csv)
+
+    def test_round6_independent_empirical_validation(self):
+        """Verifies official NVCA 2015-2025 counts (N_2021=1,621), single-round deal disaggregation, and diagnostics."""
+        # 1. Official NVCA 2026 Yearbook US VC fund counts across 2015-2025
+        traj_df, _ = empirical.estimate_historical_nvca_trajectory(n_boot=200, seed=2026)
+        expected_nvca_counts = {
+            "2015": 593,
+            "2016": 636,
+            "2017": 694,
+            "2018": 806,
+            "2019": 802,
+            "2020": 944,
+            "2021": 1621,
+            "2022": 1782,
+            "2023": 1370,
+            "2024": 1019,
+            "2025": 585,
+            "2026-Q1": 172,
+        }
+        actual_counts = {str(r["period"]): int(r["total_funds"]) for _, r in traj_df.iterrows()}
+        self.assertEqual(actual_counts, expected_nvca_counts)
+
+        row_2021 = traj_df[traj_df["period"] == "2021"].iloc[0]
+        row_2025 = traj_df[traj_df["period"] == "2025"].iloc[0]
+        row_q1 = traj_df[traj_df["period"] == "2026-Q1"].iloc[0]
+        self.assertAlmostEqual(float(row_2021["alpha_lorenz"]), 1.6693654139, places=7)
+        self.assertAlmostEqual(float(row_2021["F_star_lorenz_m"]), 601.6667704, places=4)
+        self.assertFalse(bool(row_2021["excluded_from_structural_calibration"]))
+        self.assertFalse(bool(row_2025["excluded_from_structural_calibration"]))
+        self.assertTrue(bool(row_q1["excluded_from_structural_calibration"]))
+
+        # 2. Disaggregated deals CSV & repaired non-404 URLs
+        deals_df, _ = empirical.load_and_audit_frontier_deals()
+        wl_rows = deals_df[deals_df["company"] == "World Labs"]
+        self.assertEqual(sorted(wl_rows["amount_usd_millions"].tolist()), [100.0, 130.0])
+        ref_rows = deals_df[deals_df["company"] == "Reflection AI"]
+        self.assertEqual(sorted(ref_rows["amount_usd_millions"].tolist()), [25.0, 105.0])
+        h_row = deals_df[deals_df["company"] == "H Company"].iloc[0]
+        self.assertEqual(h_row["instrument_type"], "mixed_equity_convertible")
+        self.assertEqual(int(h_row["valuation_missing"]), 1)
+
+        removed_404_urls = {
+            "https://techcrunch.com/2023/08/28/ai-coding-startup-poolside-raises-126m/",
+            "https://magic.dev/blog/series-b",
+            "https://poolside.ai/blog/announcing-our-500m-series-b",
+            "https://techcrunch.com/2025/03/07/ex-deepmind-researchers-raise-130m-for-reflection-ai-to-build-superintelligent-autonomous-coding-systems/",
+        }
+        self.assertTrue(removed_404_urls.isdisjoint(set(deals_df["source_url"].tolist())))
+
+        # 3. Econometric & structural diagnostics (2025 top-10 reconstruction, Pareto vs. Lognormal, Poisson, syndication)
+        diag = empirical.run_independent_empirical_diagnostics(n_pred_sims=4000, seed=2026)
+        top10 = diag["nvca_2025_top10_reconstruction"]
+        self.assertAlmostEqual(top10["top10_sum_usd_m"], 22063.68, places=2)
+        self.assertAlmostEqual(top10["reconstructed_top10_share"], 22063.68 / 67000.0, places=9)
+        self.assertEqual(top10["n_distinct_firms"], 8)
+        self.assertEqual(top10["lightspeed_vehicles_in_top10"], 3)
+
+        dist = diag["distribution_comparison_2025"]
+        self.assertAlmostEqual(dist["full_pareto"]["implied_median_m"], 51.7846107, places=5)
+        self.assertAlmostEqual(dist["lognormal"]["implied_median_m"], 28.1553527, places=5)
+        self.assertAlmostEqual(dist["upper_tail_pareto_buckets_2025"]["local_alpha_250_to_500m"], 1.412975, places=5)
+        self.assertAlmostEqual(dist["upper_tail_pareto_buckets_2025"]["local_alpha_500_to_1000m"], 1.599462, places=5)
+
+        p1bn = diag["poisson_stochastic_availability"]["$1bn"]
+        p2bn = diag["poisson_stochastic_availability"]["$2bn"]
+        self.assertAlmostEqual(p1bn["poisson_expected_neff"], 2.7855647, places=5)
+        self.assertAlmostEqual(p2bn["poisson_expected_neff"], 1.6740383, places=5)
+        self.assertAlmostEqual(p2bn["prob_zero_allocators_pct"], 9.4010009, places=5)
+
+        tid = diag["threshold_identification_and_syndication"]
+        self.assertAlmostEqual(tid["F_star_syndicate_c5_gamma07_millions"], 3844.9619016, places=4)
+        self.assertAlmostEqual(tid["table_BI_full_grid_min_millions"], 192.4167449, places=4)
+        self.assertAlmostEqual(tid["table_BI_full_grid_max_millions"], 6579.3322466, places=4)
 
 
 if __name__ == "__main__":

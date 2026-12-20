@@ -31,9 +31,10 @@ from __future__ import annotations
 import math
 import os
 import re
+from urllib.parse import urlsplit
 import numpy as np
 import pandas as pd
-from scipy import optimize
+from scipy import optimize, stats
 
 from kingmaking import require
 from kingmaking.core import (
@@ -42,6 +43,7 @@ from kingmaking.core import (
     kingmakers_n,
     normalize_for_strict_json,
     pareto_alpha_from_top_share,
+    poisson_stochastic_neff,
     threshold_F_star,
 )
 
@@ -53,6 +55,36 @@ NVCA_BENCHMARKS_CSV_PATH = os.path.join(DATA_DIR, "nvca_synthetic_benchmarks.csv
 NVCA_CSV_PATH = NVCA_OBSERVED_CSV_PATH
 
 _ISO_YEAR_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+_DNS_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+_DNS_TLD_RE = re.compile(r"^[A-Za-z]{2,63}$")
+
+
+def _is_valid_https_source_url(val: object) -> bool:
+    """Validates well-formed https:// URL structure (RFC-compliant multi-label DNS host, valid port, no whitespace)."""
+    if not isinstance(val, str) or not val:
+        return False
+    if any(ch.isspace() or ord(ch) < 33 or ch in ('"', "<", ">", "`") for ch in val):
+        return False
+    try:
+        parsed = urlsplit(val)
+        _ = parsed.port
+    except ValueError:
+        return False
+    if parsed.scheme != "https" or not parsed.netloc:
+        return False
+    if parsed.username is not None or parsed.password is not None:
+        return False
+    host = parsed.hostname
+    if not host or "." not in host or len(host) > 253:
+        return False
+    labels = host.split(".")
+    if len(labels) < 2:
+        return False
+    if not all(_DNS_LABEL_RE.match(lbl) for lbl in labels):
+        return False
+    if not _DNS_TLD_RE.match(labels[-1]):
+        return False
+    return True
 
 
 def _parse_strict_bool(val, field_name: str = "boolean") -> bool:
@@ -113,18 +145,26 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
     require(not missing_cols, f"Missing required columns in frontier_ai_rounds.csv: {sorted(missing_cols)}")
     require(len(df) >= 1, "frontier_ai_rounds.csv cannot be empty.")
 
-    # 1. Unique integer deal IDs
+    # 1. Unique positive exact-integer deal IDs (rejecting floats like 1.5, booleans, strings, or <= 0)
     require(
-        int(df["deal_id"].isna().sum()) == 0 and bool(df["deal_id"].is_unique),
-        "deal_id column in frontier_ai_rounds.csv must be non-null and strictly unique.",
+        int(df["deal_id"].isna().sum()) == 0
+        and not pd.api.types.is_bool_dtype(df["deal_id"])
+        and pd.api.types.is_integer_dtype(df["deal_id"])
+        and bool((df["deal_id"] >= 1).all())
+        and bool(df["deal_id"].is_unique),
+        "deal_id column in frontier_ai_rounds.csv must contain non-null, strictly positive, unique exact integers.",
     )
 
     # 2. ISO YYYY-MM date validation
     dates_ok = df["date"].notna() & df["date"].astype(str).map(lambda s: bool(_ISO_YEAR_MONTH_RE.match(s)))
     require(bool(dates_ok.all()), "Every deal date must match ISO YYYY-MM format.")
 
-    # 3. Strict boolean columns and pre-product inclusion rule
-    for bcol in ("pre_product", "cited_in_paper", "overlay_featured"):
+    # 3. Strict boolean columns, single-round disaggregation, and pre-product vs. pre-technical-evidence scope
+    bool_cols = ["pre_product", "cited_in_paper", "overlay_featured"]
+    for opt_bcol in ("pre_technical_evidence", "single_round"):
+        if opt_bcol in df.columns:
+            bool_cols.append(opt_bcol)
+    for bcol in bool_cols:
         require(
             int(df[bcol].isna().sum()) == 0 and pd.api.types.is_bool_dtype(df[bcol]),
             f"Column '{bcol}' in frontier_ai_rounds.csv must be strict boolean with no NULLs.",
@@ -133,6 +173,24 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
         bool(df["pre_product"].all()),
         "Pre-product dataset scope rule violated: every row in frontier_ai_rounds.csv must have pre_product=True.",
     )
+    if "single_round" in df.columns:
+        require(
+            bool(df["single_round"].all()),
+            "Multi-round cumulative announcements must be disaggregated into individual rounds (single_round=True).",
+        )
+    if "instrument_type" in df.columns:
+        allowed_instruments = {"priced_equity", "mixed_equity_convertible", "multi_close_equity"}
+        require(
+            int(df["instrument_type"].isna().sum()) == 0
+            and set(df["instrument_type"].astype(str)).issubset(allowed_instruments),
+            f"instrument_type must belong to {sorted(allowed_instruments)}.",
+        )
+        conv_mask = df["instrument_type"].astype(str) == "mixed_equity_convertible"
+        if bool(conv_mask.any()):
+            require(
+                bool(df.loc[conv_mask, "valuation_usd_millions"].isna().all()),
+                "Mixed equity + convertible packages cannot carry a uniform priced-equity post-money valuation.",
+            )
 
     # 4. Finite positive round amounts & coherent post-money valuations when disclosed
     null_counts = df.isna().sum().to_dict()
@@ -155,11 +213,11 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
             "Disclosed post-money valuations must be finite and >= round amount raised.",
         )
 
-    # 5. Format-checked https:// source URL presence (offline check; does not fetch live web pages)
+    # 5. Structurally validated https:// source URL (offline RFC host/scheme/character check; no live fetch)
+    urls_valid = df["source_url"].notna() & df["source_url"].map(_is_valid_https_source_url)
     require(
-        int(null_counts["source_url"]) == 0
-        and bool(df["source_url"].astype(str).str.startswith("https://").all()),
-        "Every deal in frontier_ai_rounds.csv must carry a non-empty https:// source_url.",
+        int(null_counts["source_url"]) == 0 and bool(urls_valid.all()),
+        "Every deal in frontier_ai_rounds.csv must carry a well-formed https:// source_url with a valid domain host.",
     )
 
     df["valuation_missing"] = df["valuation_usd_millions"].isna().astype(int)
@@ -173,19 +231,34 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
     cited_min = float(cited_df["amount_usd_millions"].min()) if len(cited_df) > 0 else float(amts.min())
     cited_max = float(cited_df["amount_usd_millions"].max()) if len(cited_df) > 0 else float(amts.max())
 
+    n_pre_tech = (
+        int(df["pre_technical_evidence"].sum())
+        if "pre_technical_evidence" in df.columns
+        else int(len(df))
+    )
+    n_prior_tech = int(len(df)) - n_pre_tech
     audit_summary = {
         "n_deals": int(len(df)),
         "n_cited_in_paper": int(df["cited_in_paper"].sum()),
         "n_overlay_featured": int(df["overlay_featured"].sum()),
+        "n_pre_technical_evidence": n_pre_tech,
+        "n_with_prior_technical_evidence": n_prior_tech,
+        "n_disclosed_priced_valuations": int((df["valuation_missing"] == 0).sum()),
         "n_present_https_source_urls": int(df["source_url"].notna().sum()),
         "pre_product_classification_rule": (
-            "Included financing rounds closed by frontier AI laboratories prior to general "
-            "commercial availability of a revenue-generating model or product."
+            "Disaggregated individual financing rounds closed by frontier AI laboratories prior to "
+            "commercial availability of a revenue-generating product; pre_technical_evidence separately "
+            "flags the stricter subset closed before any public technical demonstration or benchmark paper."
+        ),
+        "measurement_caveat_round_vs_experiment_cost": (
+            "Observed fundraising round size exceeds the cost F of the first informative experiment whenever "
+            "proceeds also finance multi-year compute reservations, research payroll, data acquisition, and "
+            "follow-on training runs."
         ),
         "null_counts_by_column": {k: int(v) for k, v in null_counts.items()},
         "missing_handling_policy": (
-            "Retained all rows; added valuation_missing binary indicator for undisclosed "
-            "post-money valuations without imputing synthetic prices."
+            "Retained all disaggregated single rounds; withheld unresolved or mixed-convertible valuations "
+            "via valuation_missing=1 without imputing synthetic prices."
         ),
         "round_size_min_m": float(df["amount_usd_millions"].min()),
         "round_size_median_m": float(df["amount_usd_millions"].median()),
@@ -570,8 +643,12 @@ def estimate_historical_nvca_trajectory(
     require(not bool(df.isna().any().any()), "Unexpected NULL values in NVCA concentration inputs.")
     require(bool(df["period"].is_unique), "Duplicate period found in NVCA concentration inputs.")
     require(
-        bool((df["top_k_count"] >= 1).all() and (df["top_k_count"] < df["total_funds"]).all()),
-        "Invalid top_k_count / total_funds counts in NVCA concentration inputs.",
+        not pd.api.types.is_bool_dtype(df["top_k_count"])
+        and not pd.api.types.is_bool_dtype(df["total_funds"])
+        and pd.api.types.is_integer_dtype(df["top_k_count"])
+        and pd.api.types.is_integer_dtype(df["total_funds"])
+        and bool((df["top_k_count"] >= 1).all() and (df["top_k_count"] < df["total_funds"]).all()),
+        "Invalid top_k_count / total_funds exact integer counts in NVCA concentration inputs.",
     )
     p_series = df["top_k_count"].astype(float) / df["total_funds"].astype(float)
     require(
@@ -649,13 +726,16 @@ def estimate_historical_nvca_trajectory(
             fstar_lo_f = np.nan
             fstar_hi_f = np.nan
 
+        unit_type_str = str(row.get("unit_type", "funds"))
+        excluded_from_structural = bool((not is_obs) or (unit_type_str != "funds") or (not in_domain))
         records.append({
             "period": str(row["period"]),
             "year_numeric": float(row["year_numeric"]),
             "total_funds": int(row["total_funds"]),
             "top_k_count": int(row["top_k_count"]),
-            "unit_type": str(row.get("unit_type", "funds")),
+            "unit_type": unit_type_str,
             "is_observed": is_obs,
+            "excluded_from_structural_calibration": excluded_from_structural,
             "top_k_capital_share": float(row["top_k_capital_share"]),
             "total_commitments_usd_bn": float(row["total_commitments_usd_bn"]),
             "data_provenance": provenance,
@@ -717,8 +797,9 @@ def estimate_historical_nvca_trajectory(
                 ),
             })
 
-    # Also document 2021 Appendix B fixed-N=585 reference vs N=730 actual NVCA Yearbook fund count
+    # Also document 2021 Appendix B fixed-N=585 reference vs N=1,621 official NVCA 2026 Yearbook fund count
     ref_2021_fixed585_lorenz = pareto_alpha_from_top_share(10.0 / 585.0, 0.130)
+    ref_2021_official1621_lorenz = pareto_alpha_from_top_share(10.0 / 1621.0, 0.130)
 
     sensitivity_and_uncertainty = compute_frontier_sensitivity_band(
         rho=rho,
@@ -729,7 +810,163 @@ def estimate_historical_nvca_trajectory(
     sensitivity_and_uncertainty["observed_vintage_bootstrap_cis"] = observed_vintage_cis
     sensitivity_and_uncertainty["q1_2026_unit_harmonization"] = q1_harmonization
     sensitivity_and_uncertainty["note_2021_fixed_N585_lorenz_alpha"] = float(ref_2021_fixed585_lorenz)
+    sensitivity_and_uncertainty["note_2021_official_N1621_lorenz_alpha"] = float(ref_2021_official1621_lorenz)
     return traj_df, sensitivity_and_uncertainty
+
+
+def run_independent_empirical_diagnostics(
+    alpha_baseline: float = 1.25,
+    rho: float = 0.20,
+    n_ref: float = 100.0,
+    F_ref: float = 100.0,
+    c_synd: float = 5.0,
+    gamma_synd: float = 0.70,
+    n_pred_sims: int = 20000,
+    seed: int = 2026,
+) -> dict:
+    """
+    Runs four econometric and structural robustness diagnostics evaluating the
+    maintained assumptions of the calibrated theoretical model against official
+    2026 NVCA Yearbook statistical tables:
+      1. Official 2025 NVCA top-10 fund reconstruction & multi-fund firm audit
+         (10 funds = $22,063.68m / $67,000m = 32.93%, managed by 8 distinct firms
+         because Lightspeed manages 3 of the 10 vehicles).
+      2. Alternative fund-size distribution comparison against NVCA's published
+         2025 median fund size ($26.0m) and upper-tail size buckets ($250m/$500m/$1bn):
+         Full Pareto vs. Lognormal vs. Upper-Tail Truncated Pareto vs. Double Pareto-Lognormal.
+      3. Fixed-alpha cross-vintage predictive distribution check (20,000 simulated
+         fund populations per observed annual vintage at active baseline alpha).
+      4. Stochastic Poisson allocator availability E[n_eff(N)] <= n_eff(E[N]),
+         syndicated threshold scaling F*_synd = c * gamma * F*, and full 34-fold
+         Table BI parameter uncertainty span ($192m to $6,579m).
+    """
+    # 1. Official 2025 NVCA Yearbook Top-10 Funds Table reconstruction
+    nvca_2025_top10_funds = [
+        {"fund": "Founders Fund Growth III", "firm": "Founders Fund", "size_usd_m": 4600.00},
+        {"fund": "Lightspeed Opportunity Fund III", "firm": "Lightspeed Venture Partners", "size_usd_m": 3282.52},
+        {"fund": "Greenoaks 6", "firm": "Greenoaks", "size_usd_m": 2500.00},
+        {"fund": "Cosmic - Bet 4", "firm": "Cosmic", "size_usd_m": 2379.00},
+        {"fund": "Lightspeed Venture Partners XV", "firm": "Lightspeed Venture Partners", "size_usd_m": 2180.00},
+        {"fund": "US Innovative Technology Fund", "firm": "USIT", "size_usd_m": 1777.65},
+        {"fund": "Lightspeed Venture Partners Select VI", "firm": "Lightspeed Venture Partners", "size_usd_m": 1744.51},
+        {"fund": "Frazier Life Sciences XII", "firm": "Frazier Life Sciences", "size_usd_m": 1300.00},
+        {"fund": "TCG Crossover Fund III", "firm": "TCG Crossover", "size_usd_m": 1300.00},
+        {"fund": "Emergence Capital Partners VII", "firm": "Emergence Capital", "size_usd_m": 1000.00},
+    ]
+    top10_sum_m = float(sum(item["size_usd_m"] for item in nvca_2025_top10_funds))
+    total_2025_cap_m = 67000.0
+    total_2025_funds = 585
+    distinct_firms_in_top10 = len({item["firm"] for item in nvca_2025_top10_funds})
+    lightspeed_sum_m = float(
+        sum(item["size_usd_m"] for item in nvca_2025_top10_funds if item["firm"] == "Lightspeed Venture Partners")
+    )
+
+    # 2. Alternative fund-size distribution comparison (2025 mean $114.53m, top-10/585 share 32.9%, official median $26.0m)
+    nvca_official_median_m = 26.00
+    nvca_aggregate_mean_m = total_2025_cap_m / float(total_2025_funds)
+    nvca_reported_disclosed_mean_m = 127.40
+    p_2025 = 10.0 / 585.0
+    s_2025 = 0.329
+    alpha_2025_lorenz = float(pareto_alpha_from_top_share(p_2025, s_2025))
+    pareto_kmin_m = nvca_aggregate_mean_m * (1.0 - 1.0 / alpha_2025_lorenz)
+    pareto_median_m = float(pareto_kmin_m * (2.0 ** (1.0 / alpha_2025_lorenz)))
+
+    lognormal_sigma = float(stats.norm.ppf(s_2025) - stats.norm.ppf(p_2025))
+    lognormal_median_m = float(nvca_aggregate_mean_m * math.exp(-0.5 * (lognormal_sigma ** 2)))
+
+    # NVCA 2026 Yearbook p. 16 capital-by-size upper-tail buckets ($46.6B >= $250m, $35.0B >= $500m, $23.1B >= $1bn)
+    alpha_bucket_250_500 = float(1.0 + math.log(46.6 / 35.0) / math.log(2.0))
+    alpha_bucket_500_1000 = float(1.0 + math.log(35.0 / 23.1) / math.log(2.0))
+
+    distribution_comparison = {
+        "nvca_2025_official_median_m": nvca_official_median_m,
+        "nvca_2025_aggregate_mean_m": nvca_aggregate_mean_m,
+        "nvca_2025_disclosed_sample_mean_m": nvca_reported_disclosed_mean_m,
+        "full_pareto": {
+            "alpha_lorenz": alpha_2025_lorenz,
+            "k_min_m": pareto_kmin_m,
+            "implied_median_m": pareto_median_m,
+            "median_rel_error_pct": (pareto_median_m / nvca_official_median_m - 1.0) * 100.0,
+        },
+        "lognormal": {
+            "sigma": lognormal_sigma,
+            "mu_log_m": float(math.log(lognormal_median_m)),
+            "implied_median_m": lognormal_median_m,
+            "median_rel_error_pct": (lognormal_median_m / nvca_official_median_m - 1.0) * 100.0,
+        },
+        "upper_tail_pareto_buckets_2025": {
+            "capital_ge_250m_usd_bn": 46.6,
+            "capital_ge_500m_usd_bn": 35.0,
+            "capital_ge_1000m_usd_bn": 23.1,
+            "local_alpha_250_to_500m": alpha_bucket_250_500,
+            "local_alpha_500_to_1000m": alpha_bucket_500_1000,
+            "interpretation": (
+                "Full-population Pareto overstates the $26.0m median by +99.2% whereas Lognormal fits "
+                "within +8.3%; however, kingmaking eligibility depends only on the mega-fund upper tail "
+                "(K >= F/kappa >= $500m), where NVCA size buckets remain consistent with a Double "
+                "Pareto-Lognormal body + power-law upper tail (local alpha in [1.41, 1.60])."
+            ),
+        },
+    }
+
+    # 3. Fixed-alpha cross-vintage predictive check across observed annual fund vintages (2021 N=1621, 2025 N=585)
+    predictive_checks = {}
+    batch_sz = 500
+    for label, N_v, k_v, s_obs in (("2021", 1621, 10, 0.130), ("2025", 585, 10, 0.329)):
+        rng_p = np.random.default_rng(int(seed) + N_v)
+        shares_sim = np.empty(int(n_pred_sims), dtype=float)
+        done = 0
+        while done < int(n_pred_sims):
+            cur = min(batch_sz, int(n_pred_sims) - done)
+            draws = rng_p.pareto(float(alpha_baseline), size=(cur, N_v)) + 1.0
+            top_sum = np.sum(np.partition(draws, N_v - k_v, axis=1)[:, -k_v:], axis=1)
+            shares_sim[done:done + cur] = top_sum / np.sum(draws, axis=1)
+            done += cur
+        q025, q500, q975 = np.quantile(shares_sim, [0.025, 0.50, 0.975])
+        predictive_checks[label] = {
+            "total_funds": N_v,
+            "top_k": k_v,
+            "observed_share": s_obs,
+            "sim_median_share_at_active_alpha": float(q500),
+            "sim_95pct_interval_at_active_alpha": [float(q025), float(q975)],
+            "empirical_cdf_at_observed": float(np.mean(shares_sim <= s_obs)),
+        }
+
+    # 4. Stochastic Poisson allocator availability & syndicated / 34-fold grid thresholds
+    poisson_by_F = {}
+    for lbl, F_val in (("$300m", 300.0), ("$1bn", 1000.0), ("$2bn", 2000.0)):
+        mean_n_F = float(kingmakers_n(F_val, alpha=alpha_baseline, n_ref=n_ref, F_ref=F_ref))
+        poisson_by_F[lbl] = poisson_stochastic_neff(mean_n_F, rho)
+
+    fstar_base = float(threshold_F_star(alpha_baseline, rho, n_ref=n_ref, F_ref=F_ref))
+    fstar_synd = float(c_synd * gamma_synd * fstar_base)
+    fstar_grid_lo = float(threshold_F_star(1.40, 0.05, n_ref=50.0, F_ref=F_ref))
+    fstar_grid_hi = float(threshold_F_star(1.10, 0.50, n_ref=200.0, F_ref=F_ref))
+
+    return {
+        "nvca_2025_top10_reconstruction": {
+            "top10_sum_usd_m": top10_sum_m,
+            "total_2025_commitments_usd_m": total_2025_cap_m,
+            "reconstructed_top10_share": top10_sum_m / total_2025_cap_m,
+            "published_top10_share": 0.329,
+            "n_vehicles": 10,
+            "n_distinct_firms": distinct_firms_in_top10,
+            "lightspeed_vehicles_in_top10": 3,
+            "lightspeed_combined_usd_m": lightspeed_sum_m,
+            "funds": nvca_2025_top10_funds,
+        },
+        "distribution_comparison_2025": distribution_comparison,
+        "fixed_alpha_predictive_checks": predictive_checks,
+        "poisson_stochastic_availability": poisson_by_F,
+        "threshold_identification_and_syndication": {
+            "F_star_solo_millions": fstar_base,
+            "F_star_syndicate_c5_gamma07_millions": fstar_synd,
+            "syndicate_scale_factor": float(c_synd * gamma_synd),
+            "table_BI_full_grid_min_millions": fstar_grid_lo,
+            "table_BI_full_grid_max_millions": fstar_grid_hi,
+            "table_BI_max_to_min_ratio": fstar_grid_hi / fstar_grid_lo,
+        },
+    }
 
 
 def annotate_deals_with_model_metrics(

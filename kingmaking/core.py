@@ -14,7 +14,7 @@ from typing import Any, Iterator, List, Optional
 
 import numpy as np
 import pandas as pd
-from scipy import optimize
+from scipy import optimize, stats
 
 try:
     import fcntl
@@ -443,6 +443,39 @@ def threshold_F_star(alpha, rho, n_ref=100.0, F_ref=100.0):
     return _scalar_or_array(Fref_arr * (nref_arr * rho_arr) ** (1.0 / a_arr))
 
 
+def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
+    """
+    Evaluates expected effective judgments E_{N ~ Poisson(mean_n)}[n_eff(N, rho)]
+    with n_eff(0, rho) = 0, quantifying the Jensen's-inequality concavity gap
+    relative to the deterministic plug-in formula n_eff(E[N], rho) when few
+    eligible allocators remain, together with Pr(N = 0) = exp(-mean_n).
+    """
+    lam = float(_as_finite_float_array(mean_n, "mean_n"))
+    rv = float(_as_finite_float_array(rho, "rho"))
+    require(lam > 0.0, f"mean_n must be > 0, got {lam}.")
+    require(0.0 <= rv <= 1.0, f"rho must lie in [0, 1], got {rv}.")
+
+    plugin = float(effective_judgments(lam, rv))
+    prob_zero = float(math.exp(-lam))
+    k_max = max(64, int(math.ceil(lam + 14.0 * math.sqrt(lam) + 30.0)))
+    ks = np.arange(1, k_max + 1, dtype=float)
+    pmf = stats.poisson.pmf(ks, mu=lam)
+    neff_k = ks / (1.0 + (ks - 1.0) * rv)
+    exp_neff = float(np.sum(pmf * neff_k))
+    require(
+        exp_neff <= plugin + 1e-12,
+        f"Jensen inequality violated in poisson_stochastic_neff: E[n_eff]={exp_neff} > n_eff(E[N])={plugin}.",
+    )
+    return {
+        "mean_n": lam,
+        "prob_zero_allocators": prob_zero,
+        "prob_zero_allocators_pct": prob_zero * 100.0,
+        "plugin_neff": plugin,
+        "poisson_expected_neff": exp_neff,
+        "jensen_reduction_pct": (1.0 - exp_neff / max(plugin, 1e-15)) * 100.0,
+    }
+
+
 def required_precision_ratio_few_vs_many(n_C, n_D, rho):
     """Corollary 1, Equation (8): Minimum ratio pi_C / pi_D for n_C to beat n_D."""
     nC_arr = _as_finite_float_array(n_C, "n_C")
@@ -662,8 +695,9 @@ def compute_table_1(
         share_vals = [neff / ceiling for neff in neff_vals]
         elast_vals = [abs(float(elasticity_effective_judgments(n, rho, alpha))) for n in n_vals]
 
+        alpha_label = f"{alpha:.2f}" if abs(alpha - round(alpha, 2)) <= 1e-9 else f"{alpha:.12g}"
         rows.append({
-            "alpha": f"{alpha:.2f}",
+            "alpha": alpha_label,
             "Metric": "Kingmakers, n(F)",
             "$100m": f"{n_vals[0]:.1f}",
             "$300m": f"{n_vals[1]:.1f}",
