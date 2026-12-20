@@ -62,12 +62,17 @@ def _featured_deal_points(deals_csv_path: str | None = None):
         (1000.0, "SSI ($1bn)"),
         (2000.0, "SSI / TML ($2bn)"),
     ]
-    csv_amounts = set(np.round(deals_df["amount_usd_millions"].to_numpy(dtype=float), 1))
+    single_deals_df = deals_df[deals_df["single_round"]].copy()
+    csv_amounts = set(np.round(single_deals_df["amount_usd_millions"].to_numpy(dtype=float), 1))
     landmarks = [(amt, lbl) for amt, lbl in canonical_landmarks if round(amt, 1) in csv_amounts]
     if not landmarks:
-        feat_df = deals_df[deals_df["overlay_featured"]] if "overlay_featured" in deals_df.columns else deals_df
+        feat_df = (
+            single_deals_df[single_deals_df["overlay_featured"]]
+            if "overlay_featured" in single_deals_df.columns
+            else single_deals_df
+        )
         if len(feat_df) == 0:
-            feat_df = deals_df
+            feat_df = single_deals_df
         seen_amts: set[float] = set()
         for _, row in feat_df.sort_values("amount_usd_millions").iterrows():
             amt_val = float(row["amount_usd_millions"])
@@ -283,7 +288,7 @@ def generate_figure2(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
 
     if show_overlays:
         deals_df, _, _ = _featured_deal_points()
-        deal_F = deals_df["amount_usd_millions"].to_numpy(dtype=float)
+        deal_F = deals_df.loc[deals_df["single_round"], "amount_usd_millions"].to_numpy(dtype=float)
         deal_F = deal_F[(deal_F >= F_min) & (deal_F <= F_max)]
         deal_n = kingmakers_n(deal_F, alpha=alpha, n_ref=cfg.n_ref, F_ref=cfg.F_ref)
         ax1.scatter(

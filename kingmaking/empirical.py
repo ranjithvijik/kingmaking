@@ -192,6 +192,7 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
     allowed_evidence_status = {
         "none_disclosed_pre_round",
         "partner_or_private_testing_reported",
+        "public_model_announcement_pre_round",
         "public_demo_or_paper_pre_round",
     }
     require(
@@ -264,11 +265,15 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
 
     single_df = df[df["single_round"]].copy()
     single_amts = single_df["amount_usd_millions"].to_numpy(dtype=float)
+    strict_pre_df = single_df[single_df["pre_technical_evidence"]].copy()
     n_single = int(len(single_df))
     n_quarantined = int(len(df) - n_single)
     n_single_pre_tech = int(single_df["pre_technical_evidence"].sum())
     n_single_partner_test = int(
         (single_df["technical_evidence_status"].astype(str) == "partner_or_private_testing_reported").sum()
+    )
+    n_single_model_ann = int(
+        (single_df["technical_evidence_status"].astype(str) == "public_model_announcement_pre_round").sum()
     )
     n_single_public_demo = int(
         (single_df["technical_evidence_status"].astype(str) == "public_demo_or_paper_pre_round").sum()
@@ -277,17 +282,20 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
         "n_deals": int(len(df)),
         "n_verified_single_rounds": n_single,
         "n_quarantined_multi_round": n_quarantined,
+        "n_distinct_companies_single_round": int(single_df["company"].nunique()),
+        "n_distinct_companies_strict_pre_tech": int(strict_pre_df["company"].nunique()),
         "n_cited_in_paper": int(df["cited_in_paper"].sum()),
         "n_overlay_featured": int(single_df["overlay_featured"].sum()),
         "n_pre_technical_evidence": n_single_pre_tech,
         "n_with_partner_or_private_testing": n_single_partner_test,
+        "n_with_public_model_announcement": n_single_model_ann,
         "n_with_public_demo_or_paper": n_single_public_demo,
-        "n_with_prior_technical_evidence": n_single_partner_test + n_single_public_demo,
+        "n_with_prior_technical_evidence": n_single_partner_test + n_single_model_ann + n_single_public_demo,
         "n_disclosed_priced_valuations": int((single_df["valuation_missing"] == 0).sum()),
         "n_present_https_source_urls": int(df["source_url"].notna().sum()),
         "pre_product_classification_rule": (
             "Records pre-commercial frontier AI financings with mandatory single_round, instrument_type, "
-            "date_precision, and 3-level technical_evidence_status fields; combined multi-tranche "
+            "date_precision, and 4-level technical_evidence_status fields; combined multi-tranche "
             "announcements (single_round=False) are quarantined from single-round summary estimates."
         ),
         "measurement_caveat_round_vs_experiment_cost": (
@@ -302,6 +310,9 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
         ),
         "round_size_min_m": float(np.min(single_amts)),
         "round_size_median_m": float(np.median(single_amts)),
+        "strict_pre_tech_round_size_median_m": (
+            float(strict_pre_df["amount_usd_millions"].median()) if len(strict_pre_df) > 0 else float("nan")
+        ),
         "round_size_max_m": float(np.max(single_amts)),
         "cited_round_size_min_m": cited_min,
         "cited_round_size_max_m": cited_max,

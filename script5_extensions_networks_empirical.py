@@ -579,20 +579,27 @@ def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
         label="True pre-funding winner funded (%)",
         zorder=3,
     )
+    f_boost_lbl = f"{cfg.funding_boost_sigma:g}"
     ax1.plot(
         cohorts,
         spw["apparent_expost_winner_pct"],
         color=COL_GREEN,
         linestyle=LS_DOTTED,
         linewidth=2.2,
-        label=r"Apparent ex-post winner ($+1\sigma_q$ boost, %)",
+        label=rf"Apparent ex-post winner ($+{f_boost_lbl}\sigma_q$ boost, %)",
         zorder=3,
     )
+    is_boundary_zero = spw.get("equilibrium_regime") == "boundary_zero"
+    steady_lbl = (
+        rf"boundary steady state $\rho^* = {spw['rho_star']:.2f}$"
+        if is_boundary_zero
+        else rf"steady state $\rho^* = {spw['rho_star'] * 100.0:.1f}\%$"
+    )
     ax1.axhline(spw["rho_star"] * 100.0, color=COL_BLUE, linestyle=LS_DOTTED, linewidth=1.0, alpha=0.75)
-    ax1.text(0.4, spw["rho_star"] * 100.0 + 2.2, rf"steady state $\rho^* = {spw['rho_star']:.2f}$", fontsize=8.3, color=COL_BLUE)
+    ax1.text(0.4, spw["rho_star"] * 100.0 + 2.2, steady_lbl, fontsize=8.3, color=COL_BLUE)
 
     ax1.set_xlim(0, cohorts[-1])
-    ax1.set_ylim(5.0, 102.0)
+    ax1.set_ylim(0.0 if (is_boundary_zero or min(spw["rho_path"]) * 100.0 < 6.0) else 5.0, 102.0)
     ax1.set_xlabel(r"Laboratory spawning generation, $t$")
     ax1.set_ylabel("Percentage (%)")
     ax1.set_title("(a) Dynamic spawning & self-fulfilling consensus", loc="left", pad=8)

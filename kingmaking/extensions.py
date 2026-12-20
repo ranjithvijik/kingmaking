@@ -379,6 +379,7 @@ def simulate_dynamic_spawning_and_self_fulfilling(
     n_sims: int = 20000,
     batch_size: int = 5000,
     seed: int = 2026,
+    allow_headcount_adjustment: bool = False,
 ) -> dict:
     """
     Simulates multi-cohort dynamics t = 0..T_cohorts under:
@@ -387,28 +388,57 @@ def simulate_dynamic_spawning_and_self_fulfilling(
       (b) Self-Fulfilling Feedback ("When money makes winners"): funded labs receive
           +funding_boost_sigma * sigma_q ex-post capability boost.
 
-    Automatically adjusts (n_eff_spawn) if user scenario sets r close to 1 or n small so
-    the interior spawning regime remains well-defined, and batches Monte Carlo draws safely.
+    Preserves the exact requested headcount ``n`` by default (``allow_headcount_adjustment=False``):
+      - When ``eta_spawn * n > delta_y * (1 - r)`` (with ``eta_spawn < delta_y``), the unique
+        positive interior fixed point ``pi_y* > 0`` (Eq. 19) is globally attracting.
+      - When ``eta_spawn * n <= delta_y * (1 - r)``, the requested parameterization lies in the
+        boundary-decay regime (``equilibrium_regime = "boundary_zero"``) where ``pi_{y,t} -> 0``
+        and ``rho_t -> 0`` without inflating ``n``.
+      - If ``allow_headcount_adjustment=True`` is explicitly requested and ``n <= n_crit``,
+        an opt-in interior illustration at ``1.15 * n_crit`` is simulated instead.
     """
     require(1 <= m < M and M >= 2, f"Require 1 <= m < M, got m={m}, M={M}.")
     require(n_sims >= 1 and batch_size >= 1, "n_sims and batch_size must be >= 1.")
+    n_req = float(n)
+    require(math.isfinite(n_req) and n_req > 0.0, f"n must be finite and > 0, got {n}.")
+    require(0.0 < float(eta_spawn) < float(delta_y) < 1.0, "Require 0 < eta_spawn < delta_y < 1.")
     u = 1.0 - float(r)
-    # Ensure spawning threshold (1-r)/n < eta_spawn / delta_y holds even in extreme small-n scenarios
-    n_spawn = max(float(n), (delta_y * u / eta_spawn) * 1.15)
-    pi_y_star = dynamic_spawning_steady_state_pi_y(n=n_spawn, pi_p=pi_p, r=r, delta_y=delta_y, eta_spawn=eta_spawn)
-    rho_star = float(equilibrium_rho(pi_y_star, pi_p, r))
+    require(u > 0.0, f"Require r < 1 so u = 1 - r > 0, got r={r}.")
+
+    n_crit = (float(delta_y) * u) / float(eta_spawn)
+    has_requested_interior = bool(float(eta_spawn) * n_req > float(delta_y) * u)
+
+    if has_requested_interior:
+        n_spawn = n_req
+        equilibrium_regime = "interior_positive"
+        pi_y_star = dynamic_spawning_steady_state_pi_y(
+            n=n_spawn, pi_p=pi_p, r=r, delta_y=delta_y, eta_spawn=eta_spawn
+        )
+        rho_star = float(equilibrium_rho(pi_y_star, pi_p, r))
+    elif allow_headcount_adjustment:
+        n_spawn = n_crit * 1.15
+        equilibrium_regime = "adjusted_interior_opt_in"
+        pi_y_star = dynamic_spawning_steady_state_pi_y(
+            n=n_spawn, pi_p=pi_p, r=r, delta_y=delta_y, eta_spawn=eta_spawn
+        )
+        rho_star = float(equilibrium_rho(pi_y_star, pi_p, r))
+    else:
+        n_spawn = n_req
+        equilibrium_regime = "boundary_zero"
+        pi_y_star = 0.0
+        rho_star = 0.0
 
     cohorts = list(range(T_cohorts + 1))
     pi_y_path = [float(pi_y_0)]
     for _ in range(T_cohorts):
         cur = pi_y_path[-1]
-        om = float(beauty_contest_weight(cur, pi_p, r))
-        Pi_cur = float(precision_valuation(n_spawn, cur, pi_p, r))
+        om = float(beauty_contest_weight(cur, pi_p, r)) if cur > 0.0 else 0.0
+        Pi_cur = float(precision_valuation(n_spawn, cur, pi_p, r)) if cur > 0.0 else float(n_spawn * pi_p)
         nxt = (1.0 - delta_y) * cur + eta_spawn * om * Pi_cur
-        pi_y_path.append(float(nxt))
+        pi_y_path.append(float(max(0.0, nxt)))
 
-    rho_path = [float(equilibrium_rho(py, pi_p, r)) for py in pi_y_path]
-    Pi_path = [float(precision_valuation(n_spawn, py, pi_p, r)) for py in pi_y_path]
+    rho_path = [float(equilibrium_rho(py, pi_p, r)) if py > 0.0 else 0.0 for py in pi_y_path]
+    Pi_path = [float(precision_valuation(n_spawn, py, pi_p, r)) if py > 0.0 else float(n_spawn * pi_p) for py in pi_y_path]
     true_win_path = [float(exact_prob_winner_funded(P_val, m=m, M=M) * 100.0) for P_val in Pi_path]
 
     rng = np.random.default_rng(seed)
@@ -433,14 +463,18 @@ def simulate_dynamic_spawning_and_self_fulfilling(
 
     return {
         "cohorts": cohorts,
-        "requested_n": float(n),
+        "requested_n": n_req,
+        "critical_headcount_n_crit": float(n_crit),
         "n_spawning_headcount": float(n_spawn),
-        "interior_regime_adjusted": bool(abs(float(n_spawn) - float(n)) > 1e-12),
+        "equilibrium_regime": equilibrium_regime,
+        "has_requested_interior_steady_state": has_requested_interior,
+        "interior_regime_adjusted": bool(abs(float(n_spawn) - n_req) > 1e-12),
         "delta_y": float(delta_y),
         "eta_spawn": float(eta_spawn),
         "pi_y_0": float(pi_y_0),
-        "pi_y_star": pi_y_star,
-        "rho_star": rho_star,
+        "funding_boost_sigma": float(funding_boost_sigma),
+        "pi_y_star": float(pi_y_star),
+        "rho_star": float(rho_star),
         "pi_y_path": pi_y_path,
         "rho_path": rho_path,
         "Pi_path": Pi_path,

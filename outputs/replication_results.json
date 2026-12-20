@@ -1,5 +1,5 @@
 {
-  "run_id": "f70d4b37e24e",
+  "run_id": "1bc5ab42c1af",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,9 +38,9 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "f70d4b37e24e",
+    "run_id": "1bc5ab42c1af",
     "config_fingerprint": "9b627e2f73851d60",
-    "git_revision": "cd8f267a17ee",
+    "git_revision": "4b156bf3d97d",
     "git_dirty": true,
     "python_version": "3.12.8",
     "packages": {
@@ -52,7 +52,7 @@
       "PyMuPDF": "1.26.4"
     },
     "dataset_sha256": {
-      "frontier_ai_rounds.csv": "d2611310b00b2fe79abb6f6a9c827e5df3126837fc4e7ebddbde98bec1641ca1",
+      "frontier_ai_rounds.csv": "a51713a1fc01b5e7a41be484254ee122ed73a1ac03cb89f7fab6cd176b72e2a3",
       "nvca_observed_moments.csv": "3be27d4a2ddf75ca3a77d89e05a016af32823bdf114c71c5e82726f65b64cad4",
       "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920"
     },
@@ -2205,11 +2205,15 @@
         14
       ],
       "requested_n": 10.0,
+      "critical_headcount_n_crit": 1.7857142857142856,
       "n_spawning_headcount": 10.0,
+      "equilibrium_regime": "interior_positive",
+      "has_requested_interior_steady_state": true,
       "interior_regime_adjusted": false,
       "delta_y": 0.25,
       "eta_spawn": 0.14,
       "pi_y_0": 0.15,
+      "funding_boost_sigma": 1.0,
       "pi_y_star": 1.0454545454545456,
       "rho_star": 0.5111111111111112,
       "pi_y_path": [
@@ -4426,15 +4430,18 @@
       "n_deals": 17,
       "n_verified_single_rounds": 15,
       "n_quarantined_multi_round": 2,
+      "n_distinct_companies_single_round": 11,
+      "n_distinct_companies_strict_pre_tech": 8,
       "n_cited_in_paper": 4,
       "n_overlay_featured": 6,
-      "n_pre_technical_evidence": 11,
+      "n_pre_technical_evidence": 10,
       "n_with_partner_or_private_testing": 1,
+      "n_with_public_model_announcement": 1,
       "n_with_public_demo_or_paper": 3,
-      "n_with_prior_technical_evidence": 4,
+      "n_with_prior_technical_evidence": 5,
       "n_disclosed_priced_valuations": 10,
       "n_present_https_source_urls": 17,
-      "pre_product_classification_rule": "Records pre-commercial frontier AI financings with mandatory single_round, instrument_type, date_precision, and 3-level technical_evidence_status fields; combined multi-tranche announcements (single_round=False) are quarantined from single-round summary estimates.",
+      "pre_product_classification_rule": "Records pre-commercial frontier AI financings with mandatory single_round, instrument_type, date_precision, and 4-level technical_evidence_status fields; combined multi-tranche announcements (single_round=False) are quarantined from single-round summary estimates.",
       "measurement_caveat_round_vs_experiment_cost": "Observed fundraising round size exceeds the cost F of the first informative experiment whenever proceeds also finance multi-year compute reservations, research payroll, data acquisition, and follow-on training runs.",
       "null_counts_by_column": {
         "deal_id": 0,
@@ -4460,6 +4467,7 @@
       "missing_handling_policy": "Quarantined combined announcements (single_round=False) and withheld unresolved or mixed-convertible valuations via valuation_missing=1 without imputing synthetic prices.",
       "round_size_min_m": 25.0,
       "round_size_median_m": 220.0,
+      "strict_pre_tech_round_size_median_m": 166.5,
       "round_size_max_m": 2000.0,
       "cited_round_size_min_m": 113.0,
       "cited_round_size_max_m": 2000.0,
@@ -4561,15 +4569,15 @@
         "category": "Long-Context Code Model",
         "instrument_type": "priced_equity",
         "pre_product": true,
-        "pre_technical_evidence": true,
-        "technical_evidence_status": "none_disclosed_pre_round",
+        "pre_technical_evidence": false,
+        "technical_evidence_status": "public_model_announcement_pre_round",
         "single_round": true,
         "cited_in_paper": false,
         "lead_or_key_backers": "NFDG (Nat Friedman & Daniel Gross), CapitalG",
         "overlay_featured": false,
         "data_provenance": "public_press_verified",
         "source_url": "https://news.crunchbase.com/ai/venture-magic-cognition-builder-unicorn/",
-        "audit_note": "Amount ($117m) and $500m post-money valuation corroborated by Reuters and Crunchbase prior to commercial release.",
+        "audit_note": "Amount ($117m) and $500m post-money valuation corroborated by Reuters and Crunchbase prior to commercial release; preceded by Magic's June 6, 2023 official LTM-1 (5M-token trained model) announcement (magic.dev/blog/ltm-1).",
         "valuation_missing": 0,
         "valuation_to_round_multiple": 4.273504273504273,
         "implied_n_kingmakers": 82.18029063178889,
@@ -5403,9 +5411,9 @@
           "prob_zero_allocators_pct": 0.3612290385856476,
           "plugin_neff": 2.921735305709329,
           "poisson_expected_neff": 2.7855647109484627,
-          "poisson_conditional_neff_ge1": 2.795663459184164,
+          "poisson_conditional_neff_ge1": 2.7956634591841643,
           "jensen_reduction_pct": 4.660606814545343,
-          "conditional_reduction_pct": 4.314964681393607
+          "conditional_reduction_pct": 4.314964681393596
         },
         "$2bn": {
           "mean_n": 2.3643540225079396,

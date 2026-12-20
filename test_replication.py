@@ -473,9 +473,18 @@ class TestKingmakingReplication(unittest.TestCase):
 
         spw = extensions.simulate_dynamic_spawning_and_self_fulfilling(T_cohorts=15, n_sims=777, batch_size=300)
         self.assertFalse(spw["interior_regime_adjusted"])
-        spw_adj = extensions.simulate_dynamic_spawning_and_self_fulfilling(n=2.0, T_cohorts=6, n_sims=200, batch_size=200)
-        self.assertTrue(spw_adj["interior_regime_adjusted"])
-        self.assertEqual(spw_adj["requested_n"], 2.0)
+        self.assertEqual(spw["equilibrium_regime"], "interior_positive")
+        spw_bnd = extensions.simulate_dynamic_spawning_and_self_fulfilling(n=1.5, T_cohorts=6, n_sims=200, batch_size=200)
+        self.assertFalse(spw_bnd["interior_regime_adjusted"])
+        self.assertEqual(spw_bnd["equilibrium_regime"], "boundary_zero")
+        self.assertEqual(spw_bnd["n_spawning_headcount"], 1.5)
+        self.assertEqual(spw_bnd["rho_star"], 0.0)
+        spw_opt = extensions.simulate_dynamic_spawning_and_self_fulfilling(
+            n=1.5, T_cohorts=6, n_sims=200, batch_size=200, allow_headcount_adjustment=True
+        )
+        self.assertTrue(spw_opt["interior_regime_adjusted"])
+        self.assertEqual(spw_opt["equilibrium_regime"], "adjusted_interior_opt_in")
+        self.assertEqual(spw_opt["requested_n"], 1.5)
         self.assertTrue(np.all(np.diff(spw["rho_path"]) > 0))
         py_cur = 0.15
         for _ in range(250):
@@ -615,11 +624,15 @@ class TestKingmakingReplication(unittest.TestCase):
         self.assertEqual(audit["n_deals"], 17)
         self.assertEqual(audit["n_verified_single_rounds"], 15)
         self.assertEqual(audit["n_quarantined_multi_round"], 2)
+        self.assertEqual(audit["n_distinct_companies_single_round"], 11)
+        self.assertEqual(audit["n_distinct_companies_strict_pre_tech"], 8)
+        self.assertAlmostEqual(audit["strict_pre_tech_round_size_median_m"], 166.5, places=6)
         self.assertEqual(audit["n_present_https_source_urls"], 17)
-        self.assertEqual(audit["n_pre_technical_evidence"], 11)
+        self.assertEqual(audit["n_pre_technical_evidence"], 10)
         self.assertEqual(audit["n_with_partner_or_private_testing"], 1)
+        self.assertEqual(audit["n_with_public_model_announcement"], 1)
         self.assertEqual(audit["n_with_public_demo_or_paper"], 3)
-        self.assertEqual(audit["n_with_prior_technical_evidence"], 4)
+        self.assertEqual(audit["n_with_prior_technical_evidence"], 5)
         self.assertEqual(audit["null_counts_by_column"]["amount_usd_millions"], 0)
         self.assertIn("valuation_missing", deals_df.columns)
         self.assertTrue(deals_df["source_url"].str.startswith("https://").all())
@@ -1458,6 +1471,203 @@ process.stdout.write(JSON.stringify({{
             bad_status_df.to_csv(bad_status_csv, index=False)
             with self.assertRaises(ValidationError):
                 empirical.load_and_audit_frontier_deals(csv_path=bad_status_csv)
+
+    def test_round8_extended_stress_magic_and_poisson_regressions(self):
+        """Covers 4b156bf re-audit: D4 pi_exec_signal, D3 spawning/boundary parity, Magic Feb 2024, Fig 2, and Poisson."""
+        import copy
+        import matplotlib.pyplot as plt
+        import script2_figures_1_to_4 as s2
+
+        # 1. D3 exact headcount preservation (Test A interior eta=0.026 & Test B boundary eta=0.010 at n=10, delta_y=0.25)
+        spw_test_a = extensions.simulate_dynamic_spawning_and_self_fulfilling(
+            n=10.0, delta_y=0.25, eta_spawn=0.026, r=0.0, T_cohorts=4, n_sims=100, batch_size=100
+        )
+        self.assertEqual(spw_test_a["n_spawning_headcount"], 10.0)
+        self.assertFalse(spw_test_a["interior_regime_adjusted"])
+        self.assertEqual(spw_test_a["equilibrium_regime"], "interior_positive")
+        pi_star_a = extensions.dynamic_spawning_steady_state_pi_y(n=10.0, delta_y=0.25, eta_spawn=0.026, r=0.0)
+        self.assertAlmostEqual(spw_test_a["rho_star"], pi_star_a / (1.0 + pi_star_a), places=12)
+        self.assertAlmostEqual(spw_test_a["rho_star"] * 100.0, 0.4444444444, places=7)
+
+        spw_test_b = extensions.simulate_dynamic_spawning_and_self_fulfilling(
+            n=10.0, delta_y=0.25, eta_spawn=0.010, r=0.0, T_cohorts=4, n_sims=100, batch_size=100
+        )
+        self.assertEqual(spw_test_b["n_spawning_headcount"], 10.0)
+        self.assertFalse(spw_test_b["interior_regime_adjusted"])
+        self.assertEqual(spw_test_b["equilibrium_regime"], "boundary_zero")
+        self.assertEqual(spw_test_b["pi_y_star"], 0.0)
+        self.assertEqual(spw_test_b["rho_star"], 0.0)
+
+        # 2. Conditional Poisson E[n_eff(N) | N >= 1] >= 1.0 across tiny expected headcounts down to 1e-50
+        p_main = core.poisson_stochastic_neff(2.364354, 0.20)
+        self.assertAlmostEqual(p_main["poisson_conditional_neff_ge1"], 1.8477448, places=6)
+        p_1e12 = core.poisson_stochastic_neff(1e-12, 0.20)
+        self.assertAlmostEqual(p_1e12["poisson_conditional_neff_ge1"], 1.0 + (1.0 / 3.0) * 1e-12, places=15)
+        for tiny_lam in (1e-8, 1e-15, 1e-17, 1e-50):
+            p_tiny = core.poisson_stochastic_neff(tiny_lam, 0.20)
+            self.assertGreaterEqual(p_tiny["poisson_conditional_neff_ge1"], 1.0)
+
+        # 3. Magic Feb 2024 ($117m) reclassification & strict pre-technical-evidence subset (10 rounds, 8 companies, $166.5m median)
+        deals_df, _ = empirical.load_and_audit_frontier_deals()
+        magic_b = deals_df[(deals_df["company"] == "Magic") & (deals_df["amount_usd_millions"] == 117.0)].iloc[0]
+        self.assertFalse(bool(magic_b["pre_technical_evidence"]))
+        self.assertEqual(str(magic_b["technical_evidence_status"]), "public_model_announcement_pre_round")
+        strict_sub = deals_df[deals_df["single_round"] & deals_df["pre_technical_evidence"]]
+        self.assertEqual(len(strict_sub), 10)
+        self.assertEqual(int(strict_sub["company"].nunique()), 8)
+        self.assertAlmostEqual(float(strict_sub["amount_usd_millions"].median()), 166.5, places=9)
+
+        # 4. Figure 1 & Figure 2 plotted scatter coordinates exclude quarantined multi-round deals ($126m, $230m)
+        captured_scatters: dict[str, list[list[float]]] = {}
+
+        def _capture_save(fig_obj, fig_name: str) -> None:
+            pts_list: list[list[float]] = []
+            for ax_obj in fig_obj.axes:
+                for coll in ax_obj.collections:
+                    offs = coll.get_offsets()
+                    if len(offs) > 6:
+                        pts_list.append([round(float(x), 4) for x in offs[:, 0]])
+            captured_scatters[fig_name] = pts_list
+            plt.close(fig_obj)
+
+        with mock.patch.object(s2, "save_figure", side_effect=_capture_save):
+            s2.generate_figure1(KingmakingConfig())
+            s2.generate_figure2(KingmakingConfig())
+
+        self.assertEqual(len(captured_scatters["figure1_kingmaker_set"]), 1)
+        self.assertEqual(len(captured_scatters["figure1_kingmaker_set"][0]), 12)
+        self.assertEqual(len(captured_scatters["figure2_what_kingmakers_know"]), 2)
+        for panel_xs in captured_scatters["figure2_what_kingmakers_know"]:
+            self.assertEqual(len(panel_xs), 12)
+            self.assertNotIn(126.0, panel_xs)
+            self.assertNotIn(230.0, panel_xs)
+
+        # 5. Extended economic stress scenario HTML simulator parity (D4 pi_exec_signal=0.5, D3 pi_y0=0.40, theta=0.70, policy highlight)
+        node_bin = shutil.which("node")
+        if node_bin is not None:
+            base_manifest = copy.deepcopy(core.load_results_manifest())
+            sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+            stress_cfg = KingmakingConfig(
+                mode="scenario",
+                pi_exec_signal=0.5,
+                delta_y_decay=0.35,
+                eta_spawn=0.10,
+                pi_y0_spawn=0.40,
+                funding_boost_sigma=0.25,
+                theta_cat_bias=0.70,
+                pilot_boost=0.05,
+            )
+            stress_manifest = copy.deepcopy(base_manifest)
+            stress_manifest["mode"] = "scenario"
+            stress_manifest["active_config"] = stress_cfg.to_dict()
+
+            f_grid41 = 100.0 * (30.0 ** (41.0 / 60.0))
+            py_d4_base = extensions.evaluate_staged_real_options_across_F(np.array([f_grid41]))
+            exp_d4_base = float(py_d4_base["selection_gain_millions"][0] + py_d4_base["abandonment_option_millions"][0])
+            py_d4_stress = extensions.evaluate_staged_real_options_across_F(
+                np.array([f_grid41]),
+                psi_pilot_share=stress_cfg.psi_pilot,
+                delta_pi_p=stress_cfg.pilot_boost * stress_cfg.pi_p,
+                pi_exec_signal=stress_cfg.pi_exec_signal,
+                sigma_V=stress_cfg.sigma_V_scale,
+                sigma_arch=stress_cfg.sigma_arch,
+                alpha=stress_cfg.alpha,
+                n_ref=stress_cfg.n_ref,
+                F_ref=stress_cfg.F_ref,
+                pi_y=stress_cfg.pi_y,
+                pi_p=stress_cfg.pi_p,
+                r=stress_cfg.r_risk,
+            )
+            exp_d4_stress = float(
+                py_d4_stress["selection_gain_millions"][0] + py_d4_stress["abandonment_option_millions"][0]
+            )
+
+            def _probe_simulator_charts(manifest_obj: dict) -> dict:
+                rendered_html = s4.build_simulator_html(manifest_obj, sim_tpl)
+                with tempfile.TemporaryDirectory() as tmp_d:
+                    hp = os.path.join(tmp_d, "probe_sim.html")
+                    with open(hp, "w", encoding="utf-8") as hf:
+                        hf.write(rendered_html)
+                    js_code = rf"""
+const fs = require("fs");
+const vm = require("vm");
+const html = fs.readFileSync({json.dumps(hp)}, "utf8");
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const elements = new Map();
+function makeEl(id, initProps = {{}}) {{
+  const el = Object.assign({{
+    id, value: "1.25", min: "", max: "", step: "", innerHTML: "", textContent: "",
+    style: {{ setProperty(){{}} }}, dataset: {{}},
+    setAttribute(k, v){{ this[k] = String(v); }}, getAttribute(k){{ return this[k] || ""; }},
+    appendChild(){{}}, remove(){{}},
+    classList: {{ toggle(){{}}, add(){{}}, remove(){{}}, contains(){{ return false; }} }},
+    addEventListener(){{}}, querySelector(){{ return makeEl("child"); }}, querySelectorAll(){{ return []; }},
+    getBoundingClientRect(){{ return {{ width: 640, height: 320, left: 0, top: 0 }}; }}
+  }}, initProps);
+  elements.set(id, el);
+  return el;
+}}
+makeEl("sl-F", {{ min: "2.0", max: "3.69897", step: "0.005", value: "3.0" }});
+makeEl("sl-alpha", {{ min: "1.05", max: "2.10", step: "0.01", value: "1.25" }});
+makeEl("sl-rho0", {{ min: "0.05", max: "0.60", step: "0.01", value: "0.20" }});
+makeEl("sl-phi", {{ min: "0.00", max: "0.45", step: "0.01", value: "0.30" }});
+makeEl("sl-r", {{ min: "0.00", max: "0.88", step: "0.02", value: "0.00" }});
+makeEl("sl-piy", {{ min: "0.05", max: "1.00", step: "0.05", value: "0.25" }});
+makeEl("sl-delta", {{ min: "0.05", max: "1.50", step: "0.05", value: "0.50" }});
+makeEl("sl-nref", {{ min: "40", max: "220", step: "10", value: "100" }});
+const ctx = {{
+  console, HTMLElement: function(){{}}, Math, Number, String, Boolean, Array, Object, JSON,
+  RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+  window: {{ addEventListener(){{}}, innerWidth: 1440 }},
+  document: {{
+    createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelector: (s) => makeEl(s), querySelectorAll(){{ return []; }}, addEventListener(){{}}
+  }}
+}};
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+const captured = {{}};
+const origMount = ctx.mountInteractiveChart;
+ctx.mountInteractiveChart = (id, cfg) => {{
+  if (id === "stage-fig7a") captured.initialRho = cfg.series[2].pts[0][1];
+  if (id === "stage-fig7b") captured.staged41 = cfg.series[0].pts[41][1];
+  if (id === "stage-fig8b") captured.catBiasedMid = cfg.series[2].pts[16][1];
+  return origMount(id, cfg);
+}};
+ctx.renderAll();
+captured.policyHtml = elements.get("tbody-policy") ? elements.get("tbody-policy").innerHTML : "";
+captured.civHtml = elements.get("tbody-table-civ") ? elements.get("tbody-table-civ").innerHTML : "";
+process.stdout.write(JSON.stringify(captured));
+"""
+                    pr = subprocess.run([node_bin, "-e", js_code], cwd=BASE_DIR, capture_output=True, text=True)
+                    self.assertEqual(pr.returncode, 0, f"Node stress probe failed: {pr.stderr}")
+                    return json.loads(pr.stdout)
+
+            base_sim = _probe_simulator_charts(base_manifest)
+            stress_sim = _probe_simulator_charts(stress_manifest)
+
+            # Baseline vs Stress initial D3 correlation (13.0435% vs 28.5714%)
+            self.assertAlmostEqual(base_sim["initialRho"], 100.0 * 0.15 / 1.15, places=6)
+            self.assertAlmostEqual(stress_sim["initialRho"], 100.0 * 0.40 / 1.40, places=6)
+
+            # Baseline vs Stress D4 staged real-options gain at grid point 41 ($164.566m vs $93.716m)
+            self.assertAlmostEqual(base_sim["staged41"], exp_d4_base, delta=0.05)
+            self.assertAlmostEqual(stress_sim["staged41"], exp_d4_stress, delta=0.05)
+            self.assertAlmostEqual(stress_sim["staged41"], 93.716, delta=0.05)
+
+            # Dynamic policy highlighting: baseline highlights (c) Pilot; stress (+5% pilot) highlights (a) Syndication
+            base_rows = [r for r in base_sim["policyHtml"].split("<tr ") if "scope=\"row\"" in r]
+            stress_rows = [r for r in stress_sim["policyHtml"].split("<tr ") if "scope=\"row\"" in r]
+            self.assertIn("is-highlight", base_rows[4])
+            self.assertNotIn("is-highlight", base_rows[1])
+            self.assertIn("is-highlight", stress_rows[1])
+            self.assertNotIn("is-highlight", stress_rows[4])
+
+            # Category bias response: theta_cat_bias = 0.70 strictly raises winner survival vs 1.50
+            self.assertGreater(stress_sim["catBiasedMid"], base_sim["catBiasedMid"] + 15.0)
+            self.assertIn("+0.25σ_q compute treatment boost", stress_sim["civHtml"])
+            self.assertIn("+0.70σ_q category bias", stress_sim["civHtml"])
 
 
 if __name__ == "__main__":

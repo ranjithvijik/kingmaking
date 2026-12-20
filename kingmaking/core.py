@@ -457,13 +457,27 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
 
     plugin = float(effective_judgments(lam, rv))
     prob_zero = float(math.exp(-lam))
-    k_max = max(64, int(math.ceil(lam + 14.0 * math.sqrt(lam) + 30.0)))
-    ks = np.arange(1, k_max + 1, dtype=float)
-    pmf = stats.poisson.pmf(ks, mu=lam)
+    prob_ge1 = float(-math.expm1(-lam))
+    if lam < 1e-4:
+        # Exact Poisson recurrence avoids log-exp rounding and 1 - exp(-lam) cancellation at tiny mean_n
+        ks = np.arange(1, 25, dtype=float)
+        pmf = np.empty_like(ks)
+        p_cur = math.exp(-lam) * lam
+        pmf[0] = p_cur
+        for idx in range(1, len(ks)):
+            p_cur = p_cur * (lam / float(idx + 1))
+            pmf[idx] = p_cur
+    else:
+        k_max = max(64, int(math.ceil(lam + 14.0 * math.sqrt(lam) + 30.0)))
+        ks = np.arange(1, k_max + 1, dtype=float)
+        pmf = stats.poisson.pmf(ks, mu=lam)
     neff_k = ks / (1.0 + (ks - 1.0) * rv)
     exp_neff = float(np.sum(pmf * neff_k))
-    prob_ge1 = max(1.0 - prob_zero, 1e-15)
-    cond_neff_ge1 = float(exp_neff / prob_ge1)
+    cond_neff_ge1 = float(exp_neff / prob_ge1) if prob_ge1 > 0.0 else 1.0
+    require(
+        cond_neff_ge1 >= 1.0 - 1e-12,
+        f"Conditional expectation E[n_eff | N>=1]={cond_neff_ge1} cannot be below n_eff(1)=1.0.",
+    )
     require(
         exp_neff <= plugin + 1e-12,
         f"Jensen inequality violated in poisson_stochastic_neff: E[n_eff]={exp_neff} > n_eff(E[N])={plugin}.",
