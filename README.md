@@ -43,7 +43,7 @@ Once $F$ crosses the critical threshold $F^*(\alpha, \rho)$, every 1% rise in co
 4. **Empirical Calibration, Finite-Sample Estimation & Sensitivity Bands (`Figure 9`, `Table DIII`):**
    - Overlays 16 source-verified 2023–2025 frontier pre-product AI rounds ([data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv)) onto model curves, reports both continuum Lorenz ($\hat{\alpha}_{\mathrm{Lorenz}}$) and finite-sample median-unbiased ($\tilde{\alpha}_{\mathrm{FS}}$) Pareto tail estimators with unshifted $B = 2,000$ parametric bootstrap 95% CIs strictly on observed NVCA/PitchBook vintages ([data/nvca_concentration_2015_2026.csv](data/nvca_concentration_2015_2026.csv)), harmonizes Q1 2026 firm-to-fund counting units, and evaluates the deterministic **Frontier Calibration Sensitivity Band** ($\alpha \in [1.10, 1.40] \implies F^* \in [\$850\text{m}, \$1,525\text{m}]$ at $\rho=0.20$).
 5. **Automated Native BibTeX Code-to-PDF Pipeline & Standalone Interactive Simulator:**
-   - Compiles the 31-page journal-formatted [outputs/Kingmaking_Replication_Report.pdf](outputs/Kingmaking_Replication_Report.pdf) dynamically from live JSON outputs + 52-entry [outputs/latex/references.bib](outputs/latex/references.bib) without touching the reference [Kingmaking.pdf](Kingmaking.pdf), and exports the zero-dependency browser simulator [outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html).
+   - Compiles the 33-page journal-formatted [outputs/Kingmaking_Replication_Report.pdf](outputs/Kingmaking_Replication_Report.pdf) dynamically from live JSON outputs + 52-entry [outputs/latex/references.bib](outputs/latex/references.bib) without touching the reference [Kingmaking.pdf](Kingmaking.pdf), and exports the zero-dependency browser simulator [outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html).
 
 ---
 
@@ -355,7 +355,7 @@ sequenceDiagram
         Note over PDFGen,Report: Phase 3 - 4-Pass Native BibTeX and pdflatex Compilation
         PDFGen->>LaTeX: Pass 1 pdflatex (.aux) and Pass 2 bibtex (.bbl)
         PDFGen->>LaTeX: Passes 3 and 4 pdflatex x2 (resolve citations and cross-refs)
-        LaTeX-->>Report: Export 31-page Kingmaking_Replication_Report.pdf and SVG diagrams
+        LaTeX-->>Report: Export 33-page Kingmaking_Replication_Report.pdf and SVG diagrams
     end
 ```
 
@@ -369,7 +369,7 @@ sequenceDiagram
 
 | File | Primary Responsibility | Internal Imports & File Inputs | Generated Outputs & Side Effects |
 | :--- | :--- | :--- | :--- |
-| [main.py](main.py) | Canonical single-file orchestrator: purges stale intermediates (`prepare_clean_build()`), parses CLI flags, sets `KINGMAKING_CONFIG_JSON`, runs Stages 1–7, times each stage, and verifies fresh build `mtime` + clean PDF compilation (`verify_final_artifacts()`) | `kingmaking.KingmakingConfig`, `PyMuPDF (fitz)`; invokes `script0..5` and `test_replication.py` | Guarantees fresh generation of the 31-page `outputs/Kingmaking_Replication_Report.pdf` and all deliverables under `outputs/` |
+| [main.py](main.py) | Canonical single-file orchestrator: purges stale intermediates (`prepare_clean_build()`), parses CLI flags, sets `KINGMAKING_CONFIG_JSON`, runs Stages 1–7, times each stage, and verifies fresh build `mtime` + clean PDF compilation (`verify_final_artifacts()`) | `kingmaking.KingmakingConfig`, `PyMuPDF (fitz)`; invokes `script0..5` and `test_replication.py` | Guarantees fresh generation of the 33-page `outputs/Kingmaking_Replication_Report.pdf` and all deliverables under `outputs/` |
 | [run_all.py](run_all.py) | Backward-compatible CLI entry-point forwarding directly to `main.main()` | `main.main` | Identical to `python3 main.py` |
 | [script0_symbolic_proofs.py](script0_symbolic_proofs.py) | `SymPy` algebraic derivation & zero-residual verification of Equations `(1)–(20)`, all 12 Appendix A proofs, and Propositions `D1–D4` | `sympy`, `kingmaking.core.save_results_manifest` | Merges `symbolic_proofs` certificate dictionary into `outputs/replication_results.json` |
 | [script1_propositions_and_calibration.py](script1_propositions_and_calibration.py) | Numerical verification of Propositions `1–6`, Lemma `1`, Corollaries `1–2`, quadrature vs. Monte Carlo checks, and baseline calibration tables | `kingmaking.core`, `kingmaking.quadrature` | Writes `outputs/table1_calibration.csv`, `outputs/table_BI_thresholds.csv`; merges 9 result blocks into `outputs/replication_results.json` |
@@ -532,7 +532,7 @@ kingmaking/
 ├── script4_generate_pdf.py                           # Stage 6: BibTeX + pdflatex PDF & HTML simulator build
 ├── test_replication.py                               # Stage 7: Unit + 2,500-draw property-based test suite
 └── outputs/
-    ├── Kingmaking_Replication_Report.pdf             # Compiled 31-page journal-formatted PDF report
+    ├── Kingmaking_Replication_Report.pdf             # Compiled 33-page journal-formatted PDF report
     ├── kingmaking_simulator.html                     # Standalone interactive HTML explorer
     ├── replication_results.json                      # Master computational & symbolic verification manifest
     ├── figure1_kingmaker_set.{pdf,png}               # Fig 1: Pareto kingmaker headcount n(F) + AI deals

@@ -1,9 +1,9 @@
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering
 \caption{Exact $2^{12}$ Shapley Attribution vs.\ Marginal Schur-Complement Removal $\Delta_i$ (Eq.~16)}
 \label{tab:shapley}
-\footnotesize
-\begin{tabular}{lcccc}
+{\footnotesize\setlength{\tabcolsep}{6pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc@{}}
 \toprule
 Allocator Network Tier & Shapley $\psi_i^{\mathrm{Shapley}}$ & Marginal $\Delta_i$ & Share of $n_{\mathrm{eff}}(R)$ & Ratio $\Delta_i / \psi_i^{\mathrm{Shapley}}$ \\
 \midrule
@@ -12,7 +12,6 @@ Core Multistage VC (nodes 3-6) & 0.2096 & 0.0171 & 6.4\% & 0.082 \\
 Specialist Clique VC (nodes 7-9) & 0.2921 & 0.0672 & 8.9\% & 0.230 \\
 Independent Outsider (nodes 10-12) & 0.3663 & 0.1623 & 11.2\% & 0.443 \\
 \bottomrule
-\end{tabular}
-\vspace{3pt}
-\parbox{0.94\textwidth}{\footnotesize \emph{Notes:} Exact Shapley values enumerate all $2^{12} = 4{,}096$ coalitions. Benchmarking the incremental border-Schur antithetic permutation solver (\texttt{force\_permutation=True}, $5{,}000$ permutations) against exact enumeration yields maximum individual relative error of 2.55\% at $n=12$ and 3.32\% at $n=13$ ($8{,}192$ coalitions).}
+\end{tabular*}}
+\tabnotes{Exact Shapley values enumerate all $2^{12} = 4{,}096$ coalitions. Benchmarking the incremental border-Schur antithetic permutation solver (\texttt{force\_permutation=True}, $5{,}000$ permutations) against exact enumeration yields maximum individual relative error of 2.55\% at $n=12$ and 3.32\% at $n=13$ ($8{,}192$ coalitions).}
 \end{table}

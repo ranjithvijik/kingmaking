@@ -1,17 +1,16 @@
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering
 \caption{Information Peeling Across Co-Investment Network Topologies ($N=100, \alpha=1.25, \rho_0=0.20$)}
 \label{tab:topologies}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{lcccccc}
+{\footnotesize\setlength{\tabcolsep}{3.8pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
 \toprule
-Topology & Mean $\bar{\rho}$ & $n_{\mathrm{eff}}(\$100\mathrm{m})$ & $n_{\mathrm{eff}}(\$631\mathrm{m}, n=10)$ & Homog.\ $\bar{\rho}$ & Overstatement & $n_{\mathrm{eff}}(\$1\mathrm{bn})$ \\
+Topology & Mean $\bar{\rho}$ & $n_{\mathrm{eff}}(\$100\mathrm{m})$ & $n_{\mathrm{eff}}(\$631\mathrm{m})$ & Homog.\ $\bar{\rho}$ & Overstate & $n_{\mathrm{eff}}(\$1\mathrm{bn})$ \\
 \midrule
 Core-Periphery (Prop. 8) & 0.2027 & 4.79 & 1.82 & 3.54 & $1.95\times$ & 1.70 \\
 Multi-Community Cliques (Bubna et al.) & 0.2334 & 4.20 & 1.82 & 3.23 & $1.77\times$ & 1.70 \\
 Scale-Free Graph (Barabasi-Albert) & 0.2094 & 4.68 & 2.95 & 3.47 & $1.18\times$ & 2.36 \\
 Cloud Hub-and-Spoke (FTC 2025) & 0.2049 & 4.77 & 2.10 & 3.52 & $1.68\times$ & 1.85 \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular*}}
 \end{table}

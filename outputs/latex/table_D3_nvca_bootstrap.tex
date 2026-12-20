@@ -1,11 +1,11 @@
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering
 \caption{NVCA Venture Concentration: Continuum $\hat{\alpha}_{\mathrm{Lorenz}}$ vs.\ Finite-Sample Median-Unbiased $\tilde{\alpha}_{\mathrm{FS}}$}
 \label{tab:nvca_boot}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{llccccc}
+{\footnotesize\setlength{\tabcolsep}{3.8pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llccccc@{}}
 \toprule
-Vintage & Source Type & Top-$k / N$ & Share & $\hat{\alpha}_{\mathrm{Lorenz}}$ & $\tilde{\alpha}_{\mathrm{FS}}$ (95\% FS Bootstrap CI) & $F^*(\hat{\alpha}_{\mathrm{Lorenz}})$ / $F^*(\tilde{\alpha}_{\mathrm{FS}})$ \\
+Vintage & Source & Top-$k/N$ & Share & $\hat{\alpha}_{\mathrm{Lorenz}}$ & $\tilde{\alpha}_{\mathrm{FS}}$ (95\% FS CI) & $F^*(\hat{\alpha}_{\mathrm{Lorenz}})$ / $F^*(\tilde{\alpha}_{\mathrm{FS}})$ \\
 \midrule
 2015 & Benchmark & $10/477$ & 16.5\% & 1.87 & 1.77 (---) & \$495m / \$546m \\
 2018 & Benchmark & $10/608$ & 18.4\% & 1.70 & 1.56 (---) & \$582m / \$684m \\
@@ -15,8 +15,6 @@ Vintage & Source Type & Top-$k / N$ & Share & $\hat{\alpha}_{\mathrm{Lorenz}}$ &
 2025 & Observed & $10/585$ & 32.9\% & 1.38 & 1.20 ([0.78, 1.59]) & \$882m / \$1,203m \\
 2026-Q1$\dagger$ & Observed & $5/172$ & 73.1\% & 1.10 & 0.73 ([0.33, 1.16]) & \$1,534m / \$5,905m \\
 \bottomrule
-\end{tabular}%
-}
-\vspace{3pt}
-\parbox{0.96\textwidth}{\footnotesize \emph{Notes:} $\hat{\alpha}_{\mathrm{Lorenz}} = [1 - \ln S / \ln p]^{-1}$ is Appendix~B's continuum Lorenz inversion; $\tilde{\alpha}_{\mathrm{FS}}$ solves $\mathrm{Median}[S_{k,N}(\tilde{\alpha}_{\mathrm{FS}})] = S_{\mathrm{obs}}$ exactly in finite samples. Unshifted parametric bootstrap 95\% confidence intervals are attached exclusively to observed published NVCA/PitchBook moments (\citealt{NVCA2026,PitchBookNVCA2026}); synthetic historical benchmarks (2015--2020, 2022--2024) carry no sampling CI (\texttt{---}). For 2021 ($13.0\%$ share), using $N=730$ closed funds gives $\hat{\alpha}_{\mathrm{Lorenz}} = 1.91$ (vs.\ 2.01 at fixed $N=585$). $^\dagger$In 2026-Q1, the numerator counts 5 firms while the denominator counts 172 funds; harmonizing 5 multi-fund firms to $k \in [5, 8]$ closed funds out of 172 yields $\hat{\alpha}_{\mathrm{Lorenz}} \in [1.10, 1.11]$ and $\tilde{\alpha}_{\mathrm{FS}} \in [0.73, 0.80]$.}
+\end{tabular*}}
+\tabnotes{$\hat{\alpha}_{\mathrm{Lorenz}} = [1 - \ln S / \ln p]^{-1}$ is Appendix~B's continuum Lorenz inversion; $\tilde{\alpha}_{\mathrm{FS}}$ solves $\mathrm{Median}[S_{k,N}(\tilde{\alpha}_{\mathrm{FS}})] = S_{\mathrm{obs}}$ exactly in finite samples. Unshifted parametric bootstrap 95\% confidence intervals are attached exclusively to observed published NVCA/PitchBook moments (\citealt{NVCA2026,PitchBookNVCA2026}); synthetic historical benchmarks (2015--2020, 2022--2024) carry no sampling CI (\texttt{---}). For 2021 ($13.0\%$ share), using $N=730$ closed funds gives $\hat{\alpha}_{\mathrm{Lorenz}} = 1.91$ (vs.\ 2.01 at fixed $N=585$). $^\dagger$In 2026-Q1, the numerator counts 5 firms while the denominator counts 172 funds; harmonizing 5 multi-fund firms to $k \in [5, 8]$ closed funds out of 172 yields $\hat{\alpha}_{\mathrm{Lorenz}} \in [1.10, 1.11]$ and $\tilde{\alpha}_{\mathrm{FS}} \in [0.73, 0.80]$.}
 \end{table}

@@ -1,27 +1,26 @@
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering
 \caption{Master Symbolic \& Numerical Verification Audit Across All Equations and Proofs}
 \label{tab:master_audit}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{llll}
+{\footnotesize\setlength{\tabcolsep}{3.6pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llll@{}}
 \toprule
-Result / Claim & Analytical Target & Replicated Output & Verification Method \\
+Result / Claim & Target & Replicated Output & Verification Method \\
 \midrule
 Equations (1)--(20), Appendix A \& Props D1--D4 & Exact Algebra & 0 symbolic residual & SymPy CAS \\
 Appendix B ($\hat{\alpha}_{\mathrm{Lorenz}}$ 2025 / Q1 2026) & 1.38 / 1.10 & 1.3759 / 1.0972 & Continuum Lorenz \\
-Proposition 1 (Elasticity $d\ln n/d\ln F$) & $-1.250000$ & $-1.250000$ & SymPy + Finite Diff.\ + MC \\
+Proposition 1 (Elasticity $d\ln n/d\ln F$) & $-1.250000$ & $-1.250000$ & SymPy + FD + MC \\
 Lemma 1 ($\mathrm{Var}(\bar{s}_j - q_j)$, $n=10, \rho=0.2$) & 0.28000 & 0.28001 & SymPy GLS + MC \\
 Proposition 2 ($Q$, $M=100, m=5, n=10$) & 1.78386 & 1.78286 & Quadrature + MC \\
 Appendix A ($\mathbb{E}[\max q_j]$, $n=10, \rho=0.2$) & 2.4712 & 2.4704 & Order-Stat.\ + MC \\
 Proposition 3 ($F^*$ active / $|\varepsilon(F^*)|$) & Eq.~(7) / Eq.~(6) & \$1.10bn / 0.5556 & SymPy + Finite Diff. \\
-Corollary 1 ($n_C=6$ vs $n_D=60$, $\rho=0, 0.2, 0.5$) & $10\times$ / $1.6\times$ / $1.15\times$ & $10.0\times$ / $1.56\times$ / $1.15\times$ & SymPy + Exact Algebra \\
-Proposition 4 (Winner unfunded: $r=0$ / eff / $r=0.5$) & Eq.~(12) + Quad. & 11.8\% / 3.9\% / 25.9\% & Fixed-Pt + Quad + MC \\
+Corollary 1 ($n_C=6$ vs.\ $60$, $\rho \in \{0, 0.2, 0.5\}$) & $10\times$ / $1.6\times$ / $1.15\times$ & $10.0\times$ / $1.56\times$ / $1.15\times$ & SymPy + Algebra \\
+Proposition 4 (Unfunded: $r=0$ / eff / $r=0.5$) & Eq.~(12) + Quad. & 11.8\% / 3.9\% / 25.9\% & BNE + Quad.\ + MC \\
 Proposition 5 ($\partial\Pi/\partial\pi_y < 0$ iff Eq.~13) & Threshold Eq.~(13) & 100\% sign match & SymPy + Finite Diff. \\
 Proposition 6 ($\Delta^*/\pi_p$ at $r=0$ / $r=0.5$) & Closed Form & 28.88\% / 7.88\% & Closed Form + Brent \\
-Proposition 7 ($\max_i |\Delta_i^{\text{Eq.16}} - \Delta_i^{\text{exact}}|$) & 0 & $6.11 \times 10^{-16}$ & SymPy Schur + MC GLS \\
+Proposition 7 ($\max_i |\Delta_i^{\text{Eq.16}} - \Delta_i^{\text{exact}}|$) & 0 & $6.11 \times 10^{-16}$ & SymPy Schur + MC \\
 Proposition 8 ($n_{\mathrm{eff}}$ at $F_{\mathrm{core}}\approx\$631$m) & Net vs.\ Homog. & 1.82 vs 3.54 & SymPy + Matrix \\
-Section VI Remark (Uniform-$r$ network $\max|\omega_i - \omega(r)|$) & 0 & $1.11 \times 10^{-16}$ & Linear BNE System \\
+Section VI Remark (Uniform-$r$ $\max_i|\omega_i - \omega(r)|$) & 0 & $1.11 \times 10^{-16}$ & Linear BNE System \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular*}}
 \end{table}

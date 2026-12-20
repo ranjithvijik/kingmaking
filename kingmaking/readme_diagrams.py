@@ -124,7 +124,7 @@ def build_pipeline_process_flow_svg() -> str:
         f'<text x="28" y="30" font-family="{FONT_SERIF}" font-size="17.5" font-weight="700" fill="#0f172a">'
         'End-to-End 7-Stage Execution Pipeline (main.py)</text>',
         f'<text x="28" y="52" font-family="{FONT_SANS}" font-size="11.5" fill="#475569">'
-        'Clean-room rebuild from SymPy proofs, quadrature, networks &amp; empirical bootstraps to compiled 31-page PDF and interactive HTML simulator</text>',
+        'Clean-room rebuild from SymPy proofs, quadrature, networks &amp; empirical bootstraps to compiled 33-page PDF and interactive HTML simulator</text>',
     ]
 
     # Legend pills cleanly aligned top-right (starting around x=520..1074, zero overlap with title ending at x~445)
@@ -219,7 +219,7 @@ def build_pipeline_process_flow_svg() -> str:
     p.append(_card(
         424, 486, 306, 96, "#be123c", "#fff1f2",
         "FINAL PAPER REPORT", "Kingmaking_Replication_Report.pdf",
-        ["31-page journal-formatted PDF (0 TeX/BibTeX warnings)", "Embeds vector Figures 1-9 & all 11 auto-built tables"],
+        ["33-page journal-formatted PDF (0 TeX/BibTeX warnings)", "Embeds vector Figures 1-9 & all 11 auto-built tables"],
         title_mono=True,
     ))
     p.append(_card(
@@ -424,7 +424,7 @@ def build_code_to_pdf_sequence_svg() -> str:
 
         (9, 816, 994, 520, "emerald", "Pass 1: pdflatex (.aux)  ->  Pass 2: bibtex (compile .bib -> .bbl)", False),
         (10, 816, 994, 558, "emerald", "Passes 3 & 4: pdflatex x2  (resolve citations, equations & refs)", False),
-        (11, 994, 104, 598, "emerald", "Deliver 31-page Kingmaking_Replication_Report.pdf -> Stage 7 PyMuPDF audit", True),
+        (11, 994, 104, 598, "emerald", "Deliver 33-page Kingmaking_Replication_Report.pdf -> Stage 7 PyMuPDF audit", True),
     ]
 
     for num, x1, x2, y, col_key, lbl, dashed in msgs:
