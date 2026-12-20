@@ -162,7 +162,7 @@ def build_pipeline_process_flow_svg() -> str:
     p.append(_card(
         748, 98, 318, 80, "#059669", "#ecfdf5",
         "EMPIRICAL & BENCHMARK CSVS", "data/ Audited Input Files",
-        ["frontier_ai_rounds.csv (18 single-round AI deals)", "nvca_observed_moments.csv + synthetic benchmarks"],
+        ["frontier_ai_rounds.csv (15 single + 2 quarantined deals)", "nvca_observed_moments.csv + synthetic benchmarks"],
         title_mono=False,
     ))
 
@@ -234,7 +234,7 @@ def build_pipeline_process_flow_svg() -> str:
         130, 626, 840, 94, "#008B65", "#ecfdf5",
         "STAGE 7 · AUTOMATED VERIFICATION & FRESHNESS AUDIT", "test_replication.py  +  verify_final_artifacts()",
         [
-            "12 unittest suites: SymPy proofs, AST zero-assert check, 2,500 property draws, forced Shapley & finite-sample CIs",
+            "17 unittest suites: SymPy proofs, AST zero-assert check, 2,500 property draws, forced Shapley & finite-sample CIs",
             "Inspects compiled PDF via PyMuPDF (zero '??' citations, Eqs. 1-20, Figs. 1-9) & verifies PDF+PNG freshness",
         ],
         title_mono=True,
@@ -296,7 +296,7 @@ def build_architecture_tiers_svg() -> str:
         "Backward-compatible CLI alias forwarding to main.py",
     ], title_mono=True))
     p.append(_card(748, 100, 312, 70, "#008B65", "#ffffff", "", "test_replication.py", [
-        "12 unittest suites + python -O & property grid",
+        "17 unittest suites + python -O & property grid",
     ], title_mono=True))
     p.append(_poly_arrow([(394, 135), (353, 135)], "#4338ca"))
 
@@ -346,7 +346,7 @@ def build_architecture_tiers_svg() -> str:
         ("kingmaking/plotting.py", "STIX Math & Type-42 PDF", "#0369a1"),
         ("kingmaking/bibtex_db.py", "52-Entry BibTeX Builder", "#b45309"),
         ("simulator_template.html", "17-Chart / 11-Table UI", "#D55E00"),
-        ("data/*.csv", "18 AI Deals & 12 Vintages", "#15803d"),
+        ("data/*.csv", "17 AI Records & 12 Vintages", "#15803d"),
     ]
     for idx, (nm, desc, col) in enumerate(row_a):
         cx = 40 + idx * 206

@@ -131,7 +131,7 @@ def generate_figure1(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
     )
     syn_lbl = (
         rf"Syndicates of five, $\alpha = {cfg.alpha:g}$"
-        if abs(cfg.c_syndicate - 5.0) < 1e-9
+        if (abs(cfg.c_syndicate - 5.0) < 1e-9 and abs(cfg.gamma_syndicate - 0.70) < 1e-9)
         else rf"Syndicates ($c={cfg.c_syndicate:g}, \gamma={cfg.gamma_syndicate:g}$), $\alpha = {cfg.alpha:g}$"
     )
     ax.plot(
@@ -155,7 +155,8 @@ def generate_figure1(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
     )
 
     if show_overlays:
-        all_F = deals_df["amount_usd_millions"].to_numpy(dtype=float)
+        single_deals_df = deals_df[deals_df["single_round"]]
+        all_F = single_deals_df["amount_usd_millions"].to_numpy(dtype=float)
         in_dom = all_F[(all_F >= F_min) & (all_F <= F_max)]
         ax.scatter(
             in_dom,

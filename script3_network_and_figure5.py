@@ -349,7 +349,7 @@ def generate_figure5(cfg: KingmakingConfig, show_overlays: bool = True) -> None:
 
     if show_overlays:
         deals_df, _ = load_and_audit_frontier_deals()
-        deal_F = deals_df["amount_usd_millions"].to_numpy(dtype=float)
+        deal_F = deals_df.loc[deals_df["single_round"], "amount_usd_millions"].to_numpy(dtype=float)
         deal_F = deal_F[(deal_F >= F_min) & (deal_F <= F_max)]
         deal_neff = []
         for f_d in deal_F:

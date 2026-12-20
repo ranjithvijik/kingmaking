@@ -462,9 +462,15 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
     pmf = stats.poisson.pmf(ks, mu=lam)
     neff_k = ks / (1.0 + (ks - 1.0) * rv)
     exp_neff = float(np.sum(pmf * neff_k))
+    prob_ge1 = max(1.0 - prob_zero, 1e-15)
+    cond_neff_ge1 = float(exp_neff / prob_ge1)
     require(
         exp_neff <= plugin + 1e-12,
         f"Jensen inequality violated in poisson_stochastic_neff: E[n_eff]={exp_neff} > n_eff(E[N])={plugin}.",
+    )
+    require(
+        exp_neff <= cond_neff_ge1 + 1e-12,
+        f"Conditional expectation E[n_eff | N>=1]={cond_neff_ge1} must be >= unconditional E[n_eff]={exp_neff}.",
     )
     return {
         "mean_n": lam,
@@ -472,7 +478,9 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
         "prob_zero_allocators_pct": prob_zero * 100.0,
         "plugin_neff": plugin,
         "poisson_expected_neff": exp_neff,
+        "poisson_conditional_neff_ge1": cond_neff_ge1,
         "jensen_reduction_pct": (1.0 - exp_neff / max(plugin, 1e-15)) * 100.0,
+        "conditional_reduction_pct": (1.0 - cond_neff_ge1 / max(plugin, 1e-15)) * 100.0,
     }
 
 

@@ -41,9 +41,9 @@ Once $F$ crosses the critical threshold $F^*(\alpha, \rho)$, every 1% rise in co
 3. **Generalized Co-Investment Topologies, Shapley Attribution & Category Bias (`Figure 8`, `Tables DI–DII`):**
    - Evaluates 100-allocator peeling across **Core-Periphery**, **Bubna–Das–Prabhala Multi-Community Cliques**, **Barabási–Albert Scale-Free Graphs**, and **FTC Strategic Cloud Hub-and-Spoke Networks**, comparing exact $2^{n}$ and benchmarked incremental-Schur permutation **Shapley values** $\psi_i^{\mathrm{Shapley}}$ against marginal removal loss $\Delta_i = g_i^2/[R^{-1}]_{ii}$ (`Equation 16`).
 4. **Empirical Calibration, Finite-Sample Estimation & Sensitivity Bands (`Figure 9`, `Table DIII`):**
-   - Overlays 18 disaggregated single-round 2023–2025 frontier pre-product AI financings with structurally validated `https://` press/blog URLs ([data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv), separating 15 strictly pre-technical-evidence rounds from 3 pre-commercial rounds with prior public technical papers/demos and withholding mixed-convertible or unresolved valuations) onto model curves, pairs official 2015–2025 NVCA 2026 Yearbook fund counts ($N_{2021}=1,621$, $N_{2025}=585$) and commitment totals with separated observed moments ([data/nvca_observed_moments.csv](data/nvca_observed_moments.csv)) vs. synthetic historical share benchmarks ([data/nvca_synthetic_benchmarks.csv](data/nvca_synthetic_benchmarks.csv)), excludes the unit-mismatched Q1 2026 firm-over-fund ratio ($\tilde{\alpha}_{\mathrm{FS}} \le 1$) from structural finite-mean calibration, compares Full Pareto vs. Lognormal vs. Upper-Tail Pareto size buckets ($K \ge \$250\text{m}$), and quantifies Poisson stochastic allocator availability ($E[n_{\mathrm{eff}}(N)] \le n_{\mathrm{eff}}(E[N])$), syndicated threshold scaling ($F^*_{\mathrm{synd}} = \$3.85\text{bn}$), and the full $34\times$ Table BI calibration range ($\$192\text{m}$ to $\$6,579\text{m}$ around the conditional benchmark $F^* = \$1,099\text{m}$).
+   - Overlays 15 verified single-round 2023–2025 frontier pre-product AI financings (quarantining 2 combined/cumulative multi-round announcements—World Labs' `$230m` stealth total and Poolside's `$126m` combined seed—from single-round statistics, applying a mandatory 3-level `technical_evidence_status` separating 11 rounds with no disclosed prior technical evidence, 1 round with reported private partner testing, and 3 pre-commercial rounds following public papers/demos, and withholding mixed-convertible or unresolved valuations) with RFC-validated `https://` source URLs ([data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv)), pairs official 2015–2025 NVCA 2026 Yearbook fund counts ($N_{2021}=1,621$, $N_{2025}=585$) and commitment totals with separated observed moments ([data/nvca_observed_moments.csv](data/nvca_observed_moments.csv)) vs. synthetic historical share benchmarks ([data/nvca_synthetic_benchmarks.csv](data/nvca_synthetic_benchmarks.csv)), excludes the unit-mismatched Q1 2026 firm-over-fund ratio ($\tilde{\alpha}_{\mathrm{FS}} \le 1$) from structural finite-mean calibration, compares formally fitted Full Pareto vs. Lognormal medians under both aggregate-derived and published means alongside descriptive upper-tail bracket slopes ($K \ge \$250\text{m}$), and quantifies unconditional and conditional ($N \ge 1$) Poisson stochastic allocator availability, active syndicated threshold scaling ($F^*_{\mathrm{synd}} = \$3.85\text{bn}$ at $c=5, \gamma=0.70$), and the full $34\times$ Table BI calibration range ($\$192\text{m}$ to $\$6,579\text{m}$ around the conditional benchmark $F^* = \$1,099\text{m}$).
 5. **Automated Native BibTeX Code-to-PDF Pipeline & Standalone Interactive Simulator:**
-   - Compiles the 33-page journal-formatted [outputs/Kingmaking_Replication_Report.pdf](outputs/Kingmaking_Replication_Report.pdf) dynamically from live JSON outputs + 52-entry [outputs/latex/references.bib](outputs/latex/references.bib) without touching the reference [Kingmaking.pdf](Kingmaking.pdf), and exports the zero-dependency browser simulator [outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html).
+   - Compiles the 34-page journal-formatted [outputs/Kingmaking_Replication_Report.pdf](outputs/Kingmaking_Replication_Report.pdf) dynamically from live JSON outputs + 53-entry [outputs/latex/references.bib](outputs/latex/references.bib) without touching the reference [Kingmaking.pdf](Kingmaking.pdf), and exports the zero-dependency browser simulator [outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html).
 
 ---
 
@@ -117,6 +117,12 @@ python3 main.py \
 | `--pi-y0-spawn` | `0.15` | Initial cohort pedigree precision $\pi_{y,0} > 0$ in Proposition D3 |
 | `--theta-cat-bias` | `1.50` | Category-level consensus hype bias $\theta_{\mathrm{cat}} \ge 0$ ($\sigma_q$ units) |
 | `--alt-paradigm-edge` | `0.35` | Mean quality edge of alternative paradigm ($\sigma_q$ units) in category-bias simulations |
+| `--c-syndicate` | `5.0` | Syndicate member count $c \ge 1$ (`Proposition 1`, `Corollary 2a`, `Figure 1`, PDF & simulator) |
+| `--gamma-syndicate` | `0.70` | Syndicate ticket deployment efficiency $\gamma \in (0, 1]$ (`Proposition 1`, `Corollary 2a`) |
+| `--pi-exec-signal` | `2.0` | Pilot execution/architectural signal precision in Proposition D4 |
+| `--funding-boost-sigma` | `1.0` | Ex-post compute boost ($\sigma_q$ units) in Proposition D3 self-fulfilling dynamics |
+| `--core-bias-loading` | `1.00` | Core allocator category-bias loading in Figure 8(b) |
+| `--periph-bias-loading` | `0.15` | Peripheral allocator category-bias loading in Figure 8(b) |
 | `--bootstrap-draws` | `2000` | Parametric Pareto bootstrap draws $B \ge 50$ for observed-vintage finite-sample 95% CIs |
 | `--seed` | `2026` | Non-negative 63-bit RNG seed ($0 \le \text{seed} \le 2^{63}-1$) across all stochastic routines |
 | `--force-pdf-fallback` | `False` | Force pure-Python Matplotlib `PdfPages` build (`pdf_build_mode = "fallback"`) even if TeX is installed |
@@ -165,7 +171,7 @@ flowchart TD
     S6 --> PDF["outputs/Kingmaking_Replication_Report.pdf (Journal PDF)"]
     S6 --> HTML["outputs/kingmaking_simulator.html (Interactive Simulator)"]
 
-    PDF --> S7["Stage 7: test_replication.py (12 Unit Suites + 2,500-Draw Property Grid)"]
+    PDF --> S7["Stage 7: test_replication.py (17 Unit Suites + 2,500-Draw Property Grid)"]
     HTML --> S7
     BUS --> S7
 
@@ -385,7 +391,7 @@ sequenceDiagram
 | [script3_network_and_figure5.py](script3_network_and_figure5.py) | Verifies Section VI core-periphery GLS weights (`Proposition 7`), network peeling (`Proposition 8`), neighbor-coordination `Remark`, and renders **Figure 5** | `kingmaking.{core, networks, empirical, plotting}`, `data/frontier_ai_rounds.csv` | Writes `outputs/figure5_kingmakers_in_network.{png,pdf}`; merges `prop7_network`, `prop8_peeling`, `section6_remark` into `replication_results.json` |
 | [script5_extensions_networks_empirical.py](script5_extensions_networks_empirical.py) | Solves formalized Section VII extensions (`D1–D4`), 4 network topologies, exact/permutation Shapley attribution, category bias, and renders **Figures 6–9** | `kingmaking.{KingmakingConfig, core, networks, extensions, empirical, plotting}`, `data/*.csv` | Writes `outputs/figure6..9.{png,pdf}`, `outputs/table_D_*.csv` (4 CSVs); merges `formalized_extensions` into `replication_results.json` |
 | [script4_generate_pdf.py](script4_generate_pdf.py) | Dynamic LaTeX/BibTeX code-to-PDF compiler + standalone HTML simulator exporter (with Matplotlib fallback if TeX is absent) | `kingmaking.bibtex_db`, `kingmaking/simulator_template.html`, `outputs/replication_results.json`, `outputs/figure1..9.pdf` | Writes `outputs/latex/{references.bib, generated_macros.tex, table_*.tex, *.tex, *.bbl}`, `outputs/Kingmaking_Replication_Report.pdf`, `outputs/kingmaking_simulator.html` |
-| [test_replication.py](test_replication.py) | Automated `unittest` suite: AST zero-assert check, symbolic proof audit, 2,500-draw randomized property tests, quadrature/Shapley/finite-sample CI tests, and dual-mode PDF inspection | `kingmaking.*`, `script0`, `script1`, `script3`, `script4`, `main`, `PyMuPDF (fitz)` | Validates 12 comprehensive test methods (including under `python3 -O`) across all modules and compiled artifacts |
+| [test_replication.py](test_replication.py) | Automated `unittest` suite: AST zero-assert check, symbolic proof audit, 2,500-draw randomized property tests, quadrature/Shapley/finite-sample CI tests, Node VM custom-scenario simulator parity, and dual-mode PDF inspection | `kingmaking.*`, `script0`, `script1`, `script3`, `script4`, `main`, `PyMuPDF (fitz)` | Validates 17 comprehensive test methods (including under `python3 -O`) across all modules and compiled artifacts |
 
 ### Modular `kingmaking/` Domain Package & `data/` Inputs
 
@@ -400,8 +406,8 @@ sequenceDiagram
 | [kingmaking/plotting.py](kingmaking/plotting.py) | `configure_style()` (STIX serif math + Type-42 TrueType vector PDFs), `style_axes()`, `save_figure()`, colorblind-safe Okabe–Ito palette constants | `script2`, `script3`, `script5` |
 | [kingmaking/bibtex_db.py](kingmaking/bibtex_db.py) | `build_references_bib()` (53 standards-compliant BibTeX entries) | `script4_generate_pdf.py` |
 | [kingmaking/readme_diagrams.py](kingmaking/readme_diagrams.py) | `export_all_readme_diagrams()` (3 multicolor GitHub-safe vector SVG architecture/flow diagrams) | `script4_generate_pdf.py` -> `outputs/diagrams/*.svg` |
-| [kingmaking/simulator_template.html](kingmaking/simulator_template.html) | Self-contained white-theme HTML5/CSS/SVG/JS interactive atlas covering all 17 figure panels (`Figures 1–9`), 8 scenarios, and all 11 tables (`Tables I, BI, CI–CV, DI–DIII` + 18 single-round deals) | Injected with live JSON manifest & exported fresh to `outputs/kingmaking_simulator.html` by `script4_generate_pdf.py` |
-| [data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv) | 18 disaggregated single-round pre-product frontier AI financings (2023–2025) with `pre_technical_evidence` & `instrument_type` flags and live `https://` URLs | `empirical.py` -> `script2`, `script3`, `script5` |
+| [kingmaking/simulator_template.html](kingmaking/simulator_template.html) | Self-contained white-theme HTML5/CSS/SVG/JS interactive atlas covering all 17 figure panels (`Figures 1–9`), 8 scenarios, and all 11 tables (`Tables I, BI, CI–CV, DI–DIII` + 15 single-round & 2 quarantined AI records) | Injected with live JSON manifest & exported fresh to `outputs/kingmaking_simulator.html` by `script4_generate_pdf.py` |
+| [data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv) | 17 pre-commercial frontier AI financing records (2023–2025: 15 verified `single_round=True` raises + 2 quarantined `single_round=False` combined announcements) with mandatory 3-level `technical_evidence_status`, `date_precision`, `instrument_type`, and RFC-validated `https://` URLs | `empirical.py` -> `script2`, `script3`, `script5` |
 | [data/nvca_observed_moments.csv](data/nvca_observed_moments.csv) | 3 published empirical NVCA/PitchBook US VC concentration moments (`2021` $N=1,621$, `2025` $N=585$, `2026-Q1` descriptive firm/fund) | `empirical.py` -> `script5` |
 | [data/nvca_synthetic_benchmarks.csv](data/nvca_synthetic_benchmarks.csv) | 9 official NVCA 2026 Yearbook annual fund counts & capital totals (`2015–2020`, `2022–2024`) paired with synthetic top-10 concentration benchmarks (no sampling CIs) | `empirical.py` -> `script5` |
 
@@ -421,7 +427,7 @@ sequenceDiagram
 | **Sec. VII / App. D3** (`Dynamic Spawning`) | `Eq. (19)` · `Prop. D3` | `kingmaking/extensions.py` | Closed-form pedigree steady state $\pi_y^* = 1.045$ ($\rho^* = 0.511$ at $r=0$), amplifying endogenous consensus lock-in (`Figure 7a`) |
 | **Sec. VII / App. D4** (`Staged Real Options`) | `Eq. (20)` · `Prop. D4` | `kingmaking/extensions.py` | At $F=\$1\text{bn}$ ($\psi=0.12, \Delta/\pi_p=+50\%$), staged financing yields $\$95.5\text{m}$ selection gain + $\$63.4\text{m}$ Bachelier abandonment put value (`Figure 7b`) |
 | **App. D5** (`Topologies, Shapley & Bias`) | `Tables DI–DII` · `Figure 8` | `kingmaking/networks.py` | Exact $2^{n}$ & benchmarked permutation Shapley attribution across 4 graphs; preserving $50\%$ peripheral syndicates raises $F=\$1\text{bn}$ wrong-consensus winner survival from $48.3\%$ to $75.2\%$ |
-| **App. D6** (`Empirical Estimation & Identification`) | `Table DIII` · `Figure 9` | `kingmaking/empirical.py` | Official NVCA 2026 Yearbook counts ($N_{2021}=1,621 \implies \hat{\alpha}_{\mathrm{Lorenz}}=1.67, \tilde{\alpha}_{\mathrm{FS}}=1.56$; $N_{2025}=585 \implies 1.38 / 1.20$, 10 vehicles = 8 firms); Lognormal vs. Upper-Tail Pareto bucket diagnostics; Poisson $E[n_{\mathrm{eff}}(N)]$ ($2.79$ at $\$1\text{bn}$, $1.67$ at $\$2\text{bn}$); syndicated $F^*_{\mathrm{synd}}=\$3.85\text{bn}$ & $34\times$ grid $[\$192\text{m}, \$6,579\text{m}]$ around conditional benchmark $\$1,099\text{m}$ |
+| **App. D6** (`Empirical Estimation & Identification`) | `Table DIII` · `Figure 9` | `kingmaking/empirical.py` | Official NVCA 2026 Yearbook counts ($N_{2021}=1,621 \implies \hat{\alpha}_{\mathrm{Lorenz}}=1.67, \tilde{\alpha}_{\mathrm{FS}}=1.56$; $N_{2025}=585 \implies 1.38 / 1.20$, 10 vehicles = 8 firms); fitted Lognormal vs. Full Pareto medians (aggregate & published mean) + descriptive upper-tail slopes; unconditional & conditional ($N\ge 1$) Poisson $n_{\mathrm{eff}}$ ($2.79 / 2.80$ at $\$1\text{bn}$, $1.67 / 1.85$ at $\$2\text{bn}$); syndicated $F^*_{\mathrm{synd}}=\$3.85\text{bn}$ & $34\times$ grid $[\$192\text{m}, \$6,579\text{m}]$ around conditional benchmark $\$1,099\text{m}$ |
 
 ---
 
@@ -453,7 +459,7 @@ Whenever you modify datasets in `data/` or run `python3 main.py` (or `python3 sc
 1. **Load One-Click Economic & Empirical Scenarios (Top Header Strip):**
    Click any of the **8 scenario pills** at the top of the page to snap all 8 sliders to a calibrated regime and read the accompanying economic interpretation banner:
    - **1. Paper Baseline ($\alpha = 1.25$, \$1bn):** Sections II–VI baseline at SSI Seed scale ($F = \$1.00\text{bn}$, just below $F^* = \$1.10\text{bn}$).
-   - **2. 2021 Pre-AI Thin Tail ($\alpha = 2.01$):** Pre-AI boom venture distribution (13.0% top-10 share, $F = \$150\text{m}$).
+   - **2. 2021 Pre-AI Thin Tail ($\alpha = 1.67$):** Pre-AI boom venture distribution (13.0% top-10 share across official $N=1,621$ US funds, $F = \$150\text{m}$).
    - **3. 2025 NVCA Yearbook ($\alpha = 1.38$):** Calibrated to 2025 US VC fundraising (top 10 of 585 funds = 32.9%, $F = \$500\text{m}$).
    - **4. Q1 2026 Mega-Funds ($\alpha = 1.10$, \$2bn):** Mega-fund wave (5 firms = 73.1% across 172 funds) at \$2.00bn pre-product scale.
    - **5. Beauty-Contest Risk ($r = 0.50$):** Next-round valuation weight $r = 0.50$, doubling endogenous correlation $\rho(r)$ from $0.20$ to $0.50$.
@@ -471,7 +477,7 @@ Whenever you modify datasets in `data/` or run `python3 main.py` (or `python3 sc
      2. *Beauty Contest & Pilots (`Figs 3–4`, `Tables CII–CIII`)*
      3. *Networks & Shapley (`Figs 5 & 8`, `Tables DI–DII`)*
      4. *Section VII Extensions (`Figs 6–7`, `Table CIV`)*
-     5. *Empirical NVCA & AI Deals (`Fig 9`, `Table DIII` & 18 Single-Round Deals)*
+     5. *Empirical NVCA & AI Deals (`Fig 9`, `Table DIII` & 15 Single + 2 Quarantined Deals)*
      6. *Quadrature & Proof Audit (`Tables CI & CV`)*
    - Click **"Expand All 6 Sections"** (top-right of the tab bar) to stack all **17 interactive SVG charts** and **11 live tables** into a single continuous scrollable page; click **"Return to Tabbed View"** to collapse back.
 
@@ -482,7 +488,7 @@ Whenever you modify datasets in `data/` or run `python3 main.py` (or `python3 sc
      - Click anywhere on `Figures 3(a)` or `3(b)` to set **Next-Round Risk Weight $r$**.
      - Click any year on `Figure 9(a)` to load that vintage's estimated **Pareto Exponent $\hat{\alpha}_t$**.
    - **Interactive Deal Search & Vintage Selection (Tab 5):**
-     - Type in the **"Filter by company, backer, or paradigm..."** search box above the 16-deal table (e.g., `SSI`, `Nvidia`, `Sequoia`, `World Model`) to filter deals live, and **click any deal row** to set $F$ to that round's dollar size.
+     - Type in the **"Filter by company, backer, or paradigm..."** search box above the 17-record frontier AI table (e.g., `SSI`, `Nvidia`, `Sequoia`, `World Model`) to filter deals live, and **click any deal row** to set $F$ to that round's dollar size.
      - **Click any row in `Table DIII`** (`2015` through `2026-Q1`, complete with provenance badges distinguishing `Exact NVCA/PB` moments from calibrated historical benchmarks) to load its $\hat{\alpha}_t$ into the simulator.
 
 ### Automated Unit & Property-Based Verification ([test_replication.py](test_replication.py))
@@ -494,7 +500,7 @@ python3 -m unittest test_replication.py -v
 python3 -O -m unittest test_replication.py -v
 ```
 
-The 12 test suites validate:
+The 17 test suites validate:
 1. **`test_zero_removable_assert_statements_and_require_under_O`:** Parses the AST of every module and stage script to enforce zero `ast.Assert` nodes and verifies `require()` raises `ValidationError` even under `python3 -O`.
 2. **`test_config_validation_mode_separation_and_scenario_propagation`:** Tests finiteness, domain bounds, cross-field constraints ($\rho + \phi < 1$), `--mode replicate` rejection of non-baseline flags, and custom `--mode scenario` propagation.
 3. **`test_atomic_manifest_and_corrupt_json_rejection`:** Confirms lock-safe atomic `save_results_manifest()` preserves existing keys and raises `ValidationError` on corrupt JSON rather than silently resetting state.
@@ -505,8 +511,9 @@ The 12 test suites validate:
 8. **`test_quadrature_convergence_and_propositions_4_to_8`:** Audits multi-order quadrature, composite-grid, and tail-cutoff convergence across $M \in \{20, 100, 500\}$ and $\Pi \in \{0.05, 1.0, 4.5, 50.0\}$, plus Section IV–VI benchmarks (`29%`, `8%`, `1.8` vs. `3.5`).
 9. **`test_formalized_section7_extensions_D1_to_D4`:** Closed-form $n=2$ Milgrom–Weber pivotal tie identity, non-negative $n \ge 3$ winner's-curse shading $\mathrm{WC}_{\mathrm{piv}}(F) \ge 0$, monotone rising public-background pass-through (`2.4% -> 11.1%`), preemption threshold $\tau^*$ collapse as $r \to 1$, 10-decimal fixed-point convergence to $\pi_y^*$, and Bachelier put positivity.
 10. **`test_networks_matrix_validation_forced_shapley_and_odd_M`:** Matrix boundary validation (`ValidationError` on invalid/singular correlation matrices and non-row-stochastic neighbor graphs), SPD and high-correlation (`rho0 >= 0.94..0.98`) checks across all four topologies, forced permutation-Shapley accuracy against exact $2^{10}$, $2^{12}$, and $2^{13}$ Shapley values, odd-`M` handling, and exact $F=\$1\text{bn}$ outsider-syndicate counterfactuals.
-11. **`test_empirical_finite_sample_unbiased_pareto_and_sensitivity_separation`:** Strict deal schema, single-round disaggregation, `pre_technical_evidence` / `instrument_type` invariants, and structurally validated `https://` `source_url` checks on all 18 AI rounds, official NVCA 2026 Yearbook 2015–2025 fund counts ($N_{2021}=1,621$), simulation-based finite-sample median recovery $\mathrm{Median}_{R=1500}[S_{k,N}(\tilde{\alpha}_{\mathrm{FS}})] = S_{\mathrm{obs}}$, unclipped adaptive bootstrap inversion, and Full Pareto vs. Lognormal vs. Poisson availability diagnostics.
+11. **`test_empirical_finite_sample_unbiased_pareto_and_sensitivity_separation`:** Strict deal schema, single-round quarantine (`15` verified single rounds + `2` quarantined multi-round announcements), mandatory 3-level `technical_evidence_status`, `date_precision`, `instrument_type`, and RFC-validated `https://` `source_url` checks, official NVCA 2026 Yearbook 2015–2025 fund counts ($N_{2021}=1,621$), simulation-based finite-sample median recovery $\mathrm{Median}_{R=1500}[S_{k,N}(\tilde{\alpha}_{\mathrm{FS}})] = S_{\mathrm{obs}}$, unclipped adaptive bootstrap inversion, and Full Pareto vs. Lognormal vs. conditional/unconditional Poisson availability diagnostics.
 12. **`test_html_safe_script_serialization_and_dual_pdf_build_contract`:** Confirms HTML `<script>` injection escaping (`html_safe_json_dumps`), pure-Python Matplotlib `fallback` PDF build contract, native `latex` `.bib`/`.bbl` compilation, **zero** BibTeX `.blg` warnings, **zero** LaTeX `Overfull \hbox` warnings, zero unresolved `??` citations, and presence of all PDF/PNG figures and Equations `(1)–(20)` inside `outputs/Kingmaking_Replication_Report.pdf`.
+13. **`test_round4_audit_regressions`–`test_round7_reaudit_syndication_pilot_and_schema_regressions`:** Verifies Eq. (11) category-bias parity, baseline D1–D4 regression locks, custom $\alpha=1.375$ unrounded lookups, custom syndication ($c=3, \gamma=0.5$) & $\pi_p=2$ HTML simulator (`+113.6%` relative pilot gain, `n_S = 9.3`) and PDF macro consistency, and mandatory schema column rejection.
 
 ---
 
@@ -531,7 +538,7 @@ kingmaking/
 │   ├── readme_diagrams.py                            # Multicolor vector SVG diagram generator for README.md
 │   └── simulator_template.html                       # Zero-dependency interactive HTML simulator template
 ├── data/
-│   ├── frontier_ai_rounds.csv                        # 18 disaggregated single-round pre-product AI financings (2023-2025)
+│   ├── frontier_ai_rounds.csv                        # 17 frontier AI records (15 single rounds + 2 quarantined multi-round)
 │   ├── nvca_observed_moments.csv                     # 3 published empirical NVCA/PitchBook VC moments
 │   └── nvca_synthetic_benchmarks.csv                 # 9 synthetic historical VC concentration benchmarks
 ├── script0_symbolic_proofs.py                        # Stage 1: SymPy proofs (Equations 1-20 & D1-D4)
@@ -556,7 +563,7 @@ kingmaking/
     ├── figure9_empirical_nvca_and_deals.{pdf,png}    # Fig 9: Observed vs. benchmark NVCA alpha_t & F* bands
     ├── table1_calibration.csv                        # Table I: Calibrated n(F), n_eff(F), F* across alpha, rho
     ├── table_BI_thresholds.csv                       # Table BI: Critical cost threshold F* ($m) grid
-    ├── table_D_frontier_deals_annotated.csv          # 18 disaggregated AI rounds annotated with model metrics & URLs
+    ├── table_D_frontier_deals_annotated.csv          # 17 frontier AI records annotated with model metrics, quarantine & URLs
     ├── table_D_network_topologies.csv                # Peeling comparison across 4 co-investment topologies
     ├── table_D_shapley_attribution.csv               # Exact Shapley vs. marginal removal loss Delta_i
     ├── table_D_nvca_bootstrap_2015_2026.csv          # Lorenz & finite-sample alpha_t + observed 95% CIs

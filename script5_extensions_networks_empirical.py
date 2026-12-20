@@ -841,8 +841,8 @@ def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
     ax1.set_title("(a) Observed NVCA moments vs. historical benchmarks", loc="left", pad=8)
     ax1.legend(loc="lower left", frameon=False, fontsize=7.6)
 
-    # Panel (b): Observed pre-product rounds mapped against post-money valuation & Frontier Sensitivity Band
-    valid_deals = deals_df[deals_df["valuation_missing"] == 0].copy()
+    # Panel (b): Verified single-round pre-product financings mapped against post-money valuation & Frontier Sensitivity Band
+    valid_deals = deals_df[(deals_df["single_round"]) & (deals_df["valuation_missing"] == 0)].copy()
     d_F = valid_deals["amount_usd_millions"].to_numpy(dtype=float)
     d_V = valid_deals["valuation_usd_millions"].to_numpy(dtype=float) / 1000.0
     cited_mask = valid_deals["cited_in_paper"].to_numpy(dtype=bool)

@@ -612,14 +612,19 @@ class TestKingmakingReplication(unittest.TestCase):
     def test_empirical_finite_sample_unbiased_pareto_and_sensitivity_separation(self):
         """Finite-sample median-unbiased Pareto estimator reproduces S_obs; no fake CIs on benchmarks."""
         deals_df, audit = empirical.load_and_audit_frontier_deals()
-        self.assertEqual(audit["n_deals"], 18)
-        self.assertEqual(audit["n_present_https_source_urls"], 18)
-        self.assertEqual(audit["n_pre_technical_evidence"], 15)
-        self.assertEqual(audit["n_with_prior_technical_evidence"], 3)
+        self.assertEqual(audit["n_deals"], 17)
+        self.assertEqual(audit["n_verified_single_rounds"], 15)
+        self.assertEqual(audit["n_quarantined_multi_round"], 2)
+        self.assertEqual(audit["n_present_https_source_urls"], 17)
+        self.assertEqual(audit["n_pre_technical_evidence"], 11)
+        self.assertEqual(audit["n_with_partner_or_private_testing"], 1)
+        self.assertEqual(audit["n_with_public_demo_or_paper"], 3)
+        self.assertEqual(audit["n_with_prior_technical_evidence"], 4)
         self.assertEqual(audit["null_counts_by_column"]["amount_usd_millions"], 0)
         self.assertIn("valuation_missing", deals_df.columns)
         self.assertTrue(deals_df["source_url"].str.startswith("https://").all())
-        self.assertTrue(deals_df["single_round"].all())
+        self.assertEqual(int(deals_df["single_round"].sum()), 15)
+        self.assertEqual(int((~deals_df["single_round"]).sum()), 2)
 
         # Unclipped bootstrap inversion vs. direct per-draw brentq root-solving on extreme Q1 2026 concentration
         boot_interp = empirical.bootstrap_pareto_alpha_ci(172, 5, 0.731, n_boot=60, seed=2026, direct_root_solve=False)
@@ -1252,15 +1257,32 @@ process.stdout.write(JSON.stringify({{
         self.assertFalse(bool(row_2025["excluded_from_structural_calibration"]))
         self.assertTrue(bool(row_q1["excluded_from_structural_calibration"]))
 
-        # 2. Disaggregated deals CSV & repaired non-404 URLs
+        # 2. Single-round quarantine, 3-level technical evidence, date precision & repaired non-404 URLs
         deals_df, _ = empirical.load_and_audit_frontier_deals()
         wl_rows = deals_df[deals_df["company"] == "World Labs"]
-        self.assertEqual(sorted(wl_rows["amount_usd_millions"].tolist()), [100.0, 130.0])
-        ref_rows = deals_df[deals_df["company"] == "Reflection AI"]
-        self.assertEqual(sorted(ref_rows["amount_usd_millions"].tolist()), [25.0, 105.0])
+        self.assertEqual(len(wl_rows), 1)
+        self.assertAlmostEqual(float(wl_rows.iloc[0]["amount_usd_millions"]), 230.0)
+        self.assertFalse(bool(wl_rows.iloc[0]["single_round"]))
+        self.assertEqual(int(wl_rows.iloc[0]["valuation_missing"]), 1)
+
+        pool_rows = deals_df[deals_df["company"] == "Poolside"].sort_values("amount_usd_millions")
+        self.assertEqual(pool_rows["amount_usd_millions"].tolist(), [126.0, 500.0])
+        self.assertFalse(bool(pool_rows.iloc[0]["single_round"]))
+        self.assertEqual(int(pool_rows.iloc[0]["valuation_missing"]), 1)
+        self.assertTrue(bool(pool_rows.iloc[1]["single_round"]))
+        self.assertEqual(pool_rows.iloc[1]["technical_evidence_status"], "partner_or_private_testing_reported")
+        self.assertFalse(bool(pool_rows.iloc[1]["pre_technical_evidence"]))
+
+        ref_rows = deals_df[deals_df["company"] == "Reflection AI"].sort_values("amount_usd_millions")
+        self.assertEqual(ref_rows["amount_usd_millions"].tolist(), [25.0, 105.0])
+        self.assertEqual(str(ref_rows.iloc[0]["date"]), "2025-03")
+        self.assertEqual(str(ref_rows.iloc[0]["date_precision"]), "announcement_month")
+
         h_row = deals_df[deals_df["company"] == "H Company"].iloc[0]
         self.assertEqual(h_row["instrument_type"], "mixed_equity_convertible")
         self.assertEqual(int(h_row["valuation_missing"]), 1)
+        self.assertNotIn("$100m", str(h_row["audit_note"]))
+        self.assertNotIn("$120m", str(h_row["audit_note"]))
 
         removed_404_urls = {
             "https://techcrunch.com/2023/08/28/ai-coding-startup-poolside-raises-126m/",
@@ -1281,19 +1303,161 @@ process.stdout.write(JSON.stringify({{
         dist = diag["distribution_comparison_2025"]
         self.assertAlmostEqual(dist["full_pareto"]["implied_median_m"], 51.7846107, places=5)
         self.assertAlmostEqual(dist["lognormal"]["implied_median_m"], 28.1553527, places=5)
-        self.assertAlmostEqual(dist["upper_tail_pareto_buckets_2025"]["local_alpha_250_to_500m"], 1.412975, places=5)
-        self.assertAlmostEqual(dist["upper_tail_pareto_buckets_2025"]["local_alpha_500_to_1000m"], 1.599462, places=5)
+        self.assertAlmostEqual(dist["full_pareto"]["implied_median_published_mean_basis_m"], 57.6038097, places=5)
+        self.assertAlmostEqual(dist["lognormal"]["implied_median_published_mean_basis_m"], 31.3192580, places=5)
+        self.assertFalse(bool(dist["upper_tail_bucket_slopes_2025"]["is_formal_distribution_fit"]))
+        self.assertAlmostEqual(dist["upper_tail_bucket_slopes_2025"]["local_alpha_250_to_500m"], 1.412975, places=5)
+        self.assertAlmostEqual(dist["upper_tail_bucket_slopes_2025"]["local_alpha_500_to_1000m"], 1.599462, places=5)
 
         p1bn = diag["poisson_stochastic_availability"]["$1bn"]
         p2bn = diag["poisson_stochastic_availability"]["$2bn"]
         self.assertAlmostEqual(p1bn["poisson_expected_neff"], 2.7855647, places=5)
+        self.assertAlmostEqual(p1bn["poisson_conditional_neff_ge1"], 2.7956635, places=5)
         self.assertAlmostEqual(p2bn["poisson_expected_neff"], 1.6740383, places=5)
+        self.assertAlmostEqual(p2bn["poisson_conditional_neff_ge1"], 1.8477448, places=5)
         self.assertAlmostEqual(p2bn["prob_zero_allocators_pct"], 9.4010009, places=5)
 
         tid = diag["threshold_identification_and_syndication"]
+        self.assertAlmostEqual(tid["F_star_syndicate_active_millions"], 3844.9619016, places=4)
         self.assertAlmostEqual(tid["F_star_syndicate_c5_gamma07_millions"], 3844.9619016, places=4)
         self.assertAlmostEqual(tid["table_BI_full_grid_min_millions"], 192.4167449, places=4)
         self.assertAlmostEqual(tid["table_BI_full_grid_max_millions"], 6579.3322466, places=4)
+
+    def test_round7_reaudit_syndication_pilot_and_schema_regressions(self):
+        """Covers cd8f267 re-audit fixes: simulator pilot %, syndication propagation, PDF prose, and mandatory columns."""
+        import copy
+
+        base_manifest = copy.deepcopy(core.load_results_manifest())
+
+        # 1. Custom syndication (c=3, gamma=0.5) & pi_p=2 in HTML simulator and PDF macros/prose
+        synd_cfg = KingmakingConfig(mode="scenario", c_syndicate=3.0, gamma_syndicate=0.50, pi_p=2.0)
+        synd_diag = empirical.run_independent_empirical_diagnostics(
+            alpha_baseline=synd_cfg.alpha,
+            rho=synd_cfg.rho,
+            n_ref=synd_cfg.n_ref,
+            F_ref=synd_cfg.F_ref,
+            c_synd=synd_cfg.c_syndicate,
+            gamma_synd=synd_cfg.gamma_syndicate,
+            n_pred_sims=1000,
+            seed=2026,
+        )
+        self.assertAlmostEqual(
+            synd_diag["threshold_identification_and_syndication"]["F_star_syndicate_active_millions"],
+            1647.8408150,
+            places=4,
+        )
+
+        synd_manifest = copy.deepcopy(base_manifest)
+        synd_manifest["mode"] = "scenario"
+        synd_manifest["active_config"] = synd_cfg.to_dict()
+        synd_manifest["pareto_and_prop1"] = s1.verify_pareto_calibration_and_prop1(synd_cfg)
+        synd_manifest["formalized_extensions"]["independent_empirical_diagnostics"] = synd_diag
+
+        macros_synd = s4.build_macros_tex(synd_manifest)
+        self.assertIn(r"\newcommand{\ActiveCSynd}{3}", macros_synd)
+        self.assertIn(r"\newcommand{\ActiveGammaSynd}{0.50}", macros_synd)
+        self.assertIn(r"\newcommand{\ExtFStarSyndBn}{1.65}", macros_synd)
+
+        main_tex = s4.build_main_report_tex()
+        self.assertNotIn("syndicates of five allocators with efficiency", main_tex)
+        self.assertNotIn("independent five-member syndication", main_tex)
+        self.assertNotIn(r"Under fixed $\alpha = 1.25$", main_tex)
+        self.assertIn(r"\ActiveCSynd", main_tex)
+        self.assertIn(r"\ActiveGammaSynd", main_tex)
+        self.assertIn(r"\ActiveAlphaLabel", main_tex)
+
+        t_d3_tex = s4.build_table_D3_nvca_bootstrap_tex(base_manifest)
+        self.assertIn("only the associated 95\\% threshold confidence interval is suppressed", t_d3_tex)
+
+        # Verify simulator relative pilot % (+113.6% not +227.2%) and active syndication (9.3 not 26.9) in Node VM
+        sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+        rendered_synd_html = s4.build_simulator_html(synd_manifest, sim_tpl)
+        node_bin = shutil.which("node")
+        if node_bin is not None:
+            with tempfile.TemporaryDirectory() as tmp_sim_dir:
+                tmp_html_path = os.path.join(tmp_sim_dir, "synd_sim.html")
+                with open(tmp_html_path, "w", encoding="utf-8") as hf:
+                    hf.write(rendered_synd_html)
+                js_synd_probe = rf"""
+const fs = require("fs");
+const vm = require("vm");
+const html = fs.readFileSync({json.dumps(tmp_html_path)}, "utf8");
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const elements = new Map();
+function makeEl(id, initProps = {{}}) {{
+  const el = Object.assign({{
+    id, value: "1.25", min: "", max: "", step: "", innerHTML: "", textContent: "",
+    style: {{ setProperty(){{}} }}, dataset: {{}},
+    setAttribute(k, v){{ this[k] = String(v); }}, getAttribute(k){{ return this[k] || ""; }},
+    appendChild(){{}}, remove(){{}},
+    classList: {{ toggle(){{}}, add(){{}}, remove(){{}}, contains(){{ return false; }} }},
+    addEventListener(){{}}, querySelector(){{ return makeEl("child"); }}, querySelectorAll(){{ return []; }},
+    getBoundingClientRect(){{ return {{ width: 640, height: 320, left: 0, top: 0 }}; }}
+  }}, initProps);
+  elements.set(id, el);
+  return el;
+}}
+makeEl("sl-F", {{ min: "2.0", max: "3.69897", step: "0.005", value: "3.0" }});
+makeEl("sl-alpha", {{ min: "1.05", max: "2.10", step: "0.01", value: "1.25" }});
+makeEl("sl-rho0", {{ min: "0.05", max: "0.60", step: "0.01", value: "0.20" }});
+makeEl("sl-phi", {{ min: "0.00", max: "0.45", step: "0.01", value: "0.30" }});
+makeEl("sl-r", {{ min: "0.00", max: "0.88", step: "0.02", value: "0.00" }});
+makeEl("sl-piy", {{ min: "0.05", max: "1.00", step: "0.05", value: "0.25" }});
+makeEl("sl-delta", {{ min: "0.05", max: "1.50", step: "0.05", value: "0.50" }});
+makeEl("sl-nref", {{ min: "40", max: "220", step: "10", value: "100" }});
+const ctx = {{
+  console, HTMLElement: function(){{}}, Math, Number, String, Boolean, Array, Object, JSON,
+  RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+  window: {{ addEventListener(){{}}, innerWidth: 1440 }},
+  document: {{
+    createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelector: (s) => makeEl(s), querySelectorAll(){{ return []; }}, addEventListener(){{}}
+  }}
+}};
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+process.stdout.write(JSON.stringify({{
+  params: ctx.getParams(),
+  kpiPilot: elements.get("kpi-pilot") ? elements.get("kpi-pilot").textContent : "",
+  kpiNSub: elements.get("kpi-n-sub") ? elements.get("kpi-n-sub").textContent : "",
+  tableCiiiHtml: elements.get("tbody-policy") ? elements.get("tbody-policy").innerHTML : ""
+}}));
+"""
+                proc_synd = subprocess.run([node_bin, "-e", js_synd_probe], cwd=BASE_DIR, capture_output=True, text=True)
+                self.assertEqual(proc_synd.returncode, 0, f"Node syndication probe failed: {proc_synd.stderr}")
+                synd_out = json.loads(proc_synd.stdout)
+                self.assertAlmostEqual(synd_out["params"]["cSyn"], 3.0, places=9)
+                self.assertAlmostEqual(synd_out["params"]["gammaSyn"], 0.5, places=9)
+                self.assertAlmostEqual(synd_out["params"]["piP"], 2.0, places=9)
+                self.assertEqual(synd_out["kpiPilot"], "+113.6%")
+                self.assertEqual(synd_out["kpiNSub"], "Syndicate of 3: 9.3")
+                self.assertIn("(a) Syndication of 3 (γ = 0.50", synd_out["tableCiiiHtml"])
+
+        # 2. Mandatory classification columns: removing any classification column MUST raise ValidationError
+        raw_deals = pd.read_csv(empirical.DEALS_CSV_PATH)
+        with tempfile.TemporaryDirectory() as tmp_schema_dir:
+            for req_col in (
+                "single_round",
+                "pre_technical_evidence",
+                "technical_evidence_status",
+                "instrument_type",
+                "date_precision",
+            ):
+                dropped_df = raw_deals.drop(columns=[req_col])
+                dropped_csv = os.path.join(tmp_schema_dir, f"drop_{req_col}.csv")
+                dropped_df.to_csv(dropped_csv, index=False)
+                with self.assertRaises(
+                    ValidationError, msg=f"Removing mandatory column {req_col!r} did not raise ValidationError"
+                ):
+                    empirical.load_and_audit_frontier_deals(csv_path=dropped_csv)
+
+            bad_status_df = raw_deals.copy()
+            bad_status_df.loc[0, "technical_evidence_status"] = "unknown_level"
+            bad_status_csv = os.path.join(tmp_schema_dir, "bad_status.csv")
+            bad_status_df.to_csv(bad_status_csv, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(csv_path=bad_status_csv)
 
 
 if __name__ == "__main__":
