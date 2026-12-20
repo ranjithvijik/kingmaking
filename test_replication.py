@@ -294,9 +294,9 @@ class TestKingmakingReplication(unittest.TestCase):
                 bad_call()
 
     def test_symbolic_proofs_equations_1_to_20_and_D1_to_D4(self):
-        """SymPy CAS: Exact algebraic verification of Equations (1)-(16), Appendix A & Propositions D1-D4."""
+        """SymPy CAS: Exact algebraic verification of Equations (1)-(20), Appendix A & Propositions D1-D4."""
         sym_res = s0.verify_all_symbolic_proofs()
-        self.assertEqual(sym_res["status"], "ALL_16_EQUATIONS_12_PROOFS_AND_4_EXTENSIONS_SYMBOLICALLY_VERIFIED")
+        self.assertEqual(sym_res["status"], "ALL_20_EQUATIONS_12_PROOFS_AND_4_EXTENSIONS_SYMBOLICALLY_VERIFIED")
         self.assertTrue(sym_res["optimized_bytecode_safe"])
         for key in (
             "prop1_and_lorenz",
@@ -996,6 +996,83 @@ process.stdout.write(JSON.stringify(out));
             self.assertAlmostEqual(js_vals["q_gain"], core.expected_funded_quality(4.5), delta=1e-5)
             self.assertAlmostEqual(js_vals["prob_win"], quadrature.exact_prob_winner_funded(4.5), delta=1.5e-3)
             self.assertAlmostEqual(js_vals["put_val"], extensions.bachelier_abandonment_put(1200.0, 550.0, 880.0), delta=0.05)
+
+    def test_round4_audit_regressions(self):
+        """Locks down D1-D4 paper-baseline values, Eq. (11) category-bias parity, pi_p>>pi_y tau*, and clean keys."""
+        import script2_figures_1_to_4 as s2
+
+        # 1. Propositions D1-D4 paper-baseline regression lock ($95.5m selection + $63.4m put at +50% unified boost)
+        manifest = core.load_results_manifest()
+        if KingmakingConfig(**manifest["active_config"]).is_paper_model_params:
+            ext = manifest["formalized_extensions"]
+            self.assertEqual(
+                round(float(ext["auction_prices"]["at_F1bn"]["bg_price_variance_share_pct"]["r=0.0"]), 1), 46.3
+            )
+            self.assertEqual(
+                round(float(ext["auction_prices"]["at_F1bn"]["bg_price_variance_share_pct"]["r=0.5"]), 1), 77.5
+            )
+            self.assertEqual(round(float(ext["speed_race"]["tau_star_delta50_r0_months"]), 2), 1.90)
+            self.assertEqual(round(float(ext["speed_race"]["tau_star_delta50_r05_months"]), 2), 3.49)
+            self.assertEqual(round(float(ext["dynamic_spawning"]["pi_y_star"]), 3), 1.045)
+            self.assertEqual(round(float(ext["dynamic_spawning"]["rho_star"]), 3), 0.511)
+            self.assertEqual(round(float(ext["staged_real_options"]["at_F1bn"]["selection_gain_millions"]), 1), 95.5)
+            self.assertEqual(
+                round(float(ext["staged_real_options"]["at_F1bn"]["abandonment_option_millions"]), 1), 63.4
+            )
+
+        # 2. Category-bias peeling matches Eq. (11) equilibrium_rho & equilibrium_individual_precision and Eq. (12) Pi(n)
+        for r_val, exp_rho, exp_pi in ((0.0, 0.200, 1.250), (0.5, 0.500, 1.125), (0.8, 0.25 / 0.29, 0.2025 / 0.29)):
+            cat_r = networks.simulate_category_bias_across_peeling(
+                np.array([1000.0]), pi_y=0.25, pi_p=1.0, r_risk=r_val, n_sims=200, seed=2026
+            )
+            self.assertAlmostEqual(cat_r["rho0_effective"], exp_rho, places=12)
+            self.assertAlmostEqual(cat_r["pi_individual_effective"], exp_pi, places=12)
+            self.assertAlmostEqual(
+                cat_r["pi_individual_effective"]
+                * networks.analytical_core_periphery_neff(6.0, 4.0, rho0=cat_r["rho0_effective"], phi=0.0),
+                float(core.precision_valuation(10.0, 0.25, 1.0, r_val)),
+                places=12,
+            )
+        cat_piy_lo = networks.simulate_category_bias_across_peeling(
+            np.array([1000.0]), pi_y=0.05, pi_p=1.0, r_risk=0.5, n_sims=200, seed=2026
+        )
+        cat_piy_hi = networks.simulate_category_bias_across_peeling(
+            np.array([1000.0]), pi_y=1.50, pi_p=1.0, r_risk=0.5, n_sims=200, seed=2026
+        )
+        self.assertLess(cat_piy_lo["rho0_effective"], cat_piy_hi["rho0_effective"])
+
+        # 3. High pi_p >> pi_y (--pi-p 60 and --pi-p 120) succeeds cleanly in analyze_speed_vs_evidence_race
+        for hi_pi_p, lo_pi_y in ((60.0, 0.25), (120.0, 0.10)):
+            race_hi = extensions.analyze_speed_vs_evidence_race(
+                n=10.0, pi_y=lo_pi_y, pi_p=hi_pi_p, active_r=0.0, pilot_boost=0.50, lambda_race=0.25
+            )
+            self.assertGreater(race_hi["tau_star_active_config_months"], 0.0)
+
+        # 4. Legacy *_F631m* keys removed from topology summary records
+        for topo_row in manifest["formalized_extensions"]["network_topologies"]["summary_records"]:
+            self.assertIn("neff_at_n_core", topo_row)
+            self.assertIn("homog_neff_at_n_core", topo_row)
+            self.assertIn("overstatement_ratio_at_n_core", topo_row)
+            self.assertNotIn("neff_F631m_n10", topo_row)
+            self.assertNotIn("homog_neff_F631m", topo_row)
+            self.assertNotIn("overstatement_ratio_F631m", topo_row)
+
+        # 5. Custom deals CSV without the 5 canonical landmark amounts falls back cleanly in script2
+        raw_deals_df = pd.read_csv(empirical.DEALS_CSV_PATH)
+        custom_deals_df = raw_deals_df.copy()
+        custom_deals_df["amount_usd_millions"] = custom_deals_df["amount_usd_millions"] * 1.13 + 7.0
+        custom_deals_df["valuation_usd_millions"] = custom_deals_df["valuation_usd_millions"] * 1.25 + 20.0
+        with tempfile.TemporaryDirectory() as tmp_d:
+            custom_csv = os.path.join(tmp_d, "custom_deals.csv")
+            custom_deals_df.to_csv(custom_csv, index=False)
+            _, _, custom_landmarks = s2._featured_deal_points(deals_csv_path=custom_csv)
+            self.assertGreaterEqual(len(custom_landmarks), 1)
+
+        # 6. Bootstrap lookup deduplicates upper-tail saturation plateaus cleanly against direct root-solving
+        b_grid = empirical.bootstrap_pareto_alpha_ci(172, 5, 0.90, n_boot=100, seed=2026, direct_root_solve=False)
+        b_direct = empirical.bootstrap_pareto_alpha_ci(172, 5, 0.90, n_boot=100, seed=2026, direct_root_solve=True)
+        self.assertAlmostEqual(b_grid["alpha_ci95_lo"], b_direct["alpha_ci95_lo"], delta=0.01)
+        self.assertAlmostEqual(b_grid["alpha_ci95_hi"], b_direct["alpha_ci95_hi"], delta=0.02)
 
 
 if __name__ == "__main__":

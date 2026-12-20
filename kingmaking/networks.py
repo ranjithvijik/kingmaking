@@ -19,6 +19,7 @@ import math
 import numpy as np
 
 from kingmaking import require
+from kingmaking.core import equilibrium_individual_precision, equilibrium_rho
 
 
 def _require_int_count(val, name: str, min_val: int = 0) -> int:
@@ -658,6 +659,7 @@ def simulate_category_bias_across_peeling(
     n_core: int = 10,
     rho0: float = 0.20,
     phi: float = 0.30,
+    pi_y: float = 0.25,
     pi_p: float = 1.0,
     r_risk: float = 0.0,
     category_bias_theta: float = 1.50,
@@ -677,20 +679,31 @@ def simulate_category_bias_across_peeling(
         overrated by +theta_cat * gamma_i by allocator i.
       - Category B (M - floor(M/2) teams): Alternative paradigm, q_j ~ N(alt_category_edge, 1),
         no positive consensus hype.
-    Propagates private diligence precision ``pi_p`` and beauty-contest risk ``r_risk`` (at baseline
-    ``pi_p=1.0, r_risk=0.0``, effective precision reduces identically to ``n_eff``), handles arbitrary
-    odd/even candidate counts M >= 2, and evaluates F = $1,000m ($1bn) exactly.
+    Propagates background precision ``pi_y``, private diligence precision ``pi_p``, and beauty-contest
+    risk ``r_risk`` via Proposition 4 Equation (11) (``equilibrium_rho`` and
+    ``equilibrium_individual_precision``, reducing identically to Equation (12) ``precision_valuation``
+    when ``phi=0``), handles arbitrary odd/even candidate counts M >= 2, and evaluates F = $1,000m ($1bn)
+    exactly.
     """
     require(M >= 2 and 1 <= m < M, f"Require M >= 2 and 1 <= m < M, got m={m}, M={M}.")
     require(n_sims >= 1 and batch_size >= 1, f"Require n_sims >= 1 and batch_size >= 1, got n_sims={n_sims}.")
+    rho0_f = _require_finite_scalar(rho0, "rho0", min_val=0.0, strict_min=True)
+    require(rho0_f < 1.0, f"rho0 must satisfy 0 < rho0 < 1, got {rho0_f}.")
+    phi_f = _require_finite_scalar(phi, "phi", min_val=0.0, strict_min=False)
+    require(rho0_f + phi_f < 1.0, f"Require rho0 + phi < 1, got rho0={rho0_f}, phi={phi_f}.")
+    pi_y_f = _require_finite_scalar(pi_y, "pi_y", min_val=0.0, strict_min=True)
     pi_p_f = _require_finite_scalar(pi_p, "pi_p", min_val=0.0, strict_min=True)
     r_f = _require_finite_scalar(r_risk, "r_risk", min_val=0.0, strict_min=False)
     require(r_f < 1.0, f"r_risk must lie in [0, 1), got {r_f}.")
 
-    u_r = 1.0 - r_f
-    rho0_eff = min(1.0 - 1e-9, 1.0 - (u_r ** 2) * (1.0 - float(rho0)))
-    phi_eff = min((u_r ** 2) * float(phi), 0.99 * (1.0 - rho0_eff))
-    pi_indiv_mult = pi_p_f * ((u_r ** 2) + (1.0 - u_r ** 2) * float(rho0))
+    # Equation (11) equilibrium correlation rho(r) and individual valuation precision pi(r).
+    # At default rho0 = 0.20, 4 * rho0 / (1 - rho0) == 1 identically so pi_y_eff == pi_y;
+    # for custom rho0 != 0.20, scales implied background precision to preserve rho(r=0) = rho0
+    # when pi_y = 0.25, pi_p = 1.0.
+    pi_y_eff = pi_y_f * (4.0 * rho0_f / (1.0 - rho0_f))
+    rho0_eff = float(equilibrium_rho(pi_y_eff, pi_p_f, r_f))
+    phi_eff = phi_f * (1.0 - rho0_eff) / (1.0 - rho0_f)
+    pi_indiv_mult = float(equilibrium_individual_precision(pi_y_eff, pi_p_f, r_f))
 
     F_arr = np.asarray(F_grid, dtype=float)
     eval_F = np.append(F_arr, 1000.0)
@@ -765,6 +778,10 @@ def simulate_category_bias_across_peeling(
 
     return {
         "F_grid": F_arr.tolist(),
+        "pi_y_effective": float(pi_y_eff),
+        "rho0_effective": float(rho0_eff),
+        "phi_effective": float(phi_eff),
+        "pi_individual_effective": float(pi_indiv_mult),
         "effective_category_bias": eff_bias_arr[:-1].tolist(),
         "win_prob_biased_peeling": prob_het[:-1],
         "win_prob_unbiased_benchmark": prob_unb[:-1],

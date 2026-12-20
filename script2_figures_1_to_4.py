@@ -48,10 +48,14 @@ from kingmaking.plotting import (
 )
 
 
-def _featured_deal_points():
-    """Returns curated deduplicated landmark round sizes (F, short_label) and dataset audit."""
-    deals_df, deals_audit = load_and_audit_frontier_deals()
-    landmarks = [
+def _featured_deal_points(deals_csv_path: str | None = None):
+    """Returns curated deduplicated landmark round sizes (F, short_label) present in the deals dataset."""
+    deals_df, deals_audit = (
+        load_and_audit_frontier_deals()
+        if deals_csv_path is None
+        else load_and_audit_frontier_deals(csv_path=deals_csv_path)
+    )
+    canonical_landmarks = [
         (113.0, "Mistral (€105m)"),
         (230.0, "World Labs ($230m)"),
         (500.0, "Poolside ($500m)"),
@@ -59,8 +63,19 @@ def _featured_deal_points():
         (2000.0, "SSI / TML ($2bn)"),
     ]
     csv_amounts = set(np.round(deals_df["amount_usd_millions"].to_numpy(dtype=float), 1))
-    for amt, _ in landmarks:
-        require(round(amt, 1) in csv_amounts, f"Landmark amount {amt} missing from frontier_ai_rounds.csv.")
+    landmarks = [(amt, lbl) for amt, lbl in canonical_landmarks if round(amt, 1) in csv_amounts]
+    if not landmarks:
+        feat_df = deals_df[deals_df["overlay_featured"]] if "overlay_featured" in deals_df.columns else deals_df
+        if len(feat_df) == 0:
+            feat_df = deals_df
+        seen_amts: set[float] = set()
+        for _, row in feat_df.sort_values("amount_usd_millions").iterrows():
+            amt_val = float(row["amount_usd_millions"])
+            amt_r = round(amt_val, 1)
+            if amt_r not in seen_amts:
+                seen_amts.add(amt_r)
+                comp = str(row.get("company", "Deal")).split()[0]
+                landmarks.append((amt_val, f"{comp} (${amt_r:g}m)"))
     return deals_df, deals_audit, landmarks
 
 

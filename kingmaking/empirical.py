@@ -389,12 +389,33 @@ def bootstrap_pareto_alpha_ci(
         med_shares_asc = np.maximum.accumulate(med_shares_grid[::-1])
         log_a_for_asc = log_a_grid[::-1]
 
-        in_grid = (sim_shares_boot >= med_shares_asc[0]) & (sim_shares_boot <= med_shares_asc[-1])
+        # Exclude boundary saturation plateaus and deduplicate any interior ties so xp is strictly increasing
+        interior_mask = (med_shares_asc > med_shares_asc[0] + 1e-7) & (
+            med_shares_asc < med_shares_asc[-1] - 1e-7
+        )
+        if int(np.sum(interior_mask)) >= 2:
+            sub_shares = med_shares_asc[interior_mask]
+            sub_log_a = log_a_for_asc[interior_mask]
+            uniq_shares, inv_idx = np.unique(sub_shares, return_inverse=True)
+            knot_counts = np.bincount(inv_idx).astype(float)
+            uniq_log_a = np.bincount(inv_idx, weights=sub_log_a) / knot_counts
+        else:
+            uniq_shares = np.array([], dtype=float)
+            uniq_log_a = np.array([], dtype=float)
+
         alpha_boot_samples = np.empty_like(sim_shares_boot)
-        if bool(np.any(in_grid)):
-            alpha_boot_samples[in_grid] = np.exp(
-                np.interp(sim_shares_boot[in_grid], med_shares_asc, log_a_for_asc)
+        if uniq_shares.size >= 2:
+            require(
+                bool(np.all(np.diff(uniq_shares) > 0.0)),
+                "Bootstrap lookup share knots must be strictly increasing before interpolation.",
             )
+            in_grid = (sim_shares_boot >= uniq_shares[0]) & (sim_shares_boot <= uniq_shares[-1])
+            if bool(np.any(in_grid)):
+                alpha_boot_samples[in_grid] = np.exp(
+                    np.interp(sim_shares_boot[in_grid], uniq_shares, uniq_log_a)
+                )
+        else:
+            in_grid = np.zeros(sim_shares_boot.shape, dtype=bool)
         out_indices = np.flatnonzero(~in_grid)
         n_out_of_grid = int(out_indices.size)
         for o_idx in out_indices:
@@ -601,7 +622,7 @@ def estimate_historical_nvca_trajectory(
                 model_valid_ci = None
 
             observed_vintage_cis[str(row["period"])] = {
-                "total_funds": int(row["top_k_count"] * 0 + row["total_funds"]),
+                "total_funds": int(row["total_funds"]),
                 "top_k_count": int(row["top_k_count"]),
                 "unit_type": str(row.get("unit_type", "funds")),
                 "observed_top_share": float(row["top_k_capital_share"]),

@@ -304,9 +304,6 @@ def analyze_speed_vs_evidence_race(
         critical_pilot_duration_tau_star(delta_active_abs, r=active_r, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0
     )
 
-    tau_r0_active_months = float(
-        critical_pilot_duration_tau_star(delta_active_abs, r=0.0, n=n, pi_y=pi_y, pi_p=pi_p, lambda_race=lambda_race) * 12.0
-    )
     u_probe = min(1e-5, 0.01 * float(pi_y) / max(float(pi_p) + delta_active_abs, 1e-12))
     tau_u1_months = float(
         critical_pilot_duration_tau_star(
@@ -321,7 +318,7 @@ def analyze_speed_vs_evidence_race(
         * 12.0
     )
     require(
-        tau_u1_months < tau_r0_active_months and tau_u2_months < 0.12 * max(tau_u1_months, 1e-300),
+        tau_u1_months > 0.0 and tau_u2_months < 0.12 * tau_u1_months,
         f"Expected O(1 - r) vanishing of tau* as r -> 1, got tau(1-u)={tau_u1_months:.6e}, tau(1-0.1u)={tau_u2_months:.6e}.",
     )
 

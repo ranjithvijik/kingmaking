@@ -280,7 +280,9 @@ def verify_prop2_and_winner_takes_most(cfg: KingmakingConfig, n_sims: int = 1000
 
     batch_size = 10000
     q_mean_sum = 0.0
+    q_mean_sq_sum = 0.0
     q_max_sum = 0.0
+    q_max_sq_sum = 0.0
     win_hits = 0
     done = 0
 
@@ -293,8 +295,12 @@ def verify_prop2_and_winner_takes_most(cfg: KingmakingConfig, n_sims: int = 1000
 
         top_m = np.argpartition(s_bar, -m, axis=1)[:, -m:]
         funded_q_batch = np.take_along_axis(q, top_m, axis=1)
-        q_mean_sum += float(np.sum(np.mean(funded_q_batch, axis=1)))
-        q_max_sum += float(np.sum(np.max(funded_q_batch, axis=1)))
+        row_means = np.mean(funded_q_batch, axis=1)
+        row_maxes = np.max(funded_q_batch, axis=1)
+        q_mean_sum += float(np.sum(row_means))
+        q_mean_sq_sum += float(np.sum(row_means ** 2))
+        q_max_sum += float(np.sum(row_maxes))
+        q_max_sq_sum += float(np.sum(row_maxes ** 2))
         best_team = np.argmax(q, axis=1)[:, None]
         win_hits += int(np.sum(np.any(top_m == best_team, axis=1)))
         done += cur_b
@@ -303,11 +309,17 @@ def verify_prop2_and_winner_takes_most(cfg: KingmakingConfig, n_sims: int = 1000
     sim_Q = q_mean_sum / float(n_sims)
     sim_max_q = q_max_sum / float(n_sims)
     sim_prob_win = win_hits / float(n_sims)
+    var_Q = max(0.0, (q_mean_sq_sum - float(n_sims) * (sim_Q ** 2)) / max(n_sims - 1, 1))
+    se_Q = math.sqrt(var_Q / float(n_sims))
+    var_max_q = max(0.0, (q_max_sq_sum - float(n_sims) * (sim_max_q ** 2)) / max(n_sims - 1, 1))
+    se_max_q = math.sqrt(var_max_q / float(n_sims))
+    se_prob_win = math.sqrt(max(theo_prob_win * (1.0 - theo_prob_win), 1e-6) / float(n_sims))
 
     Pi_grid = [0.5, 1.0, 2.0, 4.5, 10.25, 25.0]
     n_grid_pts = len(Pi_grid)
     wtm_win_hits = np.zeros(n_grid_pts, dtype=np.int64)
     wtm_max_sums = np.zeros(n_grid_pts, dtype=float)
+    wtm_max_sq_sums = np.zeros(n_grid_pts, dtype=float)
     wtm_avg_sums = np.zeros(n_grid_pts, dtype=float)
 
     done = 0
@@ -320,8 +332,10 @@ def verify_prop2_and_winner_takes_most(cfg: KingmakingConfig, n_sims: int = 1000
             s_bar_pi = q_crn + z_noise_crn / np.sqrt(Pi_val)
             top_m_pi = np.argpartition(s_bar_pi, -m, axis=1)[:, -m:]
             funded_q = np.take_along_axis(q_crn, top_m_pi, axis=1)
+            row_max_pi = np.max(funded_q, axis=1)
             wtm_win_hits[g_idx] += int(np.sum(np.any(top_m_pi == best_idx_crn, axis=1)))
-            wtm_max_sums[g_idx] += float(np.sum(np.max(funded_q, axis=1)))
+            wtm_max_sums[g_idx] += float(np.sum(row_max_pi))
+            wtm_max_sq_sums[g_idx] += float(np.sum(row_max_pi ** 2))
             wtm_avg_sums[g_idx] += float(np.sum(np.mean(funded_q, axis=1)))
         done += cur_b
 
@@ -338,13 +352,35 @@ def verify_prop2_and_winner_takes_most(cfg: KingmakingConfig, n_sims: int = 1000
         })
 
     wtm_df = pd.DataFrame(wtm_rows)
-    require(abs(sim_Q - theo_Q) / max(abs(theo_Q), 1e-6) < 0.012, f"Prop 2 Q mismatch: {sim_Q} vs {theo_Q}")
-    require(abs(sim_max_q - theo_max_q) / max(abs(theo_max_q), 1e-6) < 0.012, f"Prop 2 E[max q] mismatch: {sim_max_q} vs {theo_max_q}")
-    require(abs(sim_prob_win - theo_prob_win) < 0.015, f"Prop 2 winner prob mismatch: {sim_prob_win} vs {theo_prob_win}")
+    tol_Q = max(0.006 * max(abs(theo_Q), 1e-6), 5.0 * se_Q)
+    tol_max_q = max(0.006 * max(abs(theo_max_q), 1e-6), 5.0 * se_max_q + 0.004 * abs(theo_max_q))
+    tol_prob = max(0.005, 5.0 * se_prob_win)
+    require(abs(sim_Q - theo_Q) <= tol_Q, f"Prop 2 Q mismatch: {sim_Q} vs {theo_Q} (tol={tol_Q:.5f})")
     require(
-        bool(np.allclose(wtm_df["E_max_funded_q_exact"], wtm_df["E_max_funded_q_mc"], rtol=0.012)),
-        "WTM E[max q] quadrature vs MC exceeded tolerance.",
+        abs(sim_max_q - theo_max_q) <= tol_max_q,
+        f"Prop 2 E[max q] mismatch: {sim_max_q} vs {theo_max_q} (tol={tol_max_q:.5f})",
     )
+    require(
+        abs(sim_prob_win - theo_prob_win) <= tol_prob,
+        f"Prop 2 winner prob mismatch: {sim_prob_win} vs {theo_prob_win} (tol={tol_prob:.5f})",
+    )
+    for g_idx, row_w in enumerate(wtm_rows):
+        ex_max_g = float(row_w["E_max_funded_q_exact"])
+        mc_max_g = float(row_w["E_max_funded_q_mc"])
+        var_g = max(0.0, (float(wtm_max_sq_sums[g_idx]) - float(n_sims) * (mc_max_g ** 2)) / max(n_sims - 1, 1))
+        se_g = math.sqrt(var_g / float(n_sims))
+        tol_g = max(0.006 * max(abs(ex_max_g), 1e-6), 5.0 * se_g + 0.004 * abs(ex_max_g))
+        require(
+            abs(mc_max_g - ex_max_g) <= tol_g,
+            f"WTM E[max q] quadrature vs MC exceeded 5-SE tolerance at Pi={row_w['Pi']}: {mc_max_g} vs {ex_max_g}",
+        )
+        ex_prob_g = float(row_w["Prob_winner_funded_exact"])
+        mc_prob_g = float(row_w["Prob_winner_funded_mc"])
+        se_prob_g = math.sqrt(max(ex_prob_g * (1.0 - ex_prob_g), 1e-6) / float(n_sims))
+        require(
+            abs(mc_prob_g - ex_prob_g) <= max(0.005, 5.0 * se_prob_g),
+            f"WTM Prob_winner_funded quadrature vs MC exceeded 5-SE tolerance at Pi={row_w['Pi']}: {mc_prob_g} vs {ex_prob_g}",
+        )
     require(bool(np.all(np.diff(wtm_df["Prob_winner_funded_exact"]) > 0)), "WTM Prob_winner_funded_exact non-monotone.")
     require(bool(np.all(np.diff(wtm_df["E_max_funded_q_exact"]) > 0)), "WTM E_max_funded_q_exact non-monotone.")
 

@@ -454,7 +454,8 @@ def main(argv: List[str] | None = None) -> None:
         if not lock_acquired:
             print(f"[CONCURRENCY ERROR] {exc}", file=sys.stderr)
             sys.exit(3)
-        raise
+        print(f"[VERIFICATION ERROR] {exc}", file=sys.stderr)
+        sys.exit(1)
 
     print(f"\n{'=' * 82}")
     print(f"PIPELINE COMPLETED SUCCESSFULLY IN {total_elapsed:.2f}s ({total_stages}/{total_stages} STAGES PASSED)")

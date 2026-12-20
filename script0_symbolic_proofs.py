@@ -458,7 +458,7 @@ def verify_all_symbolic_proofs() -> dict:
     certs["prop_D4_real_options"] = "VERIFIED"
 
     return {
-        "status": "ALL_16_EQUATIONS_12_PROOFS_AND_4_EXTENSIONS_SYMBOLICALLY_VERIFIED",
+        "status": "ALL_20_EQUATIONS_12_PROOFS_AND_4_EXTENSIONS_SYMBOLICALLY_VERIFIED",
         "sympy_version": sp.__version__,
         "optimized_bytecode_safe": True,
         "certificates": certs,
@@ -477,7 +477,7 @@ def main() -> None:
     with stage_execution_guard(OUTPUT_DIR):
         os.makedirs(OUTPUT_DIR, exist_ok=True)
         print("=" * 78)
-        print("SYMBOLIC PROOF VERIFICATION (SymPy): EQUATIONS (1)-(16), PROOFS & D1-D4")
+        print("SYMBOLIC PROOF VERIFICATION (SymPy): EQUATIONS (1)-(20), PROOFS & D1-D4")
         print("=" * 78)
         res = verify_all_symbolic_proofs()
         for section_key, status in res["certificates"].items():

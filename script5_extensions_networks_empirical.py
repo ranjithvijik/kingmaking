@@ -135,6 +135,30 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         m=cfg.m_funded,
     )
 
+    if cfg.is_paper_model_params:
+        require(
+            round(float(auction_res["at_F1bn"]["bg_price_variance_share_pct"]["r=0.0"]), 1) == 46.3
+            and round(float(auction_res["at_F1bn"]["bg_price_variance_share_pct"]["r=0.5"]), 1) == 77.5,
+            "Prop D1 paper-baseline regression check failed on S_bg($1bn) (expected 46.3% at r=0 and 77.5% at r=0.5).",
+        )
+        require(
+            round(float(speed_res["tau_star_delta50_r0_months"]), 2) == 1.90
+            and round(float(speed_res["tau_star_delta50_r05_months"]), 2) == 3.49,
+            "Prop D2 paper-baseline regression check failed on tau*(+50%) (expected 1.90 mos at r=0 and 3.49 mos at r=0.5).",
+        )
+        require(
+            round(float(spawning_res["pi_y_star"]), 3) == 1.045
+            and round(float(spawning_res["rho_star"]), 3) == 0.511,
+            "Prop D3 paper-baseline regression check failed on (pi_y*, rho*) (expected 1.045 and 0.511).",
+        )
+        require(
+            round(float(options_res["at_F1bn"]["selection_gain_millions"]), 1) == 95.5
+            and round(float(options_res["at_F1bn"]["abandonment_option_millions"]), 1) == 63.4,
+            f"Prop D4 paper-baseline regression check failed at F=$1bn (psi=0.12, Delta/pi_p=+50%): "
+            f"got selection={options_res['at_F1bn']['selection_gain_millions']:.2f}m, "
+            f"put={options_res['at_F1bn']['abandonment_option_millions']:.2f}m (expected 95.5m and 63.4m).",
+        )
+
     # Structural parameter sensitivity (+/-25% perturbations on D4 payoff-scale parameters at F=$1bn)
     opt_low_vol = evaluate_staged_real_options_across_F(
         np.array([1000.0]),
@@ -222,10 +246,6 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
             "neff_at_n_core": float(net_at_ncore),
             "homog_neff_at_n_core": float(homog_at_ncore),
             "overstatement_ratio_at_n_core": float(homog_at_ncore / net_at_ncore),
-            # Backwards-compatible keys used by LaTeX/simulator macros (exact at baseline F_core=$631m, n=10)
-            "neff_F631m_n10": float(net_at_ncore),
-            "homog_neff_F631m": float(homog_at_ncore),
-            "overstatement_ratio_F631m": float(homog_at_ncore / net_at_ncore),
             "neff_F1bn": float(net_at_1bn),
             "min_eigenvalue": float(np.min(eigvals)),
         })
@@ -345,6 +365,7 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         n_core=cfg.n_core,
         rho0=cfg.rho,
         phi=cfg.phi,
+        pi_y=cfg.pi_y,
         pi_p=cfg.pi_p,
         r_risk=cfg.r_risk,
         category_bias_theta=cfg.theta_cat_bias,
