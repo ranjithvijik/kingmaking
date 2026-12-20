@@ -2,36 +2,18 @@
 """
 Single Master Entry-Point for the Kingmaking (Zava 2026) Replication & Extensions Suite.
 
-Automatically executes every computational, symbolic, empirical, network, figure,
-BibTeX-to-PDF, interactive HTML simulator, and verification stage in exact dependency order:
-
-  Stage 1 (script0_symbolic_proofs.py)
-      SymPy CAS verification of Equations (1)-(16), all 12 Appendix A proofs,
-      and formalized Section VII Propositions D1-D4 (Equations 17-20).
-  Stage 2 (script1_propositions_and_calibration.py)
-      Analytical formulas, 1D/2D Gaussian & order-statistic quadrature, Monte Carlo
-      cross-checks, and calibration Tables I & BI.
-  Stage 3 (script2_figures_1_to_4.py)
-      Publication Figures 1-4 (300-DPI PNG + Type-42 vector PDF) with empirical
-      2023-2025 frontier AI deal markers and 95% Pareto bootstrap confidence bands.
-  Stage 4 (script3_network_and_figure5.py)
-      Section VI core-periphery network GLS weights, Propositions 7-8, Remark
-      invariance checks, and Figure 5.
-  Stage 5 (script5_extensions_networks_empirical.py)
-      Formalized Section VII extensions (auction prices, preemption race, dynamic
-      spawning, Bachelier real options), generalized 100-node network topologies,
-      exact/permutation Shapley attribution, empirical bootstrap tables, and Figures 6-9.
-  Stage 6 (script4_generate_pdf.py)
-      Generates native BibTeX (references.bib), LaTeX macros & booktabs tables from
-      live JSON outputs, compiles the 31-page outputs/Kingmaking_Replication_Report.pdf
-      via pdflatex + bibtex, and exports outputs/kingmaking_simulator.html.
-  Stage 7 (test_replication.py)
-      Executes the 8-suite unit and 2,500-draw randomized property-based test harness
-      and audits every final output file on disk.
+Supports two explicit execution modes:
+  - ``--mode replicate`` (default): Enforces immutable paper baseline parameters so all
+    propositions, tables, figures, extensions, and PDF outputs form a strict, unmodified
+    replication of Zava (2026). Rejects non-baseline parameter overrides before touching outputs.
+  - ``--mode scenario``: Propagates user-specified CLI parameters consistently across
+    every computational, empirical, network, figure, PDF, and simulator stage, recording full
+    scenario provenance in ``outputs/replication_results.json`` and report headers.
 
 Usage:
   python3 main.py
-  python3 main.py --alpha 1.25 --rho 0.20 --phi 0.30 --bootstrap-draws 2000
+  python3 main.py --mode scenario --alpha 1.35 --rho 0.25 --phi 0.25 --r-risk 0.20 --pilot-boost 0.60
+  python3 main.py --force-pdf-fallback
   python3 main.py --skip-tests
 """
 
@@ -40,13 +22,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import subprocess
 import sys
 import tempfile
 import time
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
-from kingmaking import KingmakingConfig
+from kingmaking import KingmakingConfig, ValidationError, require
+from kingmaking.core import load_results_manifest, save_results_manifest
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_DIR = os.path.join(BASE_DIR, "outputs")
@@ -62,7 +46,7 @@ PIPELINE_STAGES: List[Tuple[str, str]] = [
     ),
     (
         "script2_figures_1_to_4.py",
-        "Publication Figures 1-4 with empirical deal overlays & 95% bootstrap CIs",
+        "Publication Figures 1-4 with empirical deal overlays & frontier sensitivity bands",
     ),
     (
         "script3_network_and_figure5.py",
@@ -74,33 +58,42 @@ PIPELINE_STAGES: List[Tuple[str, str]] = [
     ),
     (
         "script4_generate_pdf.py",
-        "Native BibTeX + pdflatex PDF compilation & interactive HTML simulator",
+        "BibTeX + pdflatex PDF compilation (or explicit fallback) & HTML simulator",
     ),
 ]
 
-EXPECTED_FINAL_ARTIFACTS: List[str] = [
-    "Kingmaking_Replication_Report.pdf",
-    "kingmaking_simulator.html",
-    "replication_results.json",
-    "table1_calibration.csv",
-    "table_BI_thresholds.csv",
-    "table_D_frontier_deals_annotated.csv",
-    "table_D_nvca_bootstrap_2015_2026.csv",
-    "table_D_network_topologies.csv",
-    "table_D_shapley_attribution.csv",
-    "figure1_kingmaker_set.pdf",
-    "figure2_what_kingmakers_know.pdf",
-    "figure3_why_kingmakers_think_alike.pdf",
-    "figure4_evidence_vs_headcount.pdf",
-    "figure5_kingmakers_in_network.pdf",
-    "figure6_prices_and_speed_race.pdf",
-    "figure7_spawning_and_real_options.pdf",
-    "figure8_topologies_and_category_bias.pdf",
-    "figure9_empirical_nvca_and_deals.pdf",
-    os.path.join("latex", "references.bib"),
-    os.path.join("latex", "generated_macros.tex"),
-    os.path.join("latex", "Kingmaking_Replication_Report.tex"),
+FIGURE_STEMS: List[str] = [
+    "figure1_kingmaker_set",
+    "figure2_what_kingmakers_know",
+    "figure3_why_kingmakers_think_alike",
+    "figure4_evidence_vs_headcount",
+    "figure5_kingmakers_in_network",
+    "figure6_prices_and_speed_race",
+    "figure7_spawning_and_real_options",
+    "figure8_topologies_and_category_bias",
+    "figure9_empirical_nvca_and_deals",
 ]
+
+EXPECTED_FINAL_ARTIFACTS: List[str] = (
+    [
+        "Kingmaking_Replication_Report.pdf",
+        "kingmaking_simulator.html",
+        "replication_results.json",
+        "table1_calibration.csv",
+        "table_BI_thresholds.csv",
+        "table_D_frontier_deals_annotated.csv",
+        "table_D_nvca_bootstrap_2015_2026.csv",
+        "table_D_network_topologies.csv",
+        "table_D_shapley_attribution.csv",
+    ]
+    + [f"{stem}.pdf" for stem in FIGURE_STEMS]
+    + [f"{stem}.png" for stem in FIGURE_STEMS]
+    + [
+        os.path.join("latex", "references.bib"),
+        os.path.join("latex", "generated_macros.tex"),
+        os.path.join("latex", "Kingmaking_Replication_Report.tex"),
+    ]
+)
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -113,6 +106,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
             "generation, interactive HTML simulator export, and property-based tests."
         ),
     )
+    parser.add_argument(
+        "--mode",
+        choices=("replicate", "scenario"),
+        default="replicate",
+        help="Execution contract: 'replicate' enforces immutable paper baseline; 'scenario' propagates custom flags.",
+    )
     parser.add_argument("--alpha", type=float, default=1.25, help="Pareto fund-size tail exponent (default: 1.25)")
     parser.add_argument("--rho", type=float, default=0.20, help="Baseline judgment correlation rho_0 (default: 0.20)")
     parser.add_argument("--phi", type=float, default=0.30, help="Core excess correlation phi (default: 0.30)")
@@ -123,11 +122,29 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pilot-boost", type=float, default=0.50, help="Pilot diligence precision boost (default: 0.50)")
     parser.add_argument("--bootstrap-draws", type=int, default=2000, help="Bootstrap resamples for CIs (default: 2000)")
     parser.add_argument("--seed", type=int, default=2026, help="Deterministic RNG seed (default: 2026)")
+    parser.add_argument(
+        "--force-pdf-fallback",
+        action="store_true",
+        help="Force pure-Python Matplotlib PDF fallback instead of pdflatex + bibtex.",
+    )
     parser.add_argument("--skip-tests", action="store_true", help="Skip final unit & property-based test stage")
     return parser
 
 
-def get_subprocess_env(cfg: KingmakingConfig) -> dict:
+def get_git_revision() -> str:
+    try:
+        out = subprocess.check_output(
+            ["git", "rev-parse", "--short=12", "HEAD"],
+            cwd=BASE_DIR,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        return out or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def get_subprocess_env(cfg: KingmakingConfig, force_pdf_fallback: bool = False) -> dict:
     """Prepares a shared writable MPLCONFIGDIR, TeX Live PATH, and serialized CLI config."""
     env = os.environ.copy()
     default_mpl = os.path.expanduser("~/.matplotlib")
@@ -139,6 +156,10 @@ def get_subprocess_env(cfg: KingmakingConfig) -> dict:
     if os.path.isdir(texbin) and texbin not in env.get("PATH", ""):
         env["PATH"] = f"{texbin}:{env.get('PATH', '')}"
     env["KINGMAKING_CONFIG_JSON"] = json.dumps(cfg.to_dict())
+    if force_pdf_fallback:
+        env["KINGMAKING_FORCE_PDF_FALLBACK"] = "1"
+    else:
+        env.pop("KINGMAKING_FORCE_PDF_FALLBACK", None)
     return env
 
 
@@ -150,8 +171,12 @@ def run_stage(stage_idx: int, total_stages: int, script_name: str, description: 
     print(f"{'=' * 82}")
     script_path = os.path.join(BASE_DIR, script_name)
     t0 = time.perf_counter()
+    cmd = [sys.executable]
+    if not __debug__:
+        cmd.append("-O")
+    cmd.append(script_path)
     result = subprocess.run(
-        [sys.executable, script_path],
+        cmd,
         cwd=BASE_DIR,
         env=env,
         capture_output=False,
@@ -164,12 +189,8 @@ def run_stage(stage_idx: int, total_stages: int, script_name: str, description: 
     return elapsed
 
 
-def prepare_clean_build() -> float:
-    """
-    Removes stale intermediate manifest and LaTeX build outputs prior to Stage 1
-    so every execution of main.py regenerates the final paper completely fresh.
-    Returns the build start wall-clock timestamp (with 0.5s filesystem slack).
-    """
+def prepare_clean_build(cfg: KingmakingConfig, force_pdf_fallback: bool = False) -> float:
+    """Removes stale intermediate manifest and LaTeX build outputs AFTER config validation."""
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     stale_targets = [
         os.path.join(OUTPUT_DIR, "replication_results.json"),
@@ -185,14 +206,24 @@ def prepare_clean_build() -> float:
     for path in stale_targets:
         if os.path.isfile(path):
             os.remove(path)
-    return time.time() - 0.5
+
+    min_mtime = time.time() - 0.5
+    save_results_manifest({
+        "mode": cfg.mode,
+        "is_paper_baseline": cfg.is_paper_baseline,
+        "active_config": cfg.to_dict(),
+        "provenance": {
+            "git_revision": get_git_revision(),
+            "python_version": platform.python_version(),
+            "optimized_bytecode": not __debug__,
+            "force_pdf_fallback": bool(force_pdf_fallback),
+        },
+    })
+    return min_mtime
 
 
-def verify_final_artifacts(min_mtime: float) -> Tuple[List[Tuple[str, int]], int]:
-    """
-    Confirms every expected final deliverable exists, is non-empty, was freshly
-    written during this pipeline run, and audits the compiled final paper PDF.
-    """
+def verify_final_artifacts(min_mtime: float, cfg: KingmakingConfig) -> Tuple[List[Tuple[str, int]], int, str]:
+    """Confirms every expected PDF, PNG, CSV, HTML, and JSON deliverable exists, is fresh, and passes PDF audit."""
     verified: List[Tuple[str, int]] = []
     missing_or_stale: List[str] = []
     for rel_path in EXPECTED_FINAL_ARTIFACTS:
@@ -207,39 +238,71 @@ def verify_final_artifacts(min_mtime: float) -> Tuple[List[Tuple[str, int]], int
         print(f"\n[ERROR] Final artifact verification failed: {missing_or_stale}")
         sys.exit(1)
 
-    pdf_pages = 0
-    final_pdf = os.path.join(OUTPUT_DIR, "Kingmaking_Replication_Report.pdf")
+    manifest = load_results_manifest()
+    require(
+        manifest.get("active_config") == cfg.to_dict(),
+        f"Manifest active_config {manifest.get('active_config')} does not match requested config {cfg.to_dict()}.",
+    )
+    build_meta: Dict[str, object] = manifest.get("build_metadata", {})  # type: ignore[assignment]
+    pdf_mode = str(build_meta.get("pdf_build_mode", "unknown"))
+    require(
+        pdf_mode in ("latex", "fallback"),
+        f"Invalid or missing build_metadata.pdf_build_mode in replication_results.json: {pdf_mode!r}",
+    )
+
+    if pdf_mode == "latex":
+        bbl_path = os.path.join(OUTPUT_DIR, "latex", "Kingmaking_Replication_Report.bbl")
+        require(
+            os.path.isfile(bbl_path) and os.path.getsize(bbl_path) > 100 and os.path.getmtime(bbl_path) >= min_mtime,
+            "Native LaTeX mode reported, but fresh BibTeX .bbl output is missing.",
+        )
+
     try:
         import fitz
-        doc = fitz.open(final_pdf)
-        pdf_pages = len(doc)
-        pdf_text = "\n".join(p.get_text() for p in doc)
-        doc.close()
-        if "??" in pdf_text:
-            print("\n[ERROR] Unresolved LaTeX/BibTeX reference ('??') detected in final paper PDF!")
-            sys.exit(1)
-    except ImportError:
-        pass
+    except ImportError as exc:
+        raise ValidationError(
+            "PyMuPDF ('fitz') is required for PDF integrity verification. Install pinned dependencies via "
+            "'pip install -r requirements.txt'."
+        ) from exc
 
-    return verified, pdf_pages
+    final_pdf = os.path.join(OUTPUT_DIR, "Kingmaking_Replication_Report.pdf")
+    doc = fitz.open(final_pdf)
+    pdf_pages = len(doc)
+    pdf_text = "\n".join(p.get_text() for p in doc)
+    doc.close()
+
+    if pdf_mode == "latex":
+        require(pdf_pages >= 28, f"Expected >= 28 pages in native LaTeX report, got {pdf_pages}.")
+        require("??" not in pdf_text, "Unresolved LaTeX/BibTeX reference ('??') detected in final paper PDF!")
+    else:
+        require(pdf_pages >= 2, f"Expected >= 2 pages in Matplotlib fallback report, got {pdf_pages}.")
+        require("Kingmaking" in pdf_text, "Fallback PDF missing expected 'Kingmaking' title text.")
+
+    return verified, pdf_pages, pdf_mode
 
 
 def main(argv: List[str] | None = None) -> None:
     args = build_arg_parser().parse_args(argv)
-    cfg = KingmakingConfig(
-        alpha=args.alpha,
-        rho=args.rho,
-        phi=args.phi,
-        n_ref=args.n_ref,
-        pi_y=args.pi_y,
-        pi_p=args.pi_p,
-        r_risk=args.r_risk,
-        pilot_boost=args.pilot_boost,
-        bootstrap_draws=args.bootstrap_draws,
-        seed=args.seed,
-    )
-    build_min_mtime = prepare_clean_build()
-    shared_env = get_subprocess_env(cfg)
+    try:
+        cfg = KingmakingConfig(
+            mode=args.mode,
+            alpha=args.alpha,
+            rho=args.rho,
+            phi=args.phi,
+            n_ref=args.n_ref,
+            pi_y=args.pi_y,
+            pi_p=args.pi_p,
+            r_risk=args.r_risk,
+            pilot_boost=args.pilot_boost,
+            bootstrap_draws=args.bootstrap_draws,
+            seed=args.seed,
+        )
+    except ValidationError as exc:
+        print(f"[CONFIG ERROR] {exc}", file=sys.stderr)
+        sys.exit(2)
+
+    build_min_mtime = prepare_clean_build(cfg, force_pdf_fallback=args.force_pdf_fallback)
+    shared_env = get_subprocess_env(cfg, force_pdf_fallback=args.force_pdf_fallback)
 
     stages = list(PIPELINE_STAGES)
     if not args.skip_tests:
@@ -255,9 +318,9 @@ def main(argv: List[str] | None = None) -> None:
     print("KINGMAKING (ZAVA 2026) — END-TO-END REPLICATION & EXTENSIONS PIPELINE")
     print("=" * 82)
     print(
-        f"Active Config: alpha={cfg.alpha}, rho={cfg.rho}, phi={cfg.phi}, "
-        f"n_ref={cfg.n_ref}, pi_y={cfg.pi_y}, pi_p={cfg.pi_p}, "
-        f"r_risk={cfg.r_risk}, bootstrap_draws={cfg.bootstrap_draws}, seed={cfg.seed}"
+        f"Mode: {cfg.mode.upper()} | Active Config: alpha={cfg.alpha}, rho={cfg.rho}, phi={cfg.phi}, "
+        f"n_ref={cfg.n_ref}, pi_y={cfg.pi_y}, pi_p={cfg.pi_p}, r_risk={cfg.r_risk}, "
+        f"pilot_boost={cfg.pilot_boost}, bootstrap_draws={cfg.bootstrap_draws}, seed={cfg.seed}"
     )
 
     pipeline_t0 = time.perf_counter()
@@ -266,7 +329,7 @@ def main(argv: List[str] | None = None) -> None:
         dt = run_stage(idx, total_stages, script_name, desc, env=shared_env)
         stage_timings.append((script_name, dt))
 
-    verified_files, pdf_pages = verify_final_artifacts(min_mtime=build_min_mtime)
+    verified_files, pdf_pages, pdf_mode = verify_final_artifacts(min_mtime=build_min_mtime, cfg=cfg)
     total_elapsed = time.perf_counter() - pipeline_t0
 
     print(f"\n{'=' * 82}")
@@ -284,9 +347,16 @@ def main(argv: List[str] | None = None) -> None:
     }
     for rel_path, size_bytes in verified_files:
         if rel_path in key_highlights:
-            extra = f", {pdf_pages} pages" if (rel_path == "Kingmaking_Replication_Report.pdf" and pdf_pages) else ""
+            extra = (
+                f", {pdf_pages} pages [{pdf_mode}]"
+                if rel_path == "Kingmaking_Replication_Report.pdf"
+                else ""
+            )
             print(f"  - outputs/{rel_path:<37} ({size_bytes / 1024:6.1f} KB{extra})")
-    print(f"  - Verified {len(verified_files)} freshly built artifacts + 18 vector/raster figures (Figures 1-9 PNG & PDF)")
+    print(
+        f"  - Verified {len(verified_files)} freshly built artifacts "
+        f"(including all 9 vector PDFs + 9 raster PNGs for Figures 1-9)"
+    )
     print("=" * 82)
 
 

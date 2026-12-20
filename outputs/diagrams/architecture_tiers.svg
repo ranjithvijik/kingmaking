@@ -20,7 +20,7 @@
   <rect x="748" y="100" width="312" height="70" rx="10" fill="#ffffff" stroke="#008B65" stroke-width="1.6"/>
   <rect x="748" y="100" width="6" height="70" rx="3" fill="#008B65"/>
   <text x="762" y="121" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.6" font-weight="700" fill="#0f172a">test_replication.py</text>
-  <text x="762" y="137" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">8 unittest suites + 2,500-draw property-based tests</text>
+  <text x="762" y="137" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">12 unittest suites + python -O &amp; property grid</text>
   <path d="M 394.0 135.0 L 355.5 135.0" fill="none" stroke="#4338ca" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
   <polygon points="353.0,135.0 361.2,130.8 361.2,139.2" fill="#4338ca"/>
   <path d="M 196.0 182.0 L 196.0 210.5" fill="none" stroke="#4338ca" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
@@ -53,7 +53,7 @@
   <rect x="396" y="252" width="60.1" height="17" rx="8.5" fill="#0284c7" fill-opacity="0.14"/>
   <text x="426.1" y="264" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#0284c7">STAGE 3</text>
   <text x="396" y="284" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.2" font-weight="700" fill="#0f172a">script2_figs_1_4</text>
-  <text x="396" y="300" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Vector Figures 1-4 &amp; CIs</text>
+  <text x="396" y="300" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Vector Figures 1-4 &amp; Bands</text>
   <rect x="555" y="246" width="162" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
   <rect x="553" y="243" width="162" height="72" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.6"/>
   <rect x="553" y="243" width="6" height="72" rx="3" fill="#0d9488"/>
@@ -120,7 +120,7 @@
   <rect x="40" y="476" width="196" height="72" rx="10" fill="#ffffff" stroke="#059669" stroke-width="1.6"/>
   <rect x="40" y="476" width="6" height="72" rx="3" fill="#059669"/>
   <text x="54" y="497" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.0" font-weight="700" fill="#0f172a">kingmaking/empirical.py</text>
-  <text x="54" y="513" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Deal Audit &amp; 2k Bootstrap</text>
+  <text x="54" y="513" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Deal Audit &amp; FS Pareto CIs</text>
   <rect x="248" y="479" width="196" height="72" rx="10" fill="#0f172a" fill-opacity="0.055"/>
   <rect x="246" y="476" width="196" height="72" rx="10" fill="#ffffff" stroke="#0369a1" stroke-width="1.6"/>
   <rect x="246" y="476" width="6" height="72" rx="3" fill="#0369a1"/>

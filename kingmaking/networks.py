@@ -13,8 +13,49 @@ Covers:
   - Heterogeneous Category Beliefs ("When the consensus is wrong") under network peeling
 """
 
+from __future__ import annotations
+
 import math
 import numpy as np
+
+from kingmaking import require
+
+
+def validate_correlation_matrix(
+    R: np.ndarray,
+    allow_empty: bool = True,
+    min_eig_tol: float = 1e-10,
+) -> np.ndarray:
+    """
+    Validates that R is a finite, symmetric, unit-diagonal, strictly positive-definite
+    correlation matrix at public API boundaries.
+    """
+    arr = np.asarray(R, dtype=float)
+    require(arr.ndim == 2 and arr.shape[0] == arr.shape[1], f"Correlation matrix R must be 2D square, got {arr.shape}.")
+    n = arr.shape[0]
+    if n == 0:
+        require(allow_empty, "Correlation matrix R cannot be empty.")
+        return arr
+    require(bool(np.all(np.isfinite(arr))), "Correlation matrix R contains non-finite entries.")
+    require(
+        bool(np.allclose(arr, arr.T, rtol=1e-9, atol=1e-10)),
+        "Correlation matrix R must be symmetric.",
+    )
+    require(
+        bool(np.allclose(np.diag(arr), 1.0, rtol=0.0, atol=1e-9)),
+        "Correlation matrix R must have unit diagonal.",
+    )
+    if n > 1:
+        off_mask = ~np.eye(n, dtype=bool)
+        max_off = float(np.max(np.abs(arr[off_mask])))
+        require(max_off < 1.0, f"Off-diagonal correlations must lie strictly in (-1, 1), max |r_ij|={max_off:.6g}.")
+        sym = 0.5 * (arr + arr.T)
+        min_eig = float(np.min(np.linalg.eigvalsh(sym)))
+        require(
+            min_eig > min_eig_tol,
+            f"Correlation matrix R is not strictly positive definite (min_eig={min_eig:.3e} <= {min_eig_tol:.1e}).",
+        )
+    return arr
 
 
 # =============================================================================
@@ -28,42 +69,50 @@ def build_core_periphery_R(n_c: int, n_p: int, rho0: float = 0.2, phi: float = 0
     """
     n_c_int = int(round(n_c))
     n_p_int = int(round(n_p))
+    require(n_c_int >= 0 and n_p_int >= 0, f"Counts n_c={n_c_int}, n_p={n_p_int} must be non-negative.")
+    require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
+    require(0.0 <= phi < 1.0 and rho0 + phi < 1.0, f"Require 0 <= phi and rho0 + phi < 1, got rho0={rho0}, phi={phi}.")
     n = n_c_int + n_p_int
     if n == 0:
-        return np.zeros((0, 0))
+        return np.zeros((0, 0), dtype=float)
     R = np.full((n, n), rho0, dtype=float)
     if n_c_int > 0:
         R[:n_c_int, :n_c_int] = rho0 + phi
     np.fill_diagonal(R, 1.0)
-    return R
+    return validate_correlation_matrix(R)
 
 
 def gls_weights(R: np.ndarray) -> np.ndarray:
     """Proposition 7: Efficient summary raw weights g = R^{-1} 1."""
-    if R.shape[0] == 0:
-        return np.array([])
-    return np.linalg.solve(R, np.ones(R.shape[0]))
+    arr = validate_correlation_matrix(R, allow_empty=True)
+    if arr.shape[0] == 0:
+        return np.array([], dtype=float)
+    return np.linalg.solve(arr, np.ones(arr.shape[0], dtype=float))
 
 
 def neff_from_matrix(R: np.ndarray) -> float:
     """Proposition 7, Equation (15): n_eff(R) = 1' R^{-1} 1 = sum_i g_i."""
-    n = R.shape[0]
+    arr = validate_correlation_matrix(R, allow_empty=True)
+    n = arr.shape[0]
     if n == 0:
         return 0.0
     if n == 1:
         return 1.0
-    return float(np.sum(gls_weights(R)))
+    return float(np.sum(np.linalg.solve(arr, np.ones(n, dtype=float))))
 
 
 def marginal_info_loss_eq16(R: np.ndarray) -> np.ndarray:
     """Proposition 7, Equation (16): Delta_i = g_i^2 / [R^{-1}]_{ii}."""
-    if R.shape[0] == 0:
-        return np.array([])
-    if R.shape[0] == 1:
-        return np.array([1.0])
-    R_inv = np.linalg.inv(R)
-    g = R_inv @ np.ones(R.shape[0])
-    return (g ** 2) / np.diag(R_inv)
+    arr = validate_correlation_matrix(R, allow_empty=True)
+    if arr.shape[0] == 0:
+        return np.array([], dtype=float)
+    if arr.shape[0] == 1:
+        return np.array([1.0], dtype=float)
+    R_inv = np.linalg.inv(arr)
+    g = R_inv @ np.ones(arr.shape[0], dtype=float)
+    diag_inv = np.diag(R_inv)
+    require(bool(np.all(diag_inv > 1e-12)), "Non-positive diagonal in R^{-1}.")
+    return (g ** 2) / diag_inv
 
 
 def core_conditional_precision_f(n_c: float, rho0: float = 0.2, phi: float = 0.3) -> float:
@@ -72,6 +121,7 @@ def core_conditional_precision_f(n_c: float, rho0: float = 0.2, phi: float = 0.3
     For n_c >= 1, f(n_c) = n_c / (n_c * phi + a), where a = 1 - rho0 - phi.
     For 0 <= n_c <= 1, f(n_c) = n_c / (1 - rho0), continuous at n_c = 0 and n_c = 1.
     """
+    require(0.0 < rho0 < 1.0 and 0.0 <= phi < 1.0 and rho0 + phi < 1.0, "Invalid (rho0, phi) in core_conditional_precision_f.")
     if n_c <= 0.0:
         return 0.0
     b = 1.0 - rho0
@@ -83,6 +133,7 @@ def core_conditional_precision_f(n_c: float, rho0: float = 0.2, phi: float = 0.3
 
 def analytical_core_periphery_neff(n_c: float, n_p: float, rho0: float = 0.2, phi: float = 0.3) -> float:
     """Proof of Proposition 8: P = f(n_c) + n_p / b, n_eff = 1 / (rho0 + 1 / P)."""
+    require(0.0 < rho0 < 1.0 and 0.0 <= phi < 1.0 and rho0 + phi < 1.0, "Invalid (rho0, phi) in analytical_core_periphery_neff.")
     if n_c <= 0.0 and n_p <= 0.0:
         return 0.0
     b = 1.0 - rho0
@@ -98,9 +149,14 @@ def solve_network_beauty_contest(
     q_bar: float = 0.0,
     sigma_q: float = 1.0,
 ) -> dict:
-    """Section VI Remark: Linear Bayesian Nash Equilibrium on neighbor graph G."""
-    n = G.shape[0]
+    """Section VI Remark: Linear Bayesian Nash Equilibrium on row-stochastic neighbor graph G."""
+    G_arr = np.asarray(G, dtype=float)
+    require(G_arr.ndim == 2 and G_arr.shape[0] == G_arr.shape[1] and G_arr.shape[0] >= 1, "G must be a non-empty 2D square matrix.")
+    require(bool(np.all(np.isfinite(G_arr))), "Neighbor graph G contains non-finite entries.")
+    require(pi_y > 0.0 and pi_p > 0.0 and sigma_q > 0.0, "Precisions pi_y, pi_p and sigma_q must be strictly positive.")
+    n = G_arr.shape[0]
     r_arr = np.broadcast_to(np.asarray(r_vec, dtype=float), (n,))
+    require(bool(np.all(np.isfinite(r_arr)) and np.all((r_arr >= 0.0) & (r_arr < 1.0))), "All r_i must satisfy 0 <= r_i < 1.")
     pi_q = 1.0 / (sigma_q ** 2)
     Pi_0 = pi_q + pi_y + pi_p
     beta_y, beta_p, c_0 = pi_y / Pi_0, pi_p / Pi_0, pi_q * q_bar / Pi_0
@@ -108,9 +164,9 @@ def solve_network_beauty_contest(
     I_n = np.eye(n)
     R_diag = np.diag(r_arr)
 
-    v = np.linalg.solve(I_n - beta_p * (R_diag @ G), beta_p * (1.0 - r_arr))
-    w = np.linalg.solve(I_n - (R_diag @ G), (beta_y / beta_p) * v)
-    k_0 = np.linalg.solve(I_n - (R_diag @ G), (c_0 / beta_p) * v)
+    v = np.linalg.solve(I_n - beta_p * (R_diag @ G_arr), beta_p * (1.0 - r_arr))
+    w = np.linalg.solve(I_n - (R_diag @ G_arr), (beta_y / beta_p) * v)
+    k_0 = np.linalg.solve(I_n - (R_diag @ G_arr), (c_0 / beta_p) * v)
     omega = w / (w + v)
     return {"k_0": k_0, "w": w, "v": v, "omega": omega}
 
@@ -125,11 +181,13 @@ def _factor_loadings_to_correlation(F_loadings: np.ndarray) -> np.ndarray:
     into a valid symmetric positive-definite correlation matrix R = F F' + D_idio.
     """
     row_sq = np.sum(F_loadings ** 2, axis=1)
-    if np.any(row_sq >= 0.999):
-        raise ValueError(f"Factor loading squared row norm >= 1 detected (max={np.max(row_sq):.4f})")
+    require(
+        bool(np.all(row_sq < 0.999)),
+        f"Factor loading squared row norm >= 0.999 detected (max={float(np.max(row_sq)):.4f}).",
+    )
     R = F_loadings @ F_loadings.T
     np.fill_diagonal(R, 1.0)
-    return R
+    return validate_correlation_matrix(R)
 
 
 def build_multi_community_R(
@@ -145,25 +203,29 @@ def build_multi_community_R(
     Larger flagship funds cluster in tighter syndication cliques (higher community_phi),
     with a cross-clique bridge factor connecting adjacent capital tiers.
     """
-    if sum(community_sizes) != n_total:
-        raise ValueError("community_sizes must sum to n_total")
+    require(sum(community_sizes) == n_total, "community_sizes must sum to n_total.")
+    require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
+    # Scale community_phis proportionally if rho0 + max(phi_c) + bridge headroom >= 0.98
+    max_phi = max(community_phis)
+    scale = min(1.0, (0.96 - rho0) / max(max_phi + 0.5 * bridge_weight, 1e-12))
+    require(scale > 0.0, f"Insufficient correlation headroom for rho0={rho0}.")
+    eff_phis = tuple(p * scale for p in community_phis)
+    eff_bridge = bridge_weight * scale
+
     n_comm = len(community_sizes)
-    # Columns: [global SF consensus, comm_0..comm_{K-1}, K-1 bridge factors]
     F_mat = np.zeros((n_total, 1 + n_comm + (n_comm - 1)), dtype=float)
     F_mat[:, 0] = np.sqrt(rho0)
 
     cursor = 0
-    for c_idx, (sz, phi_c) in enumerate(zip(community_sizes, community_phis)):
+    for c_idx, (sz, phi_c) in enumerate(zip(community_sizes, eff_phis)):
         sl = slice(cursor, cursor + sz)
-        # Split excess correlation between pure clique factor and adjacent-tier syndication bridge
-        has_bridge = bridge_weight if c_idx < n_comm - 1 else 0.0
+        has_bridge = eff_bridge if c_idx < n_comm - 1 else 0.0
         F_mat[sl, 1 + c_idx] = np.sqrt(max(0.0, phi_c - has_bridge))
         if c_idx < n_comm - 1:
             bridge_col = 1 + n_comm + c_idx
-            F_mat[sl, bridge_col] = np.sqrt(bridge_weight)
-            # First half of next community co-syndicates across the bridge
+            F_mat[sl, bridge_col] = np.sqrt(eff_bridge)
             next_half = slice(cursor + sz, cursor + sz + max(1, community_sizes[c_idx + 1] // 2))
-            F_mat[next_half, bridge_col] = np.sqrt(0.5 * bridge_weight)
+            F_mat[next_half, bridge_col] = np.sqrt(0.5 * eff_bridge)
         cursor += sz
 
     return _factor_loadings_to_correlation(F_mat)
@@ -179,14 +241,17 @@ def build_scale_free_R(
     """
     Barabasi and Albert (1999) Scale-Free Co-Investment Network:
     Early/high-capital nodes (low index) enter first and attract preferential
-    co-investment links. Shared social/deal-flow signals propagate over graph
-    neighborhoods (I + 0.65 A), scaled so more central hubs carry higher shared-network
-    variance phi_i = phi_max * (deg_i / max_deg)^0.8.
+    co-investment links. Shared social/deal-flow signals propagate over normalized graph
+    neighborhoods (I + 0.70 A), scaled so more central hubs carry higher shared-network
+    variance phi_i = phi_max * (deg_i / max_deg)^0.75.
     """
+    require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
+    eff_phi_max = min(float(phi_max), 0.96 - rho0)
+    require(eff_phi_max >= 0.0, f"Insufficient correlation headroom for rho0={rho0}.")
     rng = np.random.default_rng(seed)
     m0 = max(m_attach + 1, 4)
+    require(n_total >= m0, f"n_total={n_total} must be >= m0={m0}.")
     A = np.zeros((n_total, n_total), dtype=float)
-    # Initial clique among top m0 largest funds
     for i in range(m0):
         for j in range(i + 1, m0):
             A[i, j] = 1.0
@@ -207,7 +272,7 @@ def build_scale_free_R(
     W_unit = W / np.maximum(row_norms, 1e-12)
 
     rel_deg = degrees / np.maximum(np.max(degrees), 1.0)
-    phi_vec = phi_max * (rel_deg ** 0.75)
+    phi_vec = eff_phi_max * (rel_deg ** 0.75)
 
     F_mat = np.column_stack([
         np.full(n_total, np.sqrt(rho0)),
@@ -227,69 +292,76 @@ def build_strategic_cloud_hub_spoke_R(
 ) -> np.ndarray:
     """
     Federal Trade Commission (2025) Strategic Cloud Hub-and-Spoke Topology:
-    - Top n_hyperscalers (indices 0..3: GPU/cloud hyperscalers like Nvidia, Microsoft,
-      Amazon, Google) share intense cloud-telemetry & compute-allocation factor phi_cloud
-      plus partnership overlap phi_partnership with core VCs.
-    - Next n_core_vcs (indices 4..13: flagship multistage VCs) share core VC consensus
-      phi_core plus cloud partnership factor phi_partnership.
-    - Remaining peripheral VCs (indices 14..99) share only baseline SF consensus rho0
-      plus sparse spoke links to individual cloud hubs.
+    - Top n_hyperscalers (indices 0..n_hyperscalers-1: GPU/cloud hyperscalers) share
+      cloud-telemetry & compute-allocation factor phi_cloud plus partnership overlap
+      phi_partnership with core VCs.
+    - Next n_core_vcs (flagship multistage VCs) share core VC consensus phi_core plus
+      cloud partnership factor phi_partnership.
+    - Remaining peripheral VCs share baseline SF consensus rho0 plus sparse spoke links.
     """
-    # Factors: [0: SF consensus, 1: Cloud hub factor, 2: Core VC factor, 3: Cloud-Core partnership, 4..7: 4 individual cloud spokes]
+    require(0.0 < rho0 < 1.0, f"rho0 must lie in (0, 1), got {rho0}.")
+    require(n_total >= n_hyperscalers + n_core_vcs, "n_total must be >= n_hyperscalers + n_core_vcs.")
+    spoke_var = 0.06
+    scale = min(1.0, (0.96 - rho0) / max(phi_cloud + spoke_var, phi_core + spoke_var, 1e-12))
+    require(scale > 0.0, f"Insufficient correlation headroom for rho0={rho0}.")
+    eff_cloud = phi_cloud * scale
+    eff_core = phi_core * scale
+    eff_part = min(phi_partnership * scale, eff_cloud, eff_core)
+    eff_spoke = spoke_var * scale
+
     F_mat = np.zeros((n_total, 4 + n_hyperscalers), dtype=float)
     F_mat[:, 0] = np.sqrt(rho0)
 
-    # Cloud hyperscalers (largest balance sheets -> survive to highest F)
     h_sl = slice(0, n_hyperscalers)
-    F_mat[h_sl, 1] = np.sqrt(phi_cloud - phi_partnership)
-    F_mat[h_sl, 3] = np.sqrt(phi_partnership)
+    F_mat[h_sl, 1] = np.sqrt(max(0.0, eff_cloud - eff_part))
+    F_mat[h_sl, 3] = np.sqrt(eff_part)
     for h_idx in range(n_hyperscalers):
-        F_mat[h_idx, 4 + h_idx] = np.sqrt(0.06)
+        F_mat[h_idx, 4 + h_idx] = np.sqrt(eff_spoke)
 
-    # Core multistage VCs
     c_sl = slice(n_hyperscalers, n_hyperscalers + n_core_vcs)
-    F_mat[c_sl, 2] = np.sqrt(phi_core - phi_partnership)
-    F_mat[c_sl, 3] = np.sqrt(phi_partnership)
+    F_mat[c_sl, 2] = np.sqrt(max(0.0, eff_core - eff_part))
+    F_mat[c_sl, 3] = np.sqrt(eff_part)
 
-    # First 20 peripheral funds receive cloud-credits spoke deal flow from one hyperscaler
     n_spokes = min(20, n_total - n_hyperscalers - n_core_vcs)
     for s_offset in range(n_spokes):
         idx = n_hyperscalers + n_core_vcs + s_offset
         hub_col = 4 + (s_offset % n_hyperscalers)
-        F_mat[idx, hub_col] = np.sqrt(0.06)
+        F_mat[idx, hub_col] = np.sqrt(eff_spoke)
 
     return _factor_loadings_to_correlation(F_mat)
 
 
 def average_off_diagonal_corr(R: np.ndarray) -> float:
     """Computes mean off-diagonal pairwise correlation rho_bar of matrix R."""
-    n = R.shape[0]
+    arr = validate_correlation_matrix(R, allow_empty=True)
+    n = arr.shape[0]
     if n <= 1:
         return 0.0
-    return float((np.sum(R) - np.trace(R)) / (n * (n - 1)))
+    return float((np.sum(arr) - np.trace(arr)) / (n * (n - 1)))
 
 
 def continuous_matrix_peeling_neff(R_full: np.ndarray, n_active: float) -> float:
     """
     Evaluates effective judgments n_eff when the top n_active largest allocators
-    (indices 0 .. n_active) survive as F rises.
-    Exact at all integer n_active = k in {1, ..., N}, and smoothly interpolates
-    between k = floor(n_active) and k + 1 for fractional expected headcounts.
+    (indices 0 .. n_active) survive as F rises, via exact submatrix inversion at
+    integer headcounts k in {1, ..., N} and piecewise-linear interpolation between
+    k = floor(n_active) and k + 1 for fractional expected headcounts.
     """
-    n_max = R_full.shape[0]
-    if n_active <= 0.0:
+    arr = validate_correlation_matrix(R_full, allow_empty=True)
+    n_max = arr.shape[0]
+    if n_active <= 0.0 or n_max == 0:
         return 0.0
     if n_active >= n_max:
-        return neff_from_matrix(R_full)
+        return neff_from_matrix(arr)
     if n_active <= 1.0:
         return float(n_active)
 
     k_lo = int(math.floor(n_active))
-    frac = n_active - k_lo
-    neff_lo = neff_from_matrix(R_full[:k_lo, :k_lo])
+    frac = float(n_active - k_lo)
+    neff_lo = neff_from_matrix(arr[:k_lo, :k_lo])
     if frac < 1e-12:
         return neff_lo
-    neff_hi = neff_from_matrix(R_full[: k_lo + 1, : k_lo + 1])
+    neff_hi = neff_from_matrix(arr[: k_lo + 1, : k_lo + 1])
     return float((1.0 - frac) * neff_lo + frac * neff_hi)
 
 
@@ -301,13 +373,13 @@ def exact_shapley_neff(R: np.ndarray) -> np.ndarray:
     """
     Computes exact Shapley values psi_i for the cooperative information game
     v(S) = n_eff(R_{S,S}) = 1_S' (R_{S,S})^{-1} 1_S across all 2^n subsets S.
-    Exact for n <= 14; satisfies sum_i psi_i = n_eff(R) identically.
+    Supported for n <= 14; satisfies sum_i psi_i = n_eff(R) identically.
     """
-    n = R.shape[0]
+    arr = validate_correlation_matrix(R, allow_empty=True)
+    n = arr.shape[0]
     if n == 0:
-        return np.array([])
-    if n > 14:
-        raise ValueError(f"Use permutation_shapley_neff for n={n} > 14.")
+        return np.array([], dtype=float)
+    require(n <= 14, f"Use permutation_shapley_neff for n={n} > 14.")
 
     num_masks = 1 << n
     v = np.zeros(num_masks, dtype=float)
@@ -319,10 +391,9 @@ def exact_shapley_neff(R: np.ndarray) -> np.ndarray:
         if len(nodes) == 1:
             v[mask] = 1.0
         else:
-            sub_R = R[np.ix_(nodes, nodes)]
-            v[mask] = float(np.sum(np.linalg.solve(sub_R, np.ones(len(nodes)))))
+            sub_R = arr[np.ix_(nodes, nodes)]
+            v[mask] = float(np.sum(np.linalg.solve(sub_R, np.ones(len(nodes), dtype=float))))
 
-    # Precompute combinatorial weights |S|! (n - |S| - 1)! / n!
     fact = [math.factorial(k) for k in range(n + 1)]
     n_fact = fact[n]
     weights_by_size = [fact[s] * fact[n - s - 1] / n_fact for s in range(n)]
@@ -339,49 +410,61 @@ def exact_shapley_neff(R: np.ndarray) -> np.ndarray:
     return shapley
 
 
-def permutation_shapley_neff(R: np.ndarray, n_perms: int = 1200, seed: int = 2026) -> np.ndarray:
+def permutation_shapley_neff(
+    R: np.ndarray,
+    n_perms: int = 4000,
+    seed: int = 2026,
+    force_permutation: bool = False,
+) -> np.ndarray:
     """
     Computes Shapley information values via antithetic random permutations and
-    exact incremental Cholesky / block-Schur inverse updates in O(n^3) per permutation
-    (as opposed to O(n^4) naive re-inversion), guaranteeing sum_i psi_i = n_eff(R).
+    exact incremental border-Schur inverse updates in O(n^3) per permutation,
+    guaranteeing sum_i psi_i = n_eff(R) on every permutation.
+
+    When ``n <= 12`` and ``force_permutation=False``, returns ``exact_shapley_neff(R)``.
+    Pass ``force_permutation=True`` to benchmark the Monte Carlo permutation engine directly
+    against the exact 2^n enumeration on small networks.
     """
-    n = R.shape[0]
-    if n <= 12:
-        return exact_shapley_neff(R)
+    arr = validate_correlation_matrix(R, allow_empty=True)
+    n = arr.shape[0]
+    if n == 0:
+        return np.array([], dtype=float)
+    if n == 1:
+        return np.array([1.0], dtype=float)
+    require(n_perms >= 2, f"n_perms must be >= 2, got {n_perms}.")
+    if n <= 12 and not force_permutation:
+        return exact_shapley_neff(arr)
 
     rng = np.random.default_rng(seed)
-    half_perms = max(1, n_perms // 2)
+    half_perms = max(1, int(n_perms) // 2)
     shapley_acc = np.zeros(n, dtype=float)
 
     for _ in range(half_perms):
         p_fwd = rng.permutation(n)
         for perm in (p_fwd, p_fwd[::-1]):
-            # Incremental maintenance of A_k = (R_{S_k, S_k})^{-1} via border Schur formula:
-            # Adding node idx with correlation vector r_vec to existing S_k:
-            #   u = A_k @ r_vec
-            #   s = 1 - r_vec' u  (Schur scalar > 0)
-            #   g_old = A_k @ 1_k
-            #   New n_eff(S_k U {idx}) - n_eff(S_k) = (1 - 1_k' u)^2 / s = (1 - sum(u))^2 / s!
-            # Notice how clean that identity is: marginal gain of adding idx to S_k is (1 - 1' A_k r)^2 / (1 - r' A_k r)!
-            first = perm[0]
+            first = int(perm[0])
             shapley_acc[first] += 1.0
             A_inv = np.array([[1.0]], dtype=float)
             active = [first]
 
             for step in range(1, n):
-                idx = perm[step]
-                r_vec = R[active, idx]
+                idx = int(perm[step])
+                r_vec = arr[active, idx]
                 u = A_inv @ r_vec
-                schur = max(1.0 - float(r_vec @ u), 1e-12)
+                raw_schur = 1.0 - float(r_vec @ u)
+                require(
+                    raw_schur > 1e-10,
+                    f"Non-positive or ill-conditioned Schur complement ({raw_schur:.3e}) at step {step}; "
+                    "correlation matrix is nearly singular.",
+                )
                 one_minus_sum_u = 1.0 - float(np.sum(u))
-                gain = (one_minus_sum_u ** 2) / schur
+                gain = (one_minus_sum_u ** 2) / raw_schur
                 shapley_acc[idx] += gain
 
                 if step < n - 1:
-                    # Rank-1 update to build A_{k+1}
                     k_sz = step + 1
                     A_next = np.empty((k_sz, k_sz), dtype=float)
-                    inv_s = 1.0 / schur
+                    inv_s = 1.0 / raw_schur
                     A_next[:-1, :-1] = A_inv + inv_s * np.outer(u, u)
                     A_next[:-1, -1] = -inv_s * u
                     A_next[-1, :-1] = -inv_s * u
@@ -390,9 +473,7 @@ def permutation_shapley_neff(R: np.ndarray, n_perms: int = 1200, seed: int = 202
                     active.append(idx)
 
     total_perms = 2 * half_perms
-    est = shapley_acc / total_perms
-    # Project tiny Monte Carlo drift (< 1e-14 on sum because telescoping sum = n_eff(R) on every permutation!)
-    return est
+    return shapley_acc / total_perms
 
 
 # =============================================================================
@@ -403,6 +484,7 @@ def simulate_category_bias_across_peeling(
     F_grid: np.ndarray,
     alpha: float = 1.25,
     n_ref: float = 100.0,
+    F_ref: float = 100.0,
     n_core: int = 10,
     rho0: float = 0.20,
     phi: float = 0.30,
@@ -413,87 +495,103 @@ def simulate_category_bias_across_peeling(
     M: int = 100,
     m: int = 5,
     n_sims: int = 25000,
+    batch_size: int = 5000,
     seed: int = 2026,
 ) -> dict:
     """
     Simulates winner discovery across experiment costs F when candidate teams
     belong to two competing AI paradigms:
-      - Category A (M/2 teams): SF Consensus favored paradigm, q_j ~ N(0, 1),
+      - Category A (floor(M/2) teams): SF Consensus favored paradigm, q_j ~ N(0, 1),
         overrated by +theta_cat * gamma_i by allocator i.
-      - Category B (M/2 teams): Alternative paradigm, q_j ~ N(alt_category_edge, 1),
+      - Category B (M - floor(M/2) teams): Alternative paradigm, q_j ~ N(alt_category_edge, 1),
         no positive consensus hype.
-    Core allocators (largest n_core funds) carry full consensus bias loading gamma_c = 1.0,
-    while peripheral/outsider allocators carry diversified loading gamma_p = 0.15.
-    As F rises and peels peripheral outsiders out, BOTH n_eff falls AND market-average
-    category bias rises toward core_bias_loading * theta_cat.
+    Handles arbitrary odd or even candidate counts M >= 2, processes Monte Carlo draws in
+    remainder-safe batches, and evaluates F = $1,000m ($1bn) exactly rather than by grid snapping.
     """
-    rng = np.random.default_rng(seed)
-    M_half = M // 2
-    q_A = rng.normal(0.0, 1.0, size=(n_sims, M_half))
-    q_B = rng.normal(alt_category_edge, 1.0, size=(n_sims, M_half))
-    q_all = np.concatenate([q_A, q_B], axis=1)
-    best_team = np.argmax(q_all, axis=1)[:, None]
-    z_std = rng.normal(0.0, 1.0, size=q_all.shape)
+    require(M >= 2 and 1 <= m < M, f"Require M >= 2 and 1 <= m < M, got m={m}, M={M}.")
+    require(n_sims >= 1 and batch_size >= 1, f"Require n_sims >= 1 and batch_size >= 1, got n_sims={n_sims}.")
+    F_arr = np.asarray(F_grid, dtype=float)
+    eval_F = np.append(F_arr, 1000.0)
+    n_pts = eval_F.shape[0]
 
-    is_cat_A = np.concatenate([np.ones((1, M_half)), np.zeros((1, M_half))], axis=1)
+    # Precompute network precision & effective category bias at every F (including exact F = 1000.0)
+    neff_net_arr = np.empty(n_pts, dtype=float)
+    eff_bias_arr = np.empty(n_pts, dtype=float)
+    neff_div_arr = np.empty(n_pts, dtype=float)
+    bias_div_arr = np.empty(n_pts, dtype=float)
 
-    win_prob_peeling_het = []
-    win_prob_peeling_unbiased = []
-    win_prob_diverse_outsiders = []
-    effective_bias_curve = []
-
-    for F_val in F_grid:
-        n_tot = float(n_ref * ((F_val / 100.0) ** (-alpha)))
-        n_tot = max(1.0, n_tot)
+    for idx, F_val in enumerate(eval_F):
+        n_tot = max(1.0, float(n_ref * ((float(F_val) / float(F_ref)) ** (-alpha))))
         nc_act = min(float(n_core), n_tot)
         np_act = max(0.0, n_tot - float(n_core))
 
-        neff_net = analytical_core_periphery_neff(nc_act, np_act, rho0=rho0, phi=phi)
-        # Under GLS weighting (or equal-weighted market valuation), compute GLS-weighted bias loading:
-        # Conditional precisions: core P_c = f(nc_act), periphery P_p = np_act / (1 - rho0)
+        neff_net_arr[idx] = analytical_core_periphery_neff(nc_act, np_act, rho0=rho0, phi=phi)
         P_c = core_conditional_precision_f(nc_act, rho0=rho0, phi=phi)
         P_p = np_act / (1.0 - rho0)
         w_core_share = P_c / max(P_c + P_p, 1e-12)
         avg_gamma = w_core_share * core_bias_loading + (1.0 - w_core_share) * periph_bias_loading
-        eff_bias = avg_gamma * category_bias_theta
-        effective_bias_curve.append(float(eff_bias))
+        eff_bias_arr[idx] = avg_gamma * category_bias_theta
 
-        # Market ranking signal with GLS effective precision neff_net (pi = 1)
-        noise = z_std / np.sqrt(max(neff_net, 1e-6))
-
-        # 1. Core-heavy biased market (peels diverse periphery first)
-        s_het = q_all + eff_bias * is_cat_A + noise
-        top_het = np.argpartition(s_het, -m, axis=1)[:, -m:]
-        win_prob_peeling_het.append(float(np.mean(np.any(top_het == best_team, axis=1))))
-
-        # 2. Counterfactual: same network precision neff_net, zero category error (theta_cat = 0)
-        s_unb = q_all + noise
-        top_unb = np.argpartition(s_unb, -m, axis=1)[:, -m:]
-        win_prob_peeling_unbiased.append(float(np.mean(np.any(top_unb == best_team, axis=1))))
-
-        # 3. Counterfactual policy: preserve at least 50% outsider syndicate participation
-        # while strictly conserving total active headcount (nc_div + np_div == n_tot for all F)
         np_div = max(np_act, 0.5 * n_tot)
         nc_div = n_tot - np_div
-        neff_div = analytical_core_periphery_neff(nc_div, np_div, rho0=rho0, phi=phi)
+        neff_div_arr[idx] = analytical_core_periphery_neff(nc_div, np_div, rho0=rho0, phi=phi)
         Pc_d = core_conditional_precision_f(nc_div, rho0=rho0, phi=phi)
         Pp_d = np_div / (1.0 - rho0)
         wc_d = Pc_d / max(Pc_d + Pp_d, 1e-12)
-        bias_d = (wc_d * core_bias_loading + (1.0 - wc_d) * periph_bias_loading) * category_bias_theta
-        s_div = q_all + bias_d * is_cat_A + z_std / np.sqrt(max(neff_div, 1e-6))
-        top_div = np.argpartition(s_div, -m, axis=1)[:, -m:]
-        win_prob_diverse_outsiders.append(float(np.mean(np.any(top_div == best_team, axis=1))))
+        bias_div_arr[idx] = (wc_d * core_bias_loading + (1.0 - wc_d) * periph_bias_loading) * category_bias_theta
 
-    idx_1bn = int(np.argmin(np.abs(np.asarray(F_grid, dtype=float) - 1000.0)))
+    M_A = int(M) // 2
+    M_B = int(M) - M_A
+    is_cat_A = np.concatenate([np.ones((1, M_A), dtype=float), np.zeros((1, M_B), dtype=float)], axis=1)
+
+    hits_het = np.zeros(n_pts, dtype=np.int64)
+    hits_unb = np.zeros(n_pts, dtype=np.int64)
+    hits_div = np.zeros(n_pts, dtype=np.int64)
+
+    rng = np.random.default_rng(seed)
+    done = 0
+    while done < n_sims:
+        cur_b = min(int(batch_size), int(n_sims) - done)
+        q_A = rng.normal(0.0, 1.0, size=(cur_b, M_A))
+        q_B = rng.normal(alt_category_edge, 1.0, size=(cur_b, M_B))
+        q_all = np.concatenate([q_A, q_B], axis=1)
+        require(q_all.shape == (cur_b, M), f"Candidate matrix shape mismatch: {q_all.shape} != {(cur_b, M)}")
+        best_team = np.argmax(q_all, axis=1)[:, None]
+        z_std = rng.normal(0.0, 1.0, size=(cur_b, M))
+
+        for idx in range(n_pts):
+            noise = z_std / np.sqrt(max(neff_net_arr[idx], 1e-6))
+
+            s_het = q_all + eff_bias_arr[idx] * is_cat_A + noise
+            top_het = np.argpartition(s_het, -m, axis=1)[:, -m:]
+            hits_het[idx] += int(np.sum(np.any(top_het == best_team, axis=1)))
+
+            s_unb = q_all + noise
+            top_unb = np.argpartition(s_unb, -m, axis=1)[:, -m:]
+            hits_unb[idx] += int(np.sum(np.any(top_unb == best_team, axis=1)))
+
+            s_div = q_all + bias_div_arr[idx] * is_cat_A + z_std / np.sqrt(max(neff_div_arr[idx], 1e-6))
+            top_div = np.argpartition(s_div, -m, axis=1)[:, -m:]
+            hits_div[idx] += int(np.sum(np.any(top_div == best_team, axis=1)))
+
+        done += cur_b
+
+    require(done == n_sims, f"Processed sample count {done} != requested {n_sims}.")
+    prob_het = (hits_het / float(n_sims)).tolist()
+    prob_unb = (hits_unb / float(n_sims)).tolist()
+    prob_div = (hits_div / float(n_sims)).tolist()
+
     return {
-        "F_grid": F_grid.tolist(),
-        "effective_category_bias": effective_bias_curve,
-        "win_prob_biased_peeling": win_prob_peeling_het,
-        "win_prob_unbiased_benchmark": win_prob_peeling_unbiased,
-        "win_prob_outsider_syndicate_policy": win_prob_diverse_outsiders,
+        "F_grid": F_arr.tolist(),
+        "effective_category_bias": eff_bias_arr[:-1].tolist(),
+        "win_prob_biased_peeling": prob_het[:-1],
+        "win_prob_unbiased_benchmark": prob_unb[:-1],
+        "win_prob_outsider_syndicate_policy": prob_div[:-1],
         "at_F1bn": {
-            "win_prob_biased_pct": float(win_prob_peeling_het[idx_1bn] * 100.0),
-            "win_prob_outsider_policy_pct": float(win_prob_diverse_outsiders[idx_1bn] * 100.0),
-            "win_prob_unbiased_pct": float(win_prob_peeling_unbiased[idx_1bn] * 100.0),
+            "F_exact_millions": 1000.0,
+            "effective_category_bias": float(eff_bias_arr[-1]),
+            "win_prob_biased_pct": float(prob_het[-1] * 100.0),
+            "win_prob_outsider_policy_pct": float(prob_div[-1] * 100.0),
+            "win_prob_unbiased_pct": float(prob_unb[-1] * 100.0),
         },
     }

@@ -28,15 +28,15 @@
   <rect x="48" y="107" width="85.3" height="17" rx="8.5" fill="#0f172a" fill-opacity="0.14"/>
   <text x="90.7" y="119" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#0f172a">ENTRY POINT</text>
   <text x="48" y="139" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.6" font-weight="700" fill="#0f172a">python3 main.py  (or run_all.py)</text>
-  <text x="48" y="155" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Parses CLI flags (--alpha, --rho, --phi, --r-risk, ...)</text>
-  <text x="48" y="169.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Single-command 7-stage master pipeline (~67s)</text>
+  <text x="48" y="155" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Modes: --mode replicate | --mode scenario</text>
+  <text x="48" y="169.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Single-command 7-stage master pipeline (~70s)</text>
   <rect x="393" y="101" width="318" height="80" rx="10" fill="#0f172a" fill-opacity="0.055"/>
   <rect x="391" y="98" width="318" height="80" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="1.6"/>
   <rect x="391" y="98" width="6" height="80" rx="3" fill="#4338ca"/>
   <rect x="405" y="107" width="116.8" height="17" rx="8.5" fill="#4338ca" fill-opacity="0.14"/>
   <text x="463.4" y="119" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#4338ca">CLEAN BUILD PREP</text>
-  <text x="405" y="139" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.4" font-weight="700" fill="#0f172a">prepare_clean_build() &amp; Config</text>
-  <text x="405" y="155" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Purges stale JSON, .aux/.bbl/.log &amp; old PDF/HTML</text>
+  <text x="405" y="139" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.4" font-weight="700" fill="#0f172a">Config Validation &amp; Clean Build</text>
+  <text x="405" y="155" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Validates bounds/mode before purging old outputs</text>
   <text x="405" y="169.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Exports KINGMAKING_CONFIG_JSON to all stages</text>
   <rect x="750" y="101" width="318" height="80" rx="10" fill="#0f172a" fill-opacity="0.055"/>
   <rect x="748" y="98" width="318" height="80" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
@@ -69,7 +69,7 @@
   <text x="839.3" y="235" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#0284c7">STAGE 3 · CORE FIGURES</text>
   <text x="762" y="255" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.6" font-weight="700" fill="#0f172a">script2_figures_1_to_4.py</text>
   <text x="762" y="271" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Renders vector Type-42 PDF &amp; PNG Figures 1-4</text>
-  <text x="762" y="285.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Overlays frontier AI deals &amp; 95% bootstrap CIs</text>
+  <text x="762" y="285.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Overlays frontier AI deals &amp; sensitivity bands</text>
   <rect x="36" y="351" width="318" height="94" rx="10" fill="#0f172a" fill-opacity="0.055"/>
   <rect x="34" y="348" width="318" height="94" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.6"/>
   <rect x="34" y="348" width="6" height="94" rx="3" fill="#0d9488"/>
@@ -85,7 +85,7 @@
   <rect x="408" y="359" width="116.8" height="17" rx="8.5" fill="#d97706" fill-opacity="0.14"/>
   <text x="466.4" y="371" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#d97706">SHARED STATE BUS</text>
   <text x="408" y="391" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.6" font-weight="700" fill="#0f172a">outputs/replication_results.json</text>
-  <text x="408" y="407" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Atomic JSON merge via save_results_manifest()</text>
+  <text x="408" y="407" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Lock-safe atomic os.replace JSON manifest bus</text>
   <text x="408" y="421.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Single source of truth for PDF macros &amp; HTML</text>
   <rect x="750" y="351" width="318" height="94" rx="10" fill="#0f172a" fill-opacity="0.055"/>
   <rect x="748" y="348" width="318" height="94" rx="10" fill="#faf5ff" stroke="#9333ea" stroke-width="1.6"/>
@@ -93,8 +93,8 @@
   <rect x="762" y="357" width="205.0" height="17" rx="8.5" fill="#9333ea" fill-opacity="0.14"/>
   <text x="864.5" y="369" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#9333ea">STAGE 5 · EXTENSIONS &amp; SHAPLEY</text>
   <text x="762" y="389" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.1" font-weight="700" fill="#0f172a">script5_extensions_networks_empirical.py</text>
-  <text x="762" y="405" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Props D1-D4, 4 network graphs &amp; exact 2^12 Shapley</text>
-  <text x="762" y="419.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">B=2,000 NVCA bootstrap, Figures 6-9 &amp; Table D CSVs</text>
+  <text x="762" y="405" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Props D1-D4, 4 network graphs &amp; exact/perm Shapley</text>
+  <text x="762" y="419.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Finite-sample NVCA CIs, Figures 6-9 &amp; Table D CSVs</text>
   <rect x="36" y="489" width="350" height="96" rx="10" fill="#0f172a" fill-opacity="0.055"/>
   <rect x="34" y="486" width="350" height="96" rx="10" fill="#fff7ed" stroke="#D55E00" stroke-width="1.6"/>
   <rect x="34" y="486" width="6" height="96" rx="3" fill="#D55E00"/>
@@ -125,8 +125,8 @@
   <rect x="144" y="635" width="331.0" height="17" rx="8.5" fill="#008B65" fill-opacity="0.14"/>
   <text x="309.5" y="647" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.8" font-weight="700" fill="#008B65">STAGE 7 · AUTOMATED VERIFICATION &amp; FRESHNESS AUDIT</text>
   <text x="144" y="667" font-family="'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace" font-size="11.1" font-weight="700" fill="#0f172a">test_replication.py  +  verify_final_artifacts()</text>
-  <text x="144" y="683" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">8 unittest suites: re-verifies SymPy proofs, Table I/BI cell parity, 2,500 randomized property-based parameter draws, SPD matrices &amp; Shapley sum</text>
-  <text x="144" y="697.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Inspects compiled 31-page PDF via PyMuPDF (zero '??' citations, Eqs. 1-20, Figs. 1-9) and confirms fresh build mtime across all 21 deliverables</text>
+  <text x="144" y="683" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">12 unittest suites: SymPy proofs, AST zero-assert check, 2,500 property draws, forced Shapley &amp; finite-sample CIs</text>
+  <text x="144" y="697.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" fill="#334155">Inspects compiled PDF via PyMuPDF (zero '??' citations, Eqs. 1-20, Figs. 1-9) &amp; verifies PDF+PNG freshness</text>
   <path d="M 352.0 138.0 L 387.5 138.0" fill="none" stroke="#4338ca" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
   <polygon points="390.0,138.0 381.8,142.2 381.8,133.8" fill="#4338ca"/>
   <path d="M 550.0 178.0 L 550.0 196.0 L 193.0 196.0 L 193.0 210.5" fill="none" stroke="#7c3aed" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>

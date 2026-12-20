@@ -1,34 +1,29 @@
 """
 Script 5: Formalized Section VII Theoretical Extensions (Propositions D1-D4),
           Generalized Co-Investment Network Topologies & Shapley Attribution,
-          and Empirical Uncertainty Quantification (Figures 6 to 9)
+          and Empirical Calibration & Uncertainty Quantification (Figures 6 to 9)
 
-Executes and persists all enhanced analytical, statistical, and network extensions:
-  - Extension 1 (Prop D1): Common-Value Auction Pre-Product Prices & Winner's Curse
-  - Extension 2 (Prop D2): Speed vs. Evidence Fudenberg-Tirole Preemption Race
-  - Extension 3 (Prop D3): Dynamic Spawning & Self-Fulfilling Consensus
-  - Extension 4 (Prop D4): Staged Real Options vs. Upfront Commitment
-  - Network Generalization: Core-Periphery, Bubna-Das-Prabhala Multi-Community Cliques,
-    Barabasi-Albert Scale-Free Graph, and FTC Cloud Hyperscaler Hub-and-Spoke
-  - Exact 2^n & Antithetic Permutation Shapley Attribution vs. Marginal Removal Delta_i
-  - Heterogeneous Category Beliefs ("When the consensus is wrong") across network peeling
-  - Empirical Deal Dataset Audit & 2015-2026 NVCA Bootstrap Confidence Intervals
-  - Publication-grade Vector PDF + 300-DPI PNG Figures 6, 7, 8, and 9
+Propagates ``KingmakingConfig`` uniformly, replaces all bare ``assert`` checks with ``require(...)``,
+benchmarks the incremental-Schur permutation Shapley engine directly against exact 2^n enumeration
+at n=12 and n=13 (via ``force_permutation=True``), separates observed NVCA/PitchBook moments from
+synthetic calibrated historical benchmarks on Figure 9(a), and labels the Figure 9(b) frontier band
+honestly as the Frontier Calibration Sensitivity Band.
 """
+
+from __future__ import annotations
 
 import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from matplotlib.ticker import FixedFormatter, FixedLocator, FormatStrFormatter
+from matplotlib.ticker import FixedFormatter, FixedLocator
 
-from kingmaking import KingmakingConfig
+from kingmaking import KingmakingConfig, require
 from kingmaking.core import (
     OUTPUT_DIR,
     effective_judgments,
     kingmakers_n,
     save_results_manifest,
-    threshold_F_star,
 )
 from kingmaking.empirical import (
     annotate_deals_with_model_metrics,
@@ -72,41 +67,78 @@ from kingmaking.plotting import (
 )
 
 
-def run_all_extensions_and_topologies(cfg: KingmakingConfig):
-    """Runs all four formalized Section VII extensions, network topologies, Shapley, and bootstrap CIs."""
-    F_grid_ext = np.geomspace(100.0, 2511.89, 140)  # n(F) from 100 down to ~2 bidders
+def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
+    """Runs all four formalized Section VII extensions, network topologies, Shapley, and empirical series."""
+    F_min = float(cfg.F_ref)
+    F_two_bidders = max(F_min * 2.0, float(cfg.F_ref * ((cfg.n_ref / 2.0) ** (1.0 / cfg.alpha))))
+    F_grid_ext = np.geomspace(F_min, min(max(F_two_bidders, 2500.0), 6000.0), 140)
 
     # 1. Extension 1: Common-Value Auction Prices & Winner's Curse Shading
     auction_res = simulate_common_value_auction_across_F(
-        F_grid_ext, alpha=cfg.alpha, n_ref=cfg.n_ref, pi_y=cfg.pi_y, pi_p=cfg.pi_p,
-        r_values=(0.0, 0.5), seed=cfg.seed,
+        F_grid_ext,
+        alpha=cfg.alpha,
+        n_ref=cfg.n_ref,
+        F_ref=cfg.F_ref,
+        pi_y=cfg.pi_y,
+        pi_p=cfg.pi_p,
+        r_values=(0.0, 0.5),
+        active_r=cfg.r_risk,
+        seed=cfg.seed,
     )
 
     # 2. Extension 2: Speed vs. Evidence Preemption Race
     speed_res = analyze_speed_vs_evidence_race(
-        n=10.0, pi_y=cfg.pi_y, pi_p=cfg.pi_p, lambda_race=0.25,
+        n=float(cfg.n_core),
+        pi_y=cfg.pi_y,
+        pi_p=cfg.pi_p,
+        active_r=cfg.r_risk,
+        pilot_boost=cfg.pilot_boost,
+        lambda_race=0.25,
     )
 
     # 3. Extension 3: Dynamic Spawning & Self-Fulfilling Consensus
     spawning_res = simulate_dynamic_spawning_and_self_fulfilling(
-        T_cohorts=14, n=10.0, pi_y_0=0.15, pi_p=cfg.pi_p, r=0.0,
-        delta_y=0.25, eta_spawn=0.14, funding_boost_sigma=1.0,
-        M=cfg.M_candidates, m=cfg.m_funded, seed=cfg.seed,
+        T_cohorts=14,
+        n=float(cfg.n_core),
+        pi_y_0=0.15,
+        pi_p=cfg.pi_p,
+        r=cfg.r_risk,
+        delta_y=0.25,
+        eta_spawn=0.14,
+        funding_boost_sigma=1.0,
+        M=cfg.M_candidates,
+        m=cfg.m_funded,
+        seed=cfg.seed,
     )
 
     # 4. Extension 4: Staged Real Options vs. Upfront Commitment
-    F_grid_opt = np.geomspace(100.0, 3000.0, 140)
+    # At baseline pilot_boost=0.50, 1.5 * cfg.pilot_boost * cfg.pi_p == 0.75 identically
+    F_grid_opt = np.geomspace(F_min, 3000.0, 140)
     options_res = evaluate_staged_real_options_across_F(
-        F_grid_opt, psi_pilot_share=0.12, delta_pi_p=0.75, pi_exec_signal=2.0,
-        mu_V=0.0, sigma_V=650.0, sigma_arch=600.0, alpha=cfg.alpha, n_ref=cfg.n_ref,
-        pi_y=cfg.pi_y, pi_p=cfg.pi_p, r=0.0, M=cfg.M_candidates, m=cfg.m_funded,
+        F_grid_opt,
+        psi_pilot_share=0.12,
+        delta_pi_p=1.5 * cfg.pilot_boost * cfg.pi_p,
+        pi_exec_signal=2.0,
+        mu_V=0.0,
+        sigma_V=650.0,
+        sigma_arch=600.0,
+        alpha=cfg.alpha,
+        n_ref=cfg.n_ref,
+        F_ref=cfg.F_ref,
+        pi_y=cfg.pi_y,
+        pi_p=cfg.pi_p,
+        r=cfg.r_risk,
+        M=cfg.M_candidates,
+        m=cfg.m_funded,
     )
 
     # 5. Generalized 100-Node Co-Investment Topologies
-    R_cp = build_core_periphery_R(cfg.n_core, 100 - cfg.n_core, rho0=cfg.rho, phi=cfg.phi)
-    R_comm = build_multi_community_R(100, rho0=cfg.rho)
-    R_sf = build_scale_free_R(100, m_attach=3, rho0=cfg.rho, phi_max=0.34, seed=cfg.seed)
-    R_cloud = build_strategic_cloud_hub_spoke_R(100, n_hyperscalers=4, n_core_vcs=10, rho0=cfg.rho)
+    n_net_total = 100
+    n_core_clip = min(int(cfg.n_core), n_net_total - 10)
+    R_cp = build_core_periphery_R(n_core_clip, n_net_total - n_core_clip, rho0=cfg.rho, phi=cfg.phi)
+    R_comm = build_multi_community_R(n_net_total, rho0=cfg.rho)
+    R_sf = build_scale_free_R(n_net_total, m_attach=3, rho0=cfg.rho, phi_max=0.34, seed=cfg.seed)
+    R_cloud = build_strategic_cloud_hub_spoke_R(n_net_total, n_hyperscalers=4, n_core_vcs=10, rho0=cfg.rho)
 
     topologies = {
         "Core-Periphery (Prop. 8)": R_cp,
@@ -114,67 +146,109 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig):
         "Scale-Free Graph (Barabasi-Albert)": R_sf,
         "Cloud Hub-and-Spoke (FTC 2025)": R_cloud,
     }
-    F_max_net = 100.0 * (100.0 ** (1.0 / cfg.alpha))
-    F_net_grid = np.geomspace(100.0, F_max_net, 180)
-    n_act_grid = kingmakers_n(F_net_grid, alpha=cfg.alpha, n_ref=cfg.n_ref)
+    F_max_net = max(3000.0, float(cfg.F_ref * (max(cfg.n_ref, 2.0) ** (1.0 / cfg.alpha))))
+    F_net_grid = np.geomspace(F_min, F_max_net, 180)
+    n_act_grid = kingmakers_n(F_net_grid, alpha=cfg.alpha, n_ref=cfg.n_ref, F_ref=cfg.F_ref)
+
+    F_core_m = float(cfg.F_ref * ((cfg.n_ref / float(cfg.n_core)) ** (1.0 / cfg.alpha)))
+    n_at_F1bn = float(kingmakers_n(1000.0, alpha=cfg.alpha, n_ref=cfg.n_ref, F_ref=cfg.F_ref))
 
     topology_curves = {}
     topology_summary_rows = []
-    F_1bn_idx = int(np.argmin(np.abs(F_net_grid - 1000.0)))
-    F_631_idx = int(np.argmin(np.abs(F_net_grid - 630.96)))
 
     for name, R_mat in topologies.items():
         eigvals = np.linalg.eigvalsh(R_mat)
-        assert float(np.min(eigvals)) > 1e-8, f"Matrix {name} not strictly positive-definite!"
+        require(float(np.min(eigvals)) > 1e-8, f"Matrix {name} not strictly positive-definite!")
         avg_r = average_off_diagonal_corr(R_mat)
         curve = [continuous_matrix_peeling_neff(R_mat, float(na)) for na in n_act_grid]
-        homog_at_631 = effective_judgments(10.0, avg_r)
-        net_at_631 = continuous_matrix_peeling_neff(R_mat, 10.0)
-        net_at_1bn = continuous_matrix_peeling_neff(R_mat, float(kingmakers_n(1000.0, alpha=cfg.alpha, n_ref=cfg.n_ref)))
+        homog_at_ncore = float(effective_judgments(float(cfg.n_core), avg_r))
+        net_at_ncore = continuous_matrix_peeling_neff(R_mat, float(cfg.n_core))
+        net_at_1bn = continuous_matrix_peeling_neff(R_mat, n_at_F1bn)
         topology_curves[name] = curve
         topology_summary_rows.append({
             "Topology": name,
             "avg_rho_100": avg_r,
+            "F_core_millions": F_core_m,
+            "n_core_evaluated": int(cfg.n_core),
             "neff_F100m": float(curve[0]),
-            "neff_F631m_n10": float(net_at_631),
-            "homog_neff_F631m": float(homog_at_631),
-            "overstatement_ratio_F631m": float(homog_at_631 / net_at_631),
+            "neff_at_n_core": float(net_at_ncore),
+            "homog_neff_at_n_core": float(homog_at_ncore),
+            "overstatement_ratio_at_n_core": float(homog_at_ncore / net_at_ncore),
+            # Backwards-compatible keys used by LaTeX/simulator macros (exact at baseline F_core=$631m, n=10)
+            "neff_F631m_n10": float(net_at_ncore),
+            "homog_neff_F631m": float(homog_at_ncore),
+            "overstatement_ratio_F631m": float(homog_at_ncore / net_at_ncore),
             "neff_F1bn": float(net_at_1bn),
             "min_eigenvalue": float(np.min(eigvals)),
         })
 
-    # 6. Exact 2^n Shapley vs. Marginal Removal Delta_i on a 12-node Stratified Cloud-Core-Clique-Outsider Graph
-    # Nodes: [0..1: Cloud Hyperscalers, 2..5: Core VCs, 6..8: Specialist Clique VCs, 9..11: Independent Outsiders]
+    # 6. Genuine Permutation-Engine vs. Exact 2^n Shapley Benchmarks (n=12 forced & n=13 natural)
     R_12 = build_strategic_cloud_hub_spoke_R(
-        n_total=12, n_hyperscalers=2, n_core_vcs=4, rho0=0.20,
-        phi_cloud=0.38, phi_core=0.30, phi_partnership=0.14,
+        n_total=12,
+        n_hyperscalers=2,
+        n_core_vcs=4,
+        rho0=0.20,
+        phi_cloud=0.38,
+        phi_core=0.30,
+        phi_partnership=0.14,
     )
-    shapley_12 = exact_shapley_neff(R_12)
-    perm_shapley_12 = permutation_shapley_neff(R_12, n_perms=1000, seed=cfg.seed)
-    deltas_12 = marginal_info_loss_eq16(R_12)
+    shapley_12_exact = exact_shapley_neff(R_12)
+    shapley_12_perm_forced = permutation_shapley_neff(
+        R_12, n_perms=5000, seed=cfg.seed, force_permutation=True
+    )
     neff_12 = neff_from_matrix(R_12)
-    assert np.isclose(np.sum(shapley_12), neff_12, rtol=1e-12)
-    assert np.allclose(shapley_12, perm_shapley_12, rtol=1e-12)
+    max_rel_err_12 = float(np.max(np.abs(shapley_12_perm_forced - shapley_12_exact) / shapley_12_exact))
+    require(bool(np.isclose(np.sum(shapley_12_exact), neff_12, rtol=1e-12)), "Exact Shapley 12 sum != neff.")
+    require(bool(np.isclose(np.sum(shapley_12_perm_forced), neff_12, rtol=1e-12)), "Forced Perm Shapley 12 sum != neff.")
+    require(
+        max_rel_err_12 < 0.035,
+        f"Forced permutation Shapley relative error at n=12 too large: {max_rel_err_12:.4f}",
+    )
+
+    # Also benchmark n=13 (8,192 coalitions), where permutation_shapley_neff runs its Schur loop naturally
+    R_13 = build_strategic_cloud_hub_spoke_R(
+        n_total=13,
+        n_hyperscalers=2,
+        n_core_vcs=5,
+        rho0=0.20,
+        phi_cloud=0.38,
+        phi_core=0.30,
+        phi_partnership=0.14,
+    )
+    shapley_13_exact = exact_shapley_neff(R_13)
+    shapley_13_perm = permutation_shapley_neff(R_13, n_perms=5000, seed=cfg.seed + 13)
+    max_rel_err_13 = float(np.max(np.abs(shapley_13_perm - shapley_13_exact) / shapley_13_exact))
+    require(
+        bool(np.isclose(np.sum(shapley_13_perm), neff_from_matrix(R_13), rtol=1e-12)),
+        "Permutation Shapley 13 sum != neff.",
+    )
+    require(
+        max_rel_err_13 < 0.035,
+        f"Permutation Shapley relative error at n=13 too large: {max_rel_err_13:.4f}",
+    )
 
     # Validate incremental-Schur permutation Shapley engine on 24-node sub-network
     R_24 = R_cloud[:24, :24]
-    perm_shapley_24 = permutation_shapley_neff(R_24, n_perms=1600, seed=cfg.seed)
-    assert np.isclose(np.sum(perm_shapley_24), neff_from_matrix(R_24), rtol=1e-12)
+    perm_shapley_24 = permutation_shapley_neff(R_24, n_perms=3000, seed=cfg.seed)
+    require(
+        bool(np.isclose(np.sum(perm_shapley_24), neff_from_matrix(R_24), rtol=1e-12)),
+        "Permutation Shapley 24 sum != neff.",
+    )
 
-    # Build 12-node stratified matrix [0..1: Cloud Hubs, 2..5: Core VCs, 6..8: Clique VCs, 9..11: Pure Outsiders]
+    # 12-node stratified matrix [0..1: Cloud Hubs, 2..5: Core VCs, 6..8: Clique VCs, 9..11: Pure Outsiders]
+    h_scale = min(1.0, (0.95 - cfg.rho) / 0.38)
     F_strat = np.zeros((12, 5), dtype=float)
-    F_strat[:, 0] = np.sqrt(0.20)                    # Global SF consensus
-    F_strat[0:2, 1] = np.sqrt(0.24)                  # Cloud hub factor
-    F_strat[0:6, 2] = np.sqrt(0.14)                  # Cloud-Core partnership factor
-    F_strat[2:6, 3] = np.sqrt(0.16)                  # Core VC syndicate factor
-    F_strat[6:9, 4] = np.sqrt(0.18)                  # Specialist VC clique factor
-    # Indices 9..11: pure structural-hole outsiders (only global SF consensus 0.20)
+    F_strat[:, 0] = np.sqrt(cfg.rho)
+    F_strat[0:2, 1] = np.sqrt(0.24 * h_scale)
+    F_strat[0:6, 2] = np.sqrt(0.14 * h_scale)
+    F_strat[2:6, 3] = np.sqrt(0.16 * h_scale)
+    F_strat[6:9, 4] = np.sqrt(0.18 * h_scale)
     R_strat = F_strat @ F_strat.T
     np.fill_diagonal(R_strat, 1.0)
     shapley_strat = exact_shapley_neff(R_strat)
     deltas_strat = marginal_info_loss_eq16(R_strat)
     neff_strat = neff_from_matrix(R_strat)
-    assert np.isclose(np.sum(shapley_strat), neff_strat, rtol=1e-12)
+    require(bool(np.isclose(np.sum(shapley_strat), neff_strat, rtol=1e-12)), "Stratified Shapley sum != neff.")
 
     tier_attribution = [
         {
@@ -208,18 +282,37 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig):
     ]
 
     # 7. Heterogeneous Category Beliefs across Network Peeling
-    F_cat_grid = np.geomspace(100.0, 3000.0, 45)
+    F_cat_grid = np.geomspace(F_min, 3000.0, 45)
     cat_bias_res = simulate_category_bias_across_peeling(
-        F_cat_grid, alpha=cfg.alpha, n_ref=cfg.n_ref, n_core=cfg.n_core,
-        rho0=cfg.rho, phi=cfg.phi, category_bias_theta=1.50, alt_category_edge=0.35,
-        core_bias_loading=1.00, periph_bias_loading=0.15, n_sims=25000, seed=cfg.seed,
+        F_cat_grid,
+        alpha=cfg.alpha,
+        n_ref=cfg.n_ref,
+        F_ref=cfg.F_ref,
+        n_core=cfg.n_core,
+        rho0=cfg.rho,
+        phi=cfg.phi,
+        category_bias_theta=1.50,
+        alt_category_edge=0.35,
+        core_bias_loading=1.00,
+        periph_bias_loading=0.15,
+        M=cfg.M_candidates,
+        m=cfg.m_funded,
+        n_sims=25000,
+        seed=cfg.seed,
     )
 
-    # 8. Empirical Deal Dataset & Multi-Year NVCA Bootstrap Trajectory
+    # 8. Empirical Deal Dataset & Multi-Year NVCA Trajectory + Frontier Sensitivity Band
     deals_raw, deals_audit = load_and_audit_frontier_deals()
-    deals_annotated = annotate_deals_with_model_metrics(deals_raw, alpha=cfg.alpha, rho=cfg.rho, n_ref=cfg.n_ref)
-    nvca_traj_df, uncertainty_bands = estimate_historical_nvca_trajectory(
-        n_boot=cfg.bootstrap_draws, seed=cfg.seed,
+    deals_annotated = annotate_deals_with_model_metrics(
+        deals_raw, alpha=cfg.alpha, rho=cfg.rho, n_ref=cfg.n_ref, F_ref=cfg.F_ref
+    )
+    nvca_traj_df, sensitivity_bands = estimate_historical_nvca_trajectory(
+        rho=cfg.rho,
+        n_ref=cfg.n_ref,
+        F_ref=cfg.F_ref,
+        baseline_alpha=cfg.alpha,
+        n_boot=cfg.bootstrap_draws,
+        seed=cfg.seed,
     )
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
@@ -228,6 +321,9 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig):
     pd.DataFrame(topology_summary_rows).to_csv(os.path.join(OUTPUT_DIR, "table_D_network_topologies.csv"), index=False)
     pd.DataFrame(tier_attribution).to_csv(os.path.join(OUTPUT_DIR, "table_D_shapley_attribution.csv"), index=False)
 
+    # Serialize NaN CI fields cleanly to None for valid standards-compliant JSON
+    nvca_records = nvca_traj_df.where(pd.notna(nvca_traj_df), None).to_dict(orient="records")
+
     return {
         "auction_prices": auction_res,
         "speed_race": speed_res,
@@ -235,27 +331,40 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig):
         "staged_real_options": options_res,
         "network_topologies": {
             "F_grid": F_net_grid.tolist(),
+            "F_core_millions": F_core_m,
             "curves": topology_curves,
             "summary_records": topology_summary_rows,
         },
         "shapley_attribution": {
             "neff_12_stratified": neff_strat,
+            "permutation_benchmark": {
+                "n12_forced_max_rel_error": max_rel_err_12,
+                "n13_natural_max_rel_error": max_rel_err_13,
+                "n_perms_tested": 5000,
+            },
             "tier_records": tier_attribution,
         },
         "category_bias_peeling": cat_bias_res,
         "empirical_deals_audit": deals_audit,
         "empirical_deals_records": deals_annotated.fillna("").to_dict(orient="records"),
-        "nvca_bootstrap_records": nvca_traj_df.to_dict(orient="records"),
-        "frontier_uncertainty_bands": {
-            "alpha_frontier_median": uncertainty_bands["alpha_frontier_median"],
-            "alpha_frontier_ci95": uncertainty_bands["alpha_frontier_ci95"],
-            "F_star_rho02_point_m": uncertainty_bands["F_star_rho02_point_m"],
-            "F_star_rho02_ci95_m": uncertainty_bands["F_star_rho02_ci95_m"],
+        "nvca_bootstrap_records": nvca_records,
+        "frontier_sensitivity_bands": {
+            "band_type": sensitivity_bands["band_type"],
+            "band_definition": sensitivity_bands["band_definition"],
+            "evaluated_at_rho": sensitivity_bands["evaluated_at_rho"],
+            "evaluated_at_n_ref": sensitivity_bands["evaluated_at_n_ref"],
+            "alpha_point": sensitivity_bands["alpha_point"],
+            "alpha_sensitivity_range": sensitivity_bands["alpha_sensitivity_range"],
+            "F_star_point_m": sensitivity_bands["F_star_point_m"],
+            "F_star_sensitivity_range_m": sensitivity_bands["F_star_sensitivity_range_m"],
+            "observed_vintage_bootstrap_cis": sensitivity_bands["observed_vintage_bootstrap_cis"],
+            "q1_2026_unit_harmonization": sensitivity_bands["q1_2026_unit_harmonization"],
+            "note_2021_fixed_N585_lorenz_alpha": sensitivity_bands["note_2021_fixed_N585_lorenz_alpha"],
         },
     }
 
 
-def generate_figures_6_to_9(ext_payload: dict):
+def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
     """Generates publication-grade vector PDF + 300-DPI PNG Figures 6, 7, 8, and 9."""
     configure_style()
 
@@ -271,32 +380,48 @@ def generate_figures_6_to_9(ext_payload: dict):
     style_axes(ax2)
 
     ax1.plot(
-        F_auc, auc["bg_price_variance_share_pct"]["r=0.0"],
-        color=COL_BLUE, linestyle=LS_SOLID, linewidth=2.0,
-        label=r"Background share of price variance ($r = 0$)", zorder=3,
+        F_auc,
+        auc["bg_price_variance_share_pct"]["r=0.0"],
+        color=COL_BLUE,
+        linestyle=LS_SOLID,
+        linewidth=2.0,
+        label=r"Background share of price variance ($r = 0$)",
+        zorder=3,
     )
     ax1.plot(
-        F_auc, auc["bg_price_variance_share_pct"]["r=0.5"],
-        color=COL_VERMILION, linestyle=LS_DASHED, linewidth=2.0,
-        label=r"Background share of price variance ($r = 0.5$)", zorder=3,
+        F_auc,
+        auc["bg_price_variance_share_pct"]["r=0.5"],
+        color=COL_VERMILION,
+        linestyle=LS_DASHED,
+        linewidth=2.0,
+        label=r"Background share of price variance ($r = 0.5$)",
+        zorder=3,
     )
     ax1_r = ax1.twinx()
     ax1_r.spines["top"].set_visible(False)
     ax1_r.plot(
-        F_auc, auc["winners_curse_shading"],
-        color=COL_GREEN, linestyle=LS_DOTTED, linewidth=2.2,
-        label=r"Pivotal winner's-curse shading (right axis)", zorder=3,
+        F_auc,
+        auc["winners_curse_shading"],
+        color=COL_GREEN,
+        linestyle=LS_DOTTED,
+        linewidth=2.2,
+        label=r"Pivotal winner's-curse shading (right axis)",
+        zorder=3,
     )
-    ax1_r.set_ylim(-0.06, 1.65)
-    ax1_r.set_ylabel(r"Winner's-curse shading, $\mathrm{WC}_{\mathrm{piv}}(F)$ ($\sigma_q$ units)", color=COL_GREEN, fontsize=9.6)
+    ax1_r.set_ylim(-0.06, max(1.65, float(np.max(auc["winners_curse_shading"])) * 1.15))
+    ax1_r.set_ylabel(
+        r"Winner's-curse shading, $\mathrm{WC}_{\mathrm{piv}}(F)$ ($\sigma_q$ units)",
+        color=COL_GREEN,
+        fontsize=9.6,
+    )
     ax1_r.tick_params(axis="y", colors=COL_GREEN, labelsize=8.8)
 
     ax1.set_xscale("log")
-    ax1.set_xlim(100.0, 2500.0)
+    ax1.set_xlim(float(F_auc[0]), float(F_auc[-1]))
     ax1.xaxis.set_major_locator(FixedLocator([100, 300, 1000, 2500]))
     ax1.xaxis.set_major_formatter(FixedFormatter(["100", "300", "1,000", "2,500"]))
     ax1.minorticks_off()
-    ax1.set_ylim(20.0, 95.0)
+    ax1.set_ylim(10.0, 98.0)
     ax1.set_xlabel(r"Experiment cost, $F$ (\$ millions, log scale)")
     ax1.set_ylabel(r"Public background share of price variance (%)")
     ax1.set_title("(a) Equilibrium pre-product auction prices", loc="left", pad=8)
@@ -314,10 +439,10 @@ def generate_figures_6_to_9(ext_payload: dict):
     ax2.plot(delta_pct, tau_r05, color=COL_VERMILION, linestyle=LS_DASHED, linewidth=2.0, label=r"$r = 0.5$ (moderate risk)", zorder=3)
     ax2.plot(delta_pct, tau_r08, color=COL_GREEN, linestyle=LS_DOTTED, linewidth=2.2, label=r"$r = 0.8$ (high beauty-contest risk)", zorder=3)
     ax2.text(98.0, 1.35, "Run Pilot Before Round\n" + r"($\tau < \tau^*$)", fontsize=8.6, color=COL_BLUE, ha="center")
-    ax2.text(48.0, 3.65, "Skip Pilot: Commit on Consensus\n" + r"($\tau > \tau^*$)", fontsize=8.6, color="#555555", ha="center")
+    ax2.text(48.0, max(3.65, float(np.max(tau_r0)) * 0.82), "Skip Pilot: Commit on Consensus\n" + r"($\tau > \tau^*$)", fontsize=8.6, color="#555555", ha="center")
 
     ax2.set_xlim(5.0, 150.0)
-    ax2.set_ylim(0.0, 4.5)
+    ax2.set_ylim(0.0, max(4.5, float(np.max(tau_r0)) * 1.12))
     ax2.set_xlabel(r"Pilot diligence precision gain, $\Delta / \pi_p$ (%)")
     ax2.set_ylabel(r"Critical pilot duration, $\tau^*(\Delta, r)$ (months)")
     ax2.set_title("(b) Speed vs. evidence preemption threshold", loc="left", pad=8)
@@ -338,25 +463,37 @@ def generate_figures_6_to_9(ext_payload: dict):
 
     cohorts = np.asarray(spw["cohorts"], dtype=int)
     ax1.plot(
-        cohorts, np.asarray(spw["rho_path"]) * 100.0,
-        color=COL_BLUE, linestyle=LS_SOLID, linewidth=2.1,
-        label=r"Judgment correlation $\rho_t$ (%)", zorder=3,
+        cohorts,
+        np.asarray(spw["rho_path"]) * 100.0,
+        color=COL_BLUE,
+        linestyle=LS_SOLID,
+        linewidth=2.1,
+        label=r"Judgment correlation $\rho_t$ (%)",
+        zorder=3,
     )
     ax1.plot(
-        cohorts, spw["true_winner_funded_pct"],
-        color=COL_VERMILION, linestyle=LS_DASHED, linewidth=2.0,
-        label="True pre-funding winner funded (%)", zorder=3,
+        cohorts,
+        spw["true_winner_funded_pct"],
+        color=COL_VERMILION,
+        linestyle=LS_DASHED,
+        linewidth=2.0,
+        label="True pre-funding winner funded (%)",
+        zorder=3,
     )
     ax1.plot(
-        cohorts, spw["apparent_expost_winner_pct"],
-        color=COL_GREEN, linestyle=LS_DOTTED, linewidth=2.2,
-        label=r"Apparent ex-post winner ($+1\sigma_q$ boost, %)", zorder=3,
+        cohorts,
+        spw["apparent_expost_winner_pct"],
+        color=COL_GREEN,
+        linestyle=LS_DOTTED,
+        linewidth=2.2,
+        label=r"Apparent ex-post winner ($+1\sigma_q$ boost, %)",
+        zorder=3,
     )
     ax1.axhline(spw["rho_star"] * 100.0, color=COL_BLUE, linestyle=LS_DOTTED, linewidth=1.0, alpha=0.75)
     ax1.text(0.4, spw["rho_star"] * 100.0 + 2.2, rf"steady state $\rho^* = {spw['rho_star']:.2f}$", fontsize=8.3, color=COL_BLUE)
 
     ax1.set_xlim(0, cohorts[-1])
-    ax1.set_ylim(10.0, 100.0)
+    ax1.set_ylim(5.0, 102.0)
     ax1.set_xlabel(r"Laboratory spawning generation, $t$")
     ax1.set_ylabel("Percentage (%)")
     ax1.set_title("(a) Dynamic spawning & self-fulfilling consensus", loc="left", pad=8)
@@ -373,7 +510,7 @@ def generate_figures_6_to_9(ext_payload: dict):
     ax2.plot(F_opt, tot_g, color=COL_VERMILION, linestyle=LS_SOLID, linewidth=2.1, label="Total staged vs. upfront gain per slot", zorder=4)
 
     ax2.set_xscale("log")
-    ax2.set_xlim(100.0, 3000.0)
+    ax2.set_xlim(float(F_opt[0]), float(F_opt[-1]))
     ax2.xaxis.set_major_locator(FixedLocator([100, 300, 1000, 3000]))
     ax2.xaxis.set_major_formatter(FixedFormatter(["100", "300", "1,000", "3,000"]))
     ax2.minorticks_off()
@@ -386,7 +523,7 @@ def generate_figures_6_to_9(ext_payload: dict):
     save_figure(fig7, "figure7_spawning_and_real_options")
 
     # -------------------------------------------------------------------------
-    # FIGURE 8: Generalized Network Topologies, Shapley & Wrong Category Consensus
+    # FIGURE 8: Generalized Network Topologies & Wrong Category Consensus
     # -------------------------------------------------------------------------
     net = ext_payload["network_topologies"]
     cat = ext_payload["category_bias_peeling"]
@@ -402,15 +539,18 @@ def generate_figures_6_to_9(ext_payload: dict):
         ("Scale-Free Graph (Barabasi-Albert)", COL_PURPLE, LS_DASHDOT, 2.0),
         ("Cloud Hub-and-Spoke (FTC 2025)", COL_VERMILION, LS_DOTTED, 2.3),
     ]
+    max_topo_y = 5.2
     for t_name, col, ls, lw in topo_styles:
-        ax1.plot(F_net, net["curves"][t_name], color=col, linestyle=ls, linewidth=lw, label=t_name, zorder=3)
+        c_vals = net["curves"][t_name]
+        max_topo_y = max(max_topo_y, float(np.max(c_vals)) * 1.08)
+        ax1.plot(F_net, c_vals, color=col, linestyle=ls, linewidth=lw, label=t_name, zorder=3)
 
     ax1.set_xscale("log")
-    ax1.set_xlim(100.0, F_net[-1])
+    ax1.set_xlim(float(F_net[0]), float(F_net[-1]))
     ax1.xaxis.set_major_locator(FixedLocator([100, 300, 1000, 3000]))
     ax1.xaxis.set_major_formatter(FixedFormatter(["100", "300", "1,000", "3,000"]))
     ax1.minorticks_off()
-    ax1.set_ylim(0.5, 5.2)
+    ax1.set_ylim(0.5, max_topo_y)
     ax1.set_xlabel(r"Experiment cost, $F$ (\$ millions, log scale)")
     ax1.set_ylabel(r"Effective independent judgments, $n_{\mathrm{eff}}(R)$")
     ax1.set_title("(a) Peeling across co-investment topologies", loc="left", pad=8)
@@ -418,26 +558,38 @@ def generate_figures_6_to_9(ext_payload: dict):
 
     F_cat = np.asarray(cat["F_grid"], dtype=float)
     ax2.plot(
-        F_cat, np.asarray(cat["win_prob_unbiased_benchmark"]) * 100.0,
-        color=COL_GRAY, linestyle=LS_DASHDOT, linewidth=1.85,
-        label=r"Unbiased consensus ($\theta_{\mathrm{cat}} = 0$)", zorder=3,
+        F_cat,
+        np.asarray(cat["win_prob_unbiased_benchmark"]) * 100.0,
+        color=COL_GRAY,
+        linestyle=LS_DASHDOT,
+        linewidth=1.85,
+        label=r"Unbiased consensus ($\theta_{\mathrm{cat}} = 0$)",
+        zorder=3,
     )
     ax2.plot(
-        F_cat, np.asarray(cat["win_prob_outsider_syndicate_policy"]) * 100.0,
-        color=COL_GREEN, linestyle=LS_DASHED, linewidth=2.0,
-        label="Outsider syndicate preservation (50% periphery)", zorder=3,
+        F_cat,
+        np.asarray(cat["win_prob_outsider_syndicate_policy"]) * 100.0,
+        color=COL_GREEN,
+        linestyle=LS_DASHED,
+        linewidth=2.0,
+        label="Outsider syndicate preservation (50% periphery)",
+        zorder=3,
     )
     ax2.plot(
-        F_cat, np.asarray(cat["win_prob_biased_peeling"]) * 100.0,
-        color=COL_VERMILION, linestyle=LS_SOLID, linewidth=2.1,
-        label=r"Wrong core consensus ($\theta_{\mathrm{cat}} = +1.5\sigma_q$, peeling)", zorder=4,
+        F_cat,
+        np.asarray(cat["win_prob_biased_peeling"]) * 100.0,
+        color=COL_VERMILION,
+        linestyle=LS_SOLID,
+        linewidth=2.1,
+        label=r"Wrong core consensus ($\theta_{\mathrm{cat}} = +1.5\sigma_q$, peeling)",
+        zorder=4,
     )
     ax2.set_xscale("log")
-    ax2.set_xlim(100.0, 3000.0)
+    ax2.set_xlim(float(F_cat[0]), float(F_cat[-1]))
     ax2.xaxis.set_major_locator(FixedLocator([100, 300, 1000, 3000]))
     ax2.xaxis.set_major_formatter(FixedFormatter(["100", "300", "1,000", "3,000"]))
     ax2.minorticks_off()
-    ax2.set_ylim(20.0, 100.0)
+    ax2.set_ylim(15.0, 100.0)
     ax2.set_xlabel(r"Experiment cost, $F$ (\$ millions, log scale)")
     ax2.set_ylabel("Probability true winner is funded (%)")
     ax2.set_title("(b) Category-level consensus error under peeling", loc="left", pad=8)
@@ -447,62 +599,160 @@ def generate_figures_6_to_9(ext_payload: dict):
     save_figure(fig8, "figure8_topologies_and_category_bias")
 
     # -------------------------------------------------------------------------
-    # FIGURE 9: Empirical NVCA Tail-Fattening (2015-2026) & Frontier AI Deals
+    # FIGURE 9: Observed NVCA Moments vs. Calibrated Benchmarks & Frontier AI Deals
     # -------------------------------------------------------------------------
     nvca_df = pd.DataFrame(ext_payload["nvca_bootstrap_records"])
     deals_df = pd.DataFrame(ext_payload["empirical_deals_records"])
-    bands = ext_payload["frontier_uncertainty_bands"]
+    bands = ext_payload["frontier_sensitivity_bands"]
 
     fig9, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.8, 4.4))
     style_axes(ax1)
     style_axes(ax2)
 
-    yrs = nvca_df["year_numeric"].to_numpy(dtype=float)
-    a_hat = nvca_df["alpha_hat"].to_numpy(dtype=float)
-    a_lo = nvca_df["alpha_ci95_lo"].to_numpy(dtype=float)
-    a_hi = nvca_df["alpha_ci95_hi"].to_numpy(dtype=float)
+    yrs_all = nvca_df["year_numeric"].to_numpy(dtype=float)
+    a_fs_all = nvca_df["alpha_fs_unbiased"].to_numpy(dtype=float)
+    a_lor_all = nvca_df["alpha_lorenz"].to_numpy(dtype=float)
+    obs_mask = nvca_df["is_observed"].to_numpy(dtype=bool)
 
-    ax1.fill_between(yrs, a_lo, a_hi, color=COL_BLUE, alpha=0.18, label="95% parametric Pareto bootstrap CI", zorder=2)
-    ax1.plot(yrs, a_hat, "-o", color=COL_BLUE, linewidth=2.0, markersize=4.8, label=r"Estimated Pareto tail exponent $\hat{\alpha}_t$", zorder=4)
-    ax1.axhline(1.25, color=COL_VERMILION, linestyle=LS_DASHED, linewidth=1.3, label=r"Paper baseline $\alpha = 1.25$", zorder=3)
+    # 1. Plot synthetic calibrated historical benchmarks as hollow gray markers + dashed guide (NO sampling CI!)
+    ax1.plot(
+        yrs_all,
+        a_lor_all,
+        linestyle=LS_DOTTED,
+        color=COL_GRAY,
+        linewidth=1.25,
+        label=r"Continuum Lorenz formula $\hat{\alpha}_{\mathrm{Lorenz}}$",
+        zorder=2,
+    )
+    ax1.scatter(
+        yrs_all[~obs_mask],
+        a_fs_all[~obs_mask],
+        s=36,
+        facecolors="white",
+        edgecolors=COL_GRAY,
+        linewidths=1.2,
+        label=r"Calibrated benchmark $\tilde{\alpha}_{\mathrm{FS}}$ (no CI)",
+        zorder=3,
+    )
 
-    for yr_pt, al_pt, txt, dy in [
-        (2021.0, 2.0056, "2021 (13% top-10)", 0.12),
-        (2025.0, 1.3759, "2025 (32.9%)", 0.15),
-        (2026.2, 1.0972, "Q1 2026 (73.1%)", -0.14),
-    ]:
-        ax1.annotate(
-            txt, xy=(yr_pt, al_pt), xytext=(yr_pt - 1.1, al_pt + dy),
-            fontsize=8.0, color=COL_DARK,
-            arrowprops={"arrowstyle": "->", "color": "#666666", "lw": 0.7},
-        )
+    # 2. Plot observed published NVCA / PitchBook moments with genuine finite-sample 95% bootstrap error bars
+    obs_df = nvca_df[obs_mask].copy()
+    obs_x = obs_df["year_numeric"].to_numpy(dtype=float)
+    obs_y = obs_df["alpha_fs_unbiased"].to_numpy(dtype=float)
+    obs_lo = obs_df["alpha_ci95_lo"].to_numpy(dtype=float)
+    obs_hi = obs_df["alpha_ci95_hi"].to_numpy(dtype=float)
+    yerr = np.vstack([np.maximum(0.0, obs_y - obs_lo), np.maximum(0.0, obs_hi - obs_y)])
+    ax1.errorbar(
+        obs_x,
+        obs_y,
+        yerr=yerr,
+        fmt="o",
+        color=COL_BLUE,
+        ecolor=COL_BLUE,
+        elinewidth=1.4,
+        capsize=3.5,
+        markersize=6.2,
+        label=r"Observed NVCA/PitchBook $\tilde{\alpha}_{\mathrm{FS}}$ (95% CI)",
+        zorder=5,
+    )
+    ax1.axhline(
+        cfg.alpha,
+        color=COL_VERMILION,
+        linestyle=LS_DASHED,
+        linewidth=1.3,
+        label=rf"Active model $\alpha = {cfg.alpha:.2f}$",
+        zorder=3,
+    )
 
-    ax1.set_xlim(2014.7, 2026.7)
-    ax1.set_ylim(0.90, 2.45)
+    # Dynamic annotations pulled directly from computed nvca_df rows (zero hardcoded coordinates)
+    for _, r_obs in obs_df.iterrows():
+        p_str = str(r_obs["period"])
+        xv = float(r_obs["year_numeric"])
+        yv = float(r_obs["alpha_fs_unbiased"])
+        sh_pct = float(r_obs["top_k_capital_share"]) * 100.0
+        if p_str == "2021":
+            ax1.annotate(
+                f"2021 ({sh_pct:.0f}%)",
+                xy=(xv, yv),
+                xytext=(xv - 2.3, yv + 0.24),
+                fontsize=7.9,
+                color=COL_DARK,
+                arrowprops={"arrowstyle": "->", "color": "#666666", "lw": 0.7},
+            )
+        elif p_str == "2025":
+            ax1.annotate(
+                f"2025 ({sh_pct:.1f}%)",
+                xy=(xv, yv),
+                xytext=(xv - 2.8, yv - 0.34),
+                fontsize=7.9,
+                color=COL_DARK,
+                arrowprops={"arrowstyle": "->", "color": "#666666", "lw": 0.7},
+            )
+        elif p_str == "2026-Q1":
+            ax1.annotate(
+                f"Q1 2026 ({sh_pct:.1f}%)",
+                xy=(xv, yv),
+                xytext=(xv - 3.6, yv - 0.26),
+                fontsize=7.9,
+                color=COL_DARK,
+                arrowprops={"arrowstyle": "->", "color": "#666666", "lw": 0.7},
+            )
+
+    ax1.set_xlim(2014.6, 2026.9)
+    ax1.set_ylim(0.25, 2.45)
     ax1.set_xticks([2015, 2017, 2019, 2021, 2023, 2025])
     ax1.set_xlabel("Fundraising vintage year (NVCA / PitchBook)")
-    ax1.set_ylabel(r"Pareto fund-size tail exponent, $\hat{\alpha}_t$")
-    ax1.set_title("(a) Secular tail-fattening in US venture capital", loc="left", pad=8)
-    ax1.legend(loc="lower left", frameon=False, fontsize=8.2)
+    ax1.set_ylabel(r"Pareto tail exponent, $\alpha_t$")
+    ax1.set_title("(a) Observed NVCA moments vs. historical benchmarks", loc="left", pad=8)
+    ax1.legend(loc="lower left", frameon=False, fontsize=7.6)
 
-    # Panel (b): Observed pre-product rounds mapped against post-money valuation & F* CI
+    # Panel (b): Observed pre-product rounds mapped against post-money valuation & Frontier Sensitivity Band
     valid_deals = deals_df[deals_df["valuation_missing"] == 0].copy()
     d_F = valid_deals["amount_usd_millions"].to_numpy(dtype=float)
     d_V = valid_deals["valuation_usd_millions"].to_numpy(dtype=float) / 1000.0
     cited_mask = valid_deals["cited_in_paper"].to_numpy(dtype=bool)
 
-    fstar_pt = bands["F_star_rho02_point_m"]
-    fstar_ci = bands["F_star_rho02_ci95_m"]
-    ax2.axvspan(fstar_ci[0], fstar_ci[1], color=COL_VERMILION, alpha=0.14, label=r"95% bootstrap CI around $F^*$", zorder=1)
-    ax2.axvline(fstar_pt, color=COL_VERMILION, linestyle=LS_DASHED, linewidth=1.6, label=rf"Threshold $F^* =$ \${fstar_pt/1000:.2f}bn", zorder=2)
+    fstar_pt = float(bands["F_star_point_m"])
+    fstar_rng = bands["F_star_sensitivity_range_m"]
+    a_rng = bands["alpha_sensitivity_range"]
+    ax2.axvspan(
+        fstar_rng[0],
+        fstar_rng[1],
+        color=COL_VERMILION,
+        alpha=0.14,
+        label=rf"Sensitivity range ($\alpha \in [{a_rng[0]:.2f}, {a_rng[1]:.2f}]$)",
+        zorder=1,
+    )
+    ax2.axvline(
+        fstar_pt,
+        color=COL_VERMILION,
+        linestyle=LS_DASHED,
+        linewidth=1.6,
+        label=rf"Threshold $F^* =$ \${fstar_pt / 1000.0:.2f}bn",
+        zorder=2,
+    )
 
     ax2.scatter(
-        d_F[~cited_mask], d_V[~cited_mask], s=42, color=COL_BLUE, alpha=0.80,
-        edgecolor="white", linewidth=0.7, label="Other 2023–25 pre-product neolabs", zorder=4,
+        d_F[~cited_mask],
+        d_V[~cited_mask],
+        s=42,
+        color=COL_BLUE,
+        alpha=0.80,
+        edgecolor="white",
+        linewidth=0.7,
+        label="Other 2023–25 pre-product neolabs",
+        zorder=4,
     )
     ax2.scatter(
-        d_F[cited_mask], d_V[cited_mask], s=62, marker="D", color=COL_VERMILION,
-        edgecolor="white", linewidth=0.8, label="Rounds cited in Zava (2026)", zorder=5,
+        d_F[cited_mask],
+        d_V[cited_mask],
+        s=62,
+        marker="D",
+        color=COL_VERMILION,
+        edgecolor="white",
+        linewidth=0.8,
+        label="Rounds cited in Zava (2026)",
+        zorder=5,
     )
 
     for _, r_deal in valid_deals.iterrows():
@@ -520,7 +770,7 @@ def generate_figures_6_to_9(ext_payload: dict):
 
     ax2.set_xscale("log")
     ax2.set_yscale("log")
-    ax2.set_xlim(50.0, 3200.0)
+    ax2.set_xlim(50.0, max(3200.0, fstar_rng[1] * 1.25))
     ax2.set_ylim(0.20, 45.0)
     ax2.xaxis.set_major_locator(FixedLocator([50, 100, 300, 1000, 2500]))
     ax2.xaxis.set_major_formatter(FixedFormatter(["50", "100", "300", "1,000", "2,500"]))
@@ -530,21 +780,23 @@ def generate_figures_6_to_9(ext_payload: dict):
     ax2.set_xlabel(r"Pre-product round size, $F$ (\$ millions, log scale)")
     ax2.set_ylabel("Post-money valuation ($ billions, log scale)")
     ax2.set_title(r"(b) Frontier neolab rounds vs. threshold $F^*$", loc="left", pad=8)
-    ax2.legend(loc="upper left", frameon=False, fontsize=8.0)
+    ax2.legend(loc="upper left", frameon=False, fontsize=7.8)
 
     fig9.tight_layout(w_pad=2.2)
     save_figure(fig9, "figure9_empirical_nvca_and_deals")
 
 
-def main():
+def main() -> None:
     cfg = KingmakingConfig.from_env_or_defaults()
     print("=" * 78)
-    print("FORMALIZED SECTION VII EXTENSIONS, NETWORK TOPOLOGIES & EMPIRICAL BOOTSTRAP")
+    print(f"FORMALIZED SECTION VII EXTENSIONS, NETWORK TOPOLOGIES & EMPIRICAL CALIBRATION [mode={cfg.mode}]")
     print("=" * 78)
     ext_payload = run_all_extensions_and_topologies(cfg)
 
     auc_1bn = ext_payload["auction_prices"]["at_F1bn"]
     opt_1bn = ext_payload["staged_real_options"]["at_F1bn"]
+    s_band = ext_payload["frontier_sensitivity_bands"]
+    p_bench = ext_payload["shapley_attribution"]["permutation_benchmark"]
     print(
         f"Prop D1 (Auction Prices at F=$1bn): S_bg -> "
         f"r=0: {auc_1bn['bg_price_variance_share_pct']['r=0.0']:.1f}%, "
@@ -552,9 +804,9 @@ def main():
         f"WC_piv={auc_1bn['winners_curse_shading_vs_n2']:.3f} sigma_q"
     )
     print(
-        f"Prop D2 (Speed Race): Critical pilot duration tau*(Delta=+50%) -> "
-        f"r=0: {ext_payload['speed_race']['tau_star_delta50_r0_months']:.2f} mos, "
-        f"r=0.5: {ext_payload['speed_race']['tau_star_delta50_r05_months']:.2f} mos"
+        f"Prop D2 (Speed Race): Critical pilot duration tau* -> "
+        f"Delta=+50% (r=0): {ext_payload['speed_race']['tau_star_delta50_r0_months']:.2f} mos | "
+        f"Active config: {ext_payload['speed_race']['tau_star_active_config_months']:.2f} mos"
     )
     print(
         f"Prop D3 (Dynamic Spawning): Steady state pi_y* = {ext_payload['dynamic_spawning']['pi_y_star']:.3f}, "
@@ -562,16 +814,20 @@ def main():
     )
     print(
         f"Prop D4 (Staged Real Options at F=$1bn, psi=12%): Selection gain + Put option = "
-        f"${opt_1bn['selection_gain_millions']:.1f}m + "
-        f"${opt_1bn['abandonment_option_millions']:.1f}m"
+        f"${opt_1bn['selection_gain_millions']:.1f}m + ${opt_1bn['abandonment_option_millions']:.1f}m"
     )
     print(
-        f"Empirical Bootstrap F* (rho=0.2): ${ext_payload['frontier_uncertainty_bands']['F_star_rho02_point_m']:.1f}m "
-        f"(95% CI: ${ext_payload['frontier_uncertainty_bands']['F_star_rho02_ci95_m'][0]:.0f}m - "
-        f"${ext_payload['frontier_uncertainty_bands']['F_star_rho02_ci95_m'][1]:.0f}m)"
+        f"Permutation Shapley vs Exact 2^n max relative error: "
+        f"n=12 (forced) = {p_bench['n12_forced_max_rel_error'] * 100.0:.2f}%, "
+        f"n=13 (8,192 subsets) = {p_bench['n13_natural_max_rel_error'] * 100.0:.2f}%"
+    )
+    print(
+        f"Frontier Sensitivity F* (rho={cfg.rho}, n_ref={cfg.n_ref}): ${s_band['F_star_point_m']:.1f}m "
+        f"(sensitivity range: ${s_band['F_star_sensitivity_range_m'][0]:.0f}m - "
+        f"${s_band['F_star_sensitivity_range_m'][1]:.0f}m)"
     )
 
-    generate_figures_6_to_9(ext_payload)
+    generate_figures_6_to_9(ext_payload, cfg)
     save_results_manifest({"formalized_extensions": ext_payload})
     print(f"Figures 6 to 9 (PNG + Type-42 PDF) and extension manifests saved to: {OUTPUT_DIR}")
 

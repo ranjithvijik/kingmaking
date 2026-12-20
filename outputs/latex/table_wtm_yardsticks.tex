@@ -1,22 +1,22 @@
 \begin{table}[htbp]
 \centering
-\caption{Proposition~2 \& Winner-Takes-Most Yardsticks: Exact Quadrature vs.\ Monte Carlo ($M=100, m=5$)}
+\caption{Proposition~2 \& Winner-Takes-Most Yardsticks: Numerical Quadrature vs.\ Monte Carlo}
 \label{tab:wtm_yardsticks}
 \small
 \begin{tabular}{ccccccc}
 \toprule
  & \multicolumn{2}{c}{Avg.\ Funded Quality $Q$} & \multicolumn{2}{c}{$\Pr(\text{Winner Funded})$} & \multicolumn{2}{c}{$\mathbb{E}[\max_{j\in\text{funded}} q_j]$} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
-Precision $\Pi$ & Exact & MC & Exact & MC & Exact & MC \\
+Precision $\Pi$ & Quad. & MC & Quad. & MC & Quad. & MC \\
 \midrule
-0.50 & 1.1652 & 1.1653 & 0.4094 & 0.4101 & 2.1511 & 2.1512 \\
-1.00 & 1.4271 & 1.4279 & 0.5706 & 0.5730 & 2.3125 & 2.3141 \\
-2.00 & 1.6479 & 1.6482 & 0.7360 & 0.7373 & 2.4213 & 2.4222 \\
-4.50 & 1.8255 & 1.8261 & 0.8834 & 0.8846 & 2.4827 & 2.4833 \\
-10.25 & 1.9264 & 1.9264 & 0.9615 & 0.9616 & 2.5026 & 2.5030 \\
-25.00 & 1.9790 & 1.9793 & 0.9912 & 0.9911 & 2.5073 & 2.5075 \\
+0.50 & 1.1652 & 1.1650 & 0.4094 & 0.4076 & 2.1513 & 2.1505 \\
+1.00 & 1.4271 & 1.4261 & 0.5706 & 0.5688 & 2.3127 & 2.3109 \\
+2.00 & 1.6479 & 1.6471 & 0.7360 & 0.7356 & 2.4215 & 2.4213 \\
+4.50 & 1.8255 & 1.8251 & 0.8834 & 0.8833 & 2.4829 & 2.4829 \\
+10.25 & 1.9264 & 1.9262 & 0.9615 & 0.9608 & 2.5029 & 2.5023 \\
+25.00 & 1.9790 & 1.9789 & 0.9913 & 0.9909 & 2.5076 & 2.5070 \\
 \bottomrule
 \end{tabular}
 \vspace{4pt}
-\parbox{0.92\textwidth}{\footnotesize \emph{Notes:} Exact columns evaluate 1D/2D Gaussian and order-statistic quadrature; MC columns use $100{,}000$ Monte Carlo trials ($\bar{q}=0, \sigma_q=1$). All three yardsticks rise strictly with $\Pi$, verifying Appendix~A.}
+\parbox{0.92\textwidth}{\footnotesize \emph{Notes:} Quad.\ columns evaluate numerical 1D/2D Gaussian and composite-grid order-statistic integral representations (verified across multi-order convergence checks); MC columns use $100{,}000$ batched Monte Carlo trials ($\bar{q}=0, \sigma_q=1$). All three yardsticks rise strictly with $\Pi$, verifying Appendix~A.}
 \end{table}

@@ -1,21 +1,22 @@
 \begin{table}[htbp]
 \centering
-\caption{Historical NVCA Venture Concentration, Pareto Exponent $\hat{\alpha}_t$, and 95\% Bootstrap CIs}
+\caption{NVCA Venture Concentration: Continuum $\hat{\alpha}_{\mathrm{Lorenz}}$ vs.\ Finite-Sample Median-Unbiased $\tilde{\alpha}_{\mathrm{FS}}$}
 \label{tab:nvca_boot}
-\footnotesize
-\begin{tabular}{lccccc}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccc}
 \toprule
-Vintage & Top-$k / N$ & Capital Share & $\hat{\alpha}_t$ (SE) & 95\% CI for $\alpha_t$ & Implied $F^*$ (95\% CI, $\rho=0.2$) \\
+Vintage & Source Type & Top-$k / N$ & Share & $\hat{\alpha}_{\mathrm{Lorenz}}$ & $\tilde{\alpha}_{\mathrm{FS}}$ (95\% FS Bootstrap CI) & $F^*(\hat{\alpha}_{\mathrm{Lorenz}})$ / $F^*(\tilde{\alpha}_{\mathrm{FS}})$ \\
 \midrule
-2015 & $10/477$ & 16.5\% & 1.87 (0.24) & [1.41, 2.35] & \$495m ([\$358m, \$838m]) \\
-2018 & $10/608$ & 18.4\% & 1.70 (0.19) & [1.31, 2.07] & \$582m ([\$425m, \$979m]) \\
-2021 & $10/585$ & 13.0\% & 2.01 (0.24) & [1.52, 2.49] & \$445m ([\$334m, \$718m]) \\
-2023 & $10/720$ & 26.5\% & 1.45 (0.16) & [1.14, 1.75] & \$789m ([\$552m, \$1,400m]) \\
-2024 & $10/1019$ & 29.8\% & 1.35 (0.12) & [1.11, 1.59] & \$913m ([\$654m, \$1,497m]) \\
-2025 & $10/585$ & 32.9\% & 1.38 (0.14) & [1.13, 1.65] & \$882m ([\$613m, \$1,431m]) \\
-2026-Q1 & $5/172$ & 73.1\% & 1.10 (0.06) & [1.01, 1.23] & \$1,534m ([\$1,146m, \$1,921m]) \\
+2015 & Benchmark & $10/477$ & 16.5\% & 1.87 & 1.77 (---) & \$495m / \$546m \\
+2018 & Benchmark & $10/608$ & 18.4\% & 1.70 & 1.56 (---) & \$582m / \$684m \\
+2021 & Observed & $10/730$ & 13.0\% & 1.91 & 1.79 ([1.25, 2.24]) & \$481m / \$533m \\
+2023 & Benchmark & $10/720$ & 26.5\% & 1.45 & 1.30 (---) & \$789m / \$1,000m \\
+2024 & Benchmark & $10/1019$ & 29.8\% & 1.35 & 1.19 (---) & \$913m / \$1,252m \\
+2025 & Observed & $10/585$ & 32.9\% & 1.38 & 1.20 ([0.78, 1.59]) & \$882m / \$1,203m \\
+2026-Q1$\dagger$ & Observed & $5/172$ & 73.1\% & 1.10 & 0.73 ([0.33, 1.16]) & \$1,534m / \$5,905m \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \vspace{3pt}
-\parbox{0.96\textwidth}{\footnotesize \emph{Notes:} The 2025 ($10/585$ funds, $32.9\%$ of \$67.0bn; \citealt{NVCA2026}) and 2026-Q1 ($5/172$ funds, $73.1\%$ of \$47.8bn; \citealt{PitchBookNVCA2026}) rows---together with the 2021 top-ten share of $13.0\%$ evaluated at the $N=585$ reference denominator---are exact published moments cited in Section~II and Appendix~B; intermediate 2015--2024 vintages pair official NVCA Yearbook US commitment totals with calibrated top-10 concentration benchmarks.}
+\parbox{0.96\textwidth}{\footnotesize \emph{Notes:} $\hat{\alpha}_{\mathrm{Lorenz}} = [1 - \ln S / \ln p]^{-1}$ is Appendix~B's continuum Lorenz inversion; $\tilde{\alpha}_{\mathrm{FS}}$ solves $\mathrm{Median}[S_{k,N}(\tilde{\alpha}_{\mathrm{FS}})] = S_{\mathrm{obs}}$ exactly in finite samples. Unshifted parametric bootstrap 95\% confidence intervals are attached exclusively to observed published NVCA/PitchBook moments (\citealt{NVCA2026,PitchBookNVCA2026}); synthetic historical benchmarks (2015--2020, 2022--2024) carry no sampling CI (\texttt{---}). For 2021 ($13.0\%$ share), using $N=730$ closed funds gives $\hat{\alpha}_{\mathrm{Lorenz}} = 1.91$ (vs.\ 2.01 at fixed $N=585$). $^\dagger$In 2026-Q1, the numerator counts 5 firms while the denominator counts 172 funds; harmonizing 5 multi-fund firms to $k \in [5, 8]$ closed funds out of 172 yields $\hat{\alpha}_{\mathrm{Lorenz}} \in [1.10, 1.11]$ and $\tilde{\alpha}_{\mathrm{FS}} \in [0.73, 0.80]$.}
 \end{table}

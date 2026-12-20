@@ -4,29 +4,25 @@ Paper: "Kingmaking: How Venture Capitalists Pick Artificial Intelligence Winners
        Marta Zava (SDA Bocconi School of Management, November 2026)
 
 Reads live computational & symbolic outputs from outputs/replication_results.json and
-vector figures outputs/figure1..5.pdf, automatically generates modular LaTeX macros
-(generated_macros.tex) and booktabs tables (table_*.tex), and compiles a complete,
-journal-formatted PDF (outputs/Kingmaking_Replication_Report.pdf) containing EVERY
-section of Kingmaking.pdf:
-  - Title Page, Abstract, JEL codes, and Keywords
-  - Introduction (empirical motivation, results preview, Related literature, roadmap)
-  - Sections I-VI with complete economic exposition, all 16 numbered equations (1)-(16),
-    Propositions 1-8, Lemma 1, Corollaries 1-2, Remark, Table I, and Figures 1-5
-  - Section VII. Scope and Extensions (all 8 sub-topics)
-  - Section VIII. Conclusion
-  - References (all 50 bibliographic entries)
-  - Appendix A. Proofs (all 12 complete mathematical proofs)
-  - Appendix B. Calibration (all 5 calibration blocks + Table BI)
-  - Appendix C. Computational & Symbolic Verification Audit (Tables CI-CV)
+vector figures outputs/figure1..9.pdf, generates modular LaTeX macros (generated_macros.tex)
+and booktabs tables (table_*.tex) with zero hardcoded numeric fallbacks, compiles either:
+  - Native LaTeX + BibTeX (when BOTH pdflatex and bibtex are present and fallback is not forced), or
+  - Pure-Python Matplotlib PdfPages fallback,
+recording ``build_metadata.pdf_build_mode`` ("latex" | "fallback") in replication_results.json,
+and injects HTML-safe JSON into outputs/kingmaking_simulator.html.
 """
 
-import json
+from __future__ import annotations
+
 import os
 import re
 import shutil
 import subprocess
+import json
 
+from kingmaking import require
 from kingmaking.bibtex_db import build_references_bib
+from kingmaking.core import load_results_manifest, save_results_manifest
 from kingmaking.readme_diagrams import export_all_readme_diagrams
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -36,7 +32,7 @@ RESULTS_JSON_PATH = os.path.join(OUTPUT_DIR, "replication_results.json")
 FINAL_PDF_PATH = os.path.join(OUTPUT_DIR, "Kingmaking_Replication_Report.pdf")
 
 
-def find_pdflatex():
+def find_pdflatex() -> str | None:
     """Locates pdflatex on PATH or standard macOS/Linux TeX Live locations."""
     exe = shutil.which("pdflatex")
     if exe:
@@ -47,7 +43,7 @@ def find_pdflatex():
     return None
 
 
-def find_bibtex():
+def find_bibtex() -> str | None:
     """Locates bibtex on PATH or standard macOS/Linux TeX Live locations."""
     exe = shutil.which("bibtex")
     if exe:
@@ -58,7 +54,7 @@ def find_bibtex():
     return None
 
 
-def tex_escape(text):
+def tex_escape(text: object) -> str:
     """Escapes special LaTeX characters in plain text table cells."""
     replacements = {
         "\\": r"\textbackslash{}",
@@ -75,7 +71,7 @@ def tex_escape(text):
     return "".join(replacements.get(ch, ch) for ch in str(text))
 
 
-def tex_sci(val):
+def tex_sci(val: float) -> str:
     """Formats a small float in clean LaTeX scientific notation a.bc \\times 10^{k}."""
     if val == 0.0:
         return "0"
@@ -83,51 +79,116 @@ def tex_sci(val):
     return rf"{mant_str} \times 10^{{{int(exp_str)}}}"
 
 
-def build_macros_tex(res):
+def html_safe_json_dumps(payload: dict) -> str:
     """
-    Generates LaTeX \\newcommand definitions from replication_results.json.
-    All macro names are strictly alphabetic (A-Z, a-z) as required by TeX.
+    Serializes JSON safely for embedding inside an inline HTML <script> block,
+    escaping </ (prevents </script> breakout), <!-- (HTML script comment opener),
+    and U+2028 / U+2029 line/paragraph separators.
     """
+    raw = json.dumps(payload, separators=(",", ":"))
+    return (
+        raw.replace("</", "<\\/")
+        .replace("<!--", "<\\!--")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def _find_table1_share_row(table1_records: list[dict], target_alpha: float) -> dict:
+    """Locates the 'Share of ceiling, rho * n_eff' row corresponding to target_alpha (or 1.25)."""
+    current_alpha = None
+    fallback_row = None
+    for row in table1_records:
+        if row.get("alpha"):
+            try:
+                current_alpha = float(row["alpha"])
+            except ValueError:
+                current_alpha = None
+        if row.get("Metric") == "Share of ceiling, rho * n_eff":
+            if current_alpha is not None and abs(current_alpha - 1.25) < 1e-6:
+                fallback_row = row
+            if current_alpha is not None and abs(current_alpha - target_alpha) < 1e-6:
+                return row
+    require(fallback_row is not None, "Could not locate Share of ceiling row in table1_records.")
+    return fallback_row  # type: ignore[return-value]
+
+
+def build_macros_tex(res: dict) -> str:
+    """
+    Generates LaTeX \\newcommand definitions strictly from live replication_results.json
+    fields (with zero hardcoded numeric fallbacks).
+    """
+    active_cfg = res["active_config"]
+    run_mode = str(res.get("mode", "replicate"))
     p1 = res["pareto_and_prop1"]
     l1 = res["lemma1_and_rules"]
     p2 = res["prop2_and_wtm"]
     p3 = res["prop3_and_cor1"]
     p4 = res["prop4_and_sec4"]
     p6 = res["prop5_prop6_cor2"]
-    s7 = res["section7_extensions"]
     p7 = res["prop7_network"]
     p8 = res["prop8_peeling"]
     rem = res["section6_remark"]
-    sym = res.get("symbolic_proofs", {})
+    sym = res["symbolic_proofs"]
+    ext = res["formalized_extensions"]
 
     t_bi_vals = [
         int(r[col])
         for r in res["table_BI_records"]
         for col in ("alpha=1.10", "alpha=1.25", "alpha=1.40")
     ]
-    base_share_row = res["table1_records"][6]  # Share of ceiling for alpha=1.25
+    base_share_row = _find_table1_share_row(res["table1_records"], float(active_cfg["alpha"]))
+
+    if run_mode == "scenario":
+        scenario_banner = (
+            r"\vspace{6pt}\noindent\fbox{\parbox{0.96\textwidth}{\footnotesize "
+            r"\textbf{Custom Scenario Mode (\texttt{--mode scenario}):} "
+            rf"All stage computations, tables, and figures in this build reflect active CLI parameters "
+            rf"$\alpha = {active_cfg['alpha']:.2f}$, $\rho_0 = {active_cfg['rho']:.2f}$, "
+            rf"$\phi = {active_cfg['phi']:.2f}$, $n_{{\mathrm{{ref}}}} = {active_cfg['n_ref']:.0f}$, "
+            rf"$\pi_y = {active_cfg['pi_y']:.2f}$, $\pi_p = {active_cfg['pi_p']:.2f}$, "
+            rf"$r = {active_cfg['r_risk']:.2f}$, and pilot boost $+\Delta/\pi_p = {active_cfg['pilot_boost']*100.0:.0f}\%$."
+            r"}}\vspace{6pt}"
+        )
+    else:
+        scenario_banner = ""
+
+    auc = ext["auction_prices"]
+    auc_1bn = auc["at_F1bn"]
+    spd = ext["speed_race"]
+    spw = ext["dynamic_spawning"]
+    opt_1bn = ext["staged_real_options"]["at_F1bn"]
+    cat_1bn = ext["category_bias_peeling"]["at_F1bn"]
+    bnd = ext["frontier_sensitivity_bands"]
+    obs_cis = bnd["observed_vintage_bootstrap_cis"]
+    q1_harm = bnd["q1_2026_unit_harmonization"]
+    harm_k7 = next(x for x in q1_harm if int(x["assumed_funds_for_5_firms"]) == 7)
+    perm_bench = ext["shapley_attribution"]["permutation_benchmark"]
+    dl_aud = ext["empirical_deals_audit"]
 
     macros = {
-        "SymPyVersion": tex_escape(sym.get("sympy_version", "1.x")),
+        "SymPyVersion": tex_escape(sym["sympy_version"]),
+        "ScenarioBannerBlock": scenario_banner,
         # Pareto calibration & Proposition 1
         "AlphaNVCAExact": f"{p1['alpha_2025_NVCA']:.4f}",
         "AlphaNVCARound": f"{p1['alpha_2025_NVCA']:.2f}",
         "AlphaPitchBookExact": f"{p1['alpha_2026Q1_PitchBook']:.4f}",
         "AlphaPitchBookRound": f"{p1['alpha_2026Q1_PitchBook']:.2f}",
         "AlphaTwentyOne": f"{p1['alpha_2021_NVCA']:.2f}",
+        "AlphaTwentyOneObsN": f"{p1['alpha_2021_NVCA_N730']:.2f}",
         "DoublingLossLow": f"{p1['doubling_loss_pct_alpha110']:.1f}",
-        "DoublingLossBase": f"{p1['doubling_loss_pct_alpha125']:.1f}",
+        "DoublingLossBase": f"{p1['doubling_loss_pct_active_alpha']:.1f}",
         "DoublingLossHigh": f"{p1['doubling_loss_pct_alpha140']:.1f}",
         "DoublingLossLowInt": f"{round(p1['doubling_loss_pct_alpha110']):d}",
         "DoublingLossHighInt": f"{round(p1['doubling_loss_pct_alpha140']):d}",
         "SyndFiveMult": f"{p1['syndicate_5_gamma07_multiplier']:.2f}",
-        "SyndFiveAtHundred": f"{100.0 * p1['syndicate_5_gamma07_multiplier']:.1f}",
+        "SyndFiveAtHundred": f"{active_cfg['n_ref'] * p1['syndicate_5_gamma07_multiplier']:.1f}",
         "PropOneSoloMC": f"{p1['prop1_solo_mc']:.2f}",
         "PropOneSoloExact": f"{p1['prop1_solo_exact']:.2f}",
         "PropOneSyndMC": f"{p1['prop1_synd_mc']:.2f}",
         "PropOneSyndExact": f"{p1['prop1_synd_exact']:.2f}",
         # Lemma 1 & Allocation rules
-        "NeffTwoHundred": f"{l1['neff_n200_rho02']:.2f}",
+        "NeffTwoHundred": f"{l1['neff_n200_active_rho']:.2f}",
         "LemmaOneVarMC": f"{l1['mc_error_var']:.5f}",
         "LemmaOneVarExact": f"{l1['theo_error_var']:.5f}",
         "RuleQAvg": f"{l1['Q_average_judgment']:.4f}",
@@ -146,9 +207,9 @@ def build_macros_tex(res):
         "CeilShareThreeHundredInt": f"{round(float(base_share_row['$300m']) * 100):d}",
         "CeilShareOneBnInt": f"{round(float(base_share_row['$1bn']) * 100):d}",
         "CeilShareTwoBnInt": f"{round(float(base_share_row['$2bn']) * 100):d}",
-        "FStarBaseM": f"{p3['F_star_baseline_millions']:,.2f}",
-        "FStarBaseBn": f"{p3['F_star_baseline_millions'] / 1000.0:.2f}",
-        "FStarBaseBnOneDec": f"{p3['F_star_baseline_millions'] / 1000.0:.1f}",
+        "FStarBaseM": f"{p3['F_star_active_millions']:,.2f}",
+        "FStarBaseBn": f"{p3['F_star_active_millions'] / 1000.0:.2f}",
+        "FStarBaseBnOneDec": f"{p3['F_star_active_millions'] / 1000.0:.1f}",
         "FStarMinM": f"{min(t_bi_vals):,d}",
         "FStarMinRoundM": f"{int(round(min(t_bi_vals), -2)):,d}",
         "FStarMaxM": f"{max(t_bi_vals):,d}",
@@ -203,57 +264,54 @@ def build_macros_tex(res):
         "HomogNeffAtCoreRound": f"{p8['neff_at_Fcore_homog']:.1f}",
         "OutsideNeffAtCore": f"{p8['neff_at_Fcore_large_outside_core']:.2f}",
         "NetOverstateRatio": f"{p8['overstatement_ratio']:.2f}",
-        "CoreCeiling": f"{p8['core_ceiling']:.0f}",
+        "CoreCeiling": f"{p8['core_ceiling']:.2g}",
         "HomogCeiling": f"{p8['homog_ceiling']:.1f}",
         "RemarkUniformOmega": f"{rem['uniform_omega']:.4f}",
         "RemarkUniformMaxDiff": tex_sci(rem["uniform_r_max_diff"]),
         "RemarkCoreOmega": f"{rem['centrality_r_core_mean_omega']:.4f}",
         "RemarkPeriphOmega": f"{rem['centrality_r_periph_mean_omega']:.4f}",
+        # Formalized Section VII & Empirical Sensitivity / Finite-Sample Estimators
+        "ExtAucBgRZeroOneBn": f"{auc_1bn['bg_price_variance_share_pct']['r=0.0']:.1f}",
+        "ExtAucBgRFiveOneBn": f"{auc_1bn['bg_price_variance_share_pct']['r=0.5']:.1f}",
+        "ExtAucPassLow": f"{auc['mw_bg_passthrough_share_pct'][0]:.1f}",
+        "ExtAucPassHigh": f"{auc['mw_bg_passthrough_share_pct'][-1]:.1f}",
+        "ExtTauFiftyRZero": f"{spd['tau_star_delta50_r0_months']:.2f}",
+        "ExtTauFiftyRFive": f"{spd['tau_star_delta50_r05_months']:.2f}",
+        "ExtTauHundredRZero": f"{spd['tau_star_delta100_r0_months']:.2f}",
+        "ExtSpawnPiStar": f"{spw['pi_y_star']:.3f}",
+        "ExtSpawnRhoStar": f"{spw['rho_star']:.3f}",
+        "ExtOptSelectOneBn": f"{opt_1bn['selection_gain_millions']:.1f}",
+        "ExtOptPutOneBn": f"{opt_1bn['abandonment_option_millions']:.1f}",
+        "ExtCatBiasedOneBn": f"{cat_1bn['win_prob_biased_pct']:.1f}",
+        "ExtCatOutsiderOneBn": f"{cat_1bn['win_prob_outsider_policy_pct']:.1f}",
+        "ExtAlphaSensLo": f"{bnd['alpha_sensitivity_range'][0]:.2f}",
+        "ExtAlphaSensHi": f"{bnd['alpha_sensitivity_range'][1]:.2f}",
+        "ExtFStarPointM": f"{bnd['F_star_point_m']:,.0f}",
+        "ExtFStarSensLoM": f"{bnd['F_star_sensitivity_range_m'][0]:,.0f}",
+        "ExtFStarSensHiM": f"{bnd['F_star_sensitivity_range_m'][1]:,.0f}",
+        "ExtAlphaFSNVCA": f"{obs_cis['2025']['alpha_fs_unbiased']:.2f}",
+        "ExtAlphaFSNVCACILo": f"{obs_cis['2025']['alpha_ci95'][0]:.2f}",
+        "ExtAlphaFSNVCACIHi": f"{obs_cis['2025']['alpha_ci95'][1]:.2f}",
+        "ExtAlphaFSQOne": f"{obs_cis['2026-Q1']['alpha_fs_unbiased']:.2f}",
+        "ExtAlphaHarmSevenLorenz": f"{harm_k7['alpha_lorenz']:.2f}",
+        "ExtAlphaHarmSevenFS": f"{harm_k7['alpha_fs_unbiased']:.2f}",
+        "ExtShapleyPermErrTwelve": f"{perm_bench['n12_forced_max_rel_error'] * 100.0:.2f}",
+        "ExtShapleyPermErrThirteen": f"{perm_bench['n13_natural_max_rel_error'] * 100.0:.2f}",
+        "ExtDealsCount": f"{dl_aud['n_deals']:d}",
+        "ExtDealsMedianMult": f"{dl_aud['median_valuation_multiple']:.1f}",
     }
-
-    ext = res.get("formalized_extensions", {})
-    if ext:
-        auc = ext["auction_prices"]
-        auc_1bn = auc["at_F1bn"]
-        spd = ext["speed_race"]
-        spw = ext["dynamic_spawning"]
-        opt_1bn = ext["staged_real_options"]["at_F1bn"]
-        cat_1bn = ext["category_bias_peeling"]["at_F1bn"]
-        bnd = ext["frontier_uncertainty_bands"]
-        dl_aud = ext["empirical_deals_audit"]
-        macros.update({
-            "ExtAucBgRZeroOneBn": f"{auc_1bn['bg_price_variance_share_pct']['r=0.0']:.1f}",
-            "ExtAucBgRFiveOneBn": f"{auc_1bn['bg_price_variance_share_pct']['r=0.5']:.1f}",
-            "ExtAucPassLow": f"{auc['mw_bg_passthrough_share_pct'][0]:.1f}",
-            "ExtAucPassHigh": f"{auc['mw_bg_passthrough_share_pct'][-1]:.1f}",
-            "ExtTauFiftyRZero": f"{spd['tau_star_delta50_r0_months']:.2f}",
-            "ExtTauFiftyRFive": f"{spd['tau_star_delta50_r05_months']:.2f}",
-            "ExtTauHundredRZero": f"{spd['tau_star_delta100_r0_months']:.2f}",
-            "ExtSpawnPiStar": f"{spw['pi_y_star']:.3f}",
-            "ExtSpawnRhoStar": f"{spw['rho_star']:.3f}",
-            "ExtOptSelectOneBn": f"{opt_1bn['selection_gain_millions']:.1f}",
-            "ExtOptPutOneBn": f"{opt_1bn['abandonment_option_millions']:.1f}",
-            "ExtCatBiasedOneBn": f"{cat_1bn['win_prob_biased_pct']:.1f}",
-            "ExtCatOutsiderOneBn": f"{cat_1bn['win_prob_outsider_policy_pct']:.1f}",
-            "ExtAlphaCILo": f"{bnd['alpha_frontier_ci95'][0]:.2f}",
-            "ExtAlphaCIHi": f"{bnd['alpha_frontier_ci95'][1]:.2f}",
-            "ExtFStarPointM": f"{bnd['F_star_rho02_point_m']:,.0f}",
-            "ExtFStarCILoM": f"{bnd['F_star_rho02_ci95_m'][0]:,.0f}",
-            "ExtFStarCIHiM": f"{bnd['F_star_rho02_ci95_m'][1]:,.0f}",
-            "ExtDealsCount": f"{dl_aud['n_deals']:d}",
-            "ExtDealsMedianMult": f"{dl_aud['median_valuation_multiple']:.1f}",
-        })
 
     lines = ["% Auto-generated by script4_generate_pdf.py from outputs/replication_results.json"]
     for key, val in macros.items():
-        assert key.isalpha(), f"LaTeX macro name must be strictly alphabetic: {key}"
+        require(key.isalpha(), f"LaTeX macro name must be strictly alphabetic: {key}")
         lines.append(f"\\newcommand{{\\{key}}}{{{val}}}")
     return "\n".join(lines) + "\n"
 
 
-def build_table1_tex(res):
+def build_table1_tex(res: dict) -> str:
     """Generates LaTeX booktabs Table I matching Kingmaking.pdf p. 15."""
     records = res["table1_records"]
+    active_cfg = res["active_config"]
     metric_tex_map = {
         "Kingmakers, n(F)": r"Kingmakers, $n(F)$",
         "Effective judgments, n_eff": r"Effective judgments, $n_{\mathrm{eff}}$",
@@ -281,21 +339,21 @@ def build_table1_tex(res):
             f"{alpha_col} & {metric_col} & {row['$100m']} & {row['$300m']} & "
             f"{row['$1bn']} & {row['$2bn']} & {fstar_col} \\\\"
         )
-        if idx in (3, 7):
+        if idx % 4 == 3 and idx < len(records) - 1:
             lines.append(r"\addlinespace[4pt]")
     lines.extend([
         r"\bottomrule",
         r"\end{tabular}",
         r"\vspace{4pt}",
-        r"\parbox{0.92\textwidth}{\footnotesize \emph{Notes:} $n(F)$ from Proposition~1, normalized so that 100 allocators can fund a \$100 million experiment; "
-        r"$n_{\mathrm{eff}}$ from equation~(\ref{eq:4}) with $\rho = 0.2$, the correlation that Section~IV derives without financing risk, so that the ceiling is $1/\rho = 5$; "
+        rf"\parbox{{0.92\textwidth}}{{\footnotesize \emph{{Notes:}} $n(F)$ from Proposition~1, normalized so that {active_cfg['n_ref']:.0f} allocators can fund a \$100 million experiment; "
+        rf"$n_{{\mathrm{{eff}}}}$ from equation~(\ref{{eq:4}}) with $\rho = {active_cfg['rho']:.2g}$ (ceiling $1/\rho = {1.0/float(active_cfg['rho']):.2g}$); "
         r"$|\varepsilon(F)|$ from equation~(\ref{eq:6}); $F^*$ from equation~(\ref{eq:7}). Appendix~B reports the threshold for other values of $\rho$ and of the normalization.}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
 
 
-def build_table_BI_tex(res):
+def build_table_BI_tex(res: dict) -> str:
     """Generates LaTeX booktabs Table BI matching Kingmaking.pdf p. 40."""
     records = res["table_BI_records"]
     lines = [
@@ -332,20 +390,20 @@ def build_table_BI_tex(res):
     return "\n".join(lines) + "\n"
 
 
-def build_table_wtm_tex(res):
-    """Generates Appendix C Table CI: Exact Quadrature vs Monte Carlo across all 3 yardsticks."""
+def build_table_wtm_tex(res: dict) -> str:
+    """Generates Appendix C Table CI: Numerical Quadrature vs Monte Carlo across all 3 yardsticks."""
     records = res["prop2_and_wtm"]["wtm_records"]
     lines = [
         r"\begin{table}[htbp]",
         r"\centering",
-        r"\caption{Proposition~2 \& Winner-Takes-Most Yardsticks: Exact Quadrature vs.\ Monte Carlo ($M=100, m=5$)}",
+        r"\caption{Proposition~2 \& Winner-Takes-Most Yardsticks: Numerical Quadrature vs.\ Monte Carlo}",
         r"\label{tab:wtm_yardsticks}",
         r"\small",
         r"\begin{tabular}{ccccccc}",
         r"\toprule",
         r" & \multicolumn{2}{c}{Avg.\ Funded Quality $Q$} & \multicolumn{2}{c}{$\Pr(\text{Winner Funded})$} & \multicolumn{2}{c}{$\mathbb{E}[\max_{j\in\text{funded}} q_j]$} \\",
         r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}",
-        r"Precision $\Pi$ & Exact & MC & Exact & MC & Exact & MC \\",
+        r"Precision $\Pi$ & Quad. & MC & Quad. & MC & Quad. & MC \\",
         r"\midrule",
     ]
     for r in records:
@@ -358,16 +416,17 @@ def build_table_wtm_tex(res):
         r"\bottomrule",
         r"\end{tabular}",
         r"\vspace{4pt}",
-        r"\parbox{0.92\textwidth}{\footnotesize \emph{Notes:} Exact columns evaluate 1D/2D Gaussian and order-statistic quadrature; "
-        r"MC columns use $100{,}000$ Monte Carlo trials ($\bar{q}=0, \sigma_q=1$). All three yardsticks rise strictly with $\Pi$, verifying Appendix~A.}",
+        r"\parbox{0.92\textwidth}{\footnotesize \emph{Notes:} Quad.\ columns evaluate numerical 1D/2D Gaussian and composite-grid order-statistic integral representations (verified across multi-order convergence checks); "
+        r"MC columns use $100{,}000$ batched Monte Carlo trials ($\bar{q}=0, \sigma_q=1$). All three yardsticks rise strictly with $\Pi$, verifying Appendix~A.}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
 
 
-def build_table_sec4_tex(res):
+def build_table_sec4_tex(res: dict) -> str:
     """Generates Appendix C Table CII: Section IV.A Beauty-Contest vs Efficient Pooling."""
     p4 = res["prop4_and_sec4"]
+    cfg = res["active_config"]
     rows = [
         (
             r"Efficient signal pooling",
@@ -403,14 +462,14 @@ def build_table_sec4_tex(res):
     lines = [
         r"\begin{table}[htbp]",
         r"\centering",
-        r"\caption{Section~IV.A Beauty-Contest Equilibrium vs.\ Efficient Pooling ($n=10, M=100, m=5, \pi_y=0.25, \pi_p=1$)}",
+        rf"\caption{{Section~IV.A Beauty-Contest Equilibrium vs.\ Efficient Pooling ($n={int(cfg['n_core'])}, M={int(cfg['M_candidates'])}, m={int(cfg['m_funded'])}, \pi_y={cfg['pi_y']:g}, \pi_p={cfg['pi_p']:g}$)}}",
         r"\label{tab:sec4_wtm}",
         r"\footnotesize",
         r"\begin{tabular}{lccccccc}",
         r"\toprule",
         r" & & & & & & \multicolumn{2}{c}{Winner Unfunded} \\",
         r"\cmidrule(lr){7-8}",
-        r"Regime & $\rho(r)$ & $\omega$ on $y_j$ & $\Pi(n)$ & Avg.\ $Q$ & $\mathbb{E}[\max q_j]$ & Exact & MC \\",
+        r"Regime & $\rho(r)$ & $\omega$ on $y_j$ & $\Pi(n)$ & Avg.\ $Q$ & $\mathbb{E}[\max q_j]$ & Quad. & MC \\",
         r"\midrule",
     ]
     for r_tuple in rows:
@@ -423,21 +482,16 @@ def build_table_sec4_tex(res):
     return "\n".join(lines) + "\n"
 
 
-def build_table_policy_tex(res):
+def build_table_policy_tex(res: dict) -> str:
     """Generates Appendix C Table CIII: Corollary 2 Policy Instrument Ranking."""
-    records = res["prop5_prop6_cor2"]["policy_records"]
-    label_tex_map = {
-        "Status quo (n=10, F=$631m, r=0)": r"Status quo ($n=10, F=\$631\mathrm{m}, r=0$)",
-        "(a) Syndication of 5 (gamma=0.7 -> n=47.9)": r"(a) Syndication of 5 ($\gamma=0.7 \to n=47.9$)",
-        "(b) 50% full-scale compute subsidy (n=23.8)": r"(b) $50\%$ full-scale compute subsidy ($n=23.8$)",
-        "Upper bound on any (a)/(b) expansion (n -> inf)": r"Upper bound on any (a)/(b) expansion ($n \to \infty$)",
-        "(c) Pilot research compute (pi_p +50%, n=10)": r"(c) Pilot research compute ($\pi_p + 50\%, n=10$)",
-        "(d) Public leaderboard / sharper background (pi_y x2)": r"(d) Public leaderboard / sharper background ($\pi_y \times 2$)",
-    }
+    p6 = res["prop5_prop6_cor2"]
+    cfg = res["active_config"]
+    records = p6["policy_records"]
+    f_ncore = float(p6["F_ncore_millions"])
     lines = [
         r"\begin{table}[htbp]",
         r"\centering",
-        r"\caption{Corollary~2 Policy Instrument Ranking ($n=10, F=\$631\mathrm{m}, r=0, \pi_y=0.25, \pi_p=1$)}",
+        rf"\caption{{Corollary~2 Policy Instrument Ranking ($n={int(cfg['n_core'])}, F=\${f_ncore:.0f}\mathrm{{m}}, r={cfg['r_risk']:g}, \pi_y={cfg['pi_y']:g}, \pi_p={cfg['pi_p']:g}$)}}",
         r"\label{tab:policy}",
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{lcccc}",
@@ -446,7 +500,7 @@ def build_table_policy_tex(res):
         r"\midrule",
     ]
     for row in records:
-        lbl = label_tex_map.get(row["Policy Instrument"], tex_escape(row["Policy Instrument"]))
+        lbl = tex_escape(row["Policy Instrument"])
         lines.append(
             f"{lbl} & {row['Pi(n)']:.2f} & "
             f"{row['Ceiling Pi_bar']:.2f} & {row['Selection Gain (Q - q_bar)']:.4f} & "
@@ -461,15 +515,16 @@ def build_table_policy_tex(res):
     return "\n".join(lines) + "\n"
 
 
-def build_table_sec7_tex(res):
-    """Generates Appendix C Table CIV: Quantitative Verification of Section VII Extensions."""
+def build_table_sec7_tex(res: dict) -> str:
+    """Generates Appendix C Table CIV: Quantitative Verification of Section VII Extensions (no hardcoded fallbacks)."""
     s7 = res["section7_extensions"]
-    cohorts = s7.get("spawning_rho_cohorts_r0", [0.20, 0.333, 0.429])
-    sf_rates = s7.get("self_fulfilling_true_vs_apparent_win_pct", [48.0, 80.0])
+    cfg = res["active_config"]
+    cohorts = s7["spawning_rho_cohorts_r0"]
+    sf_rates = s7["self_fulfilling_true_vs_apparent_win_pct"]
 
     rows = [
         (
-            r"Prices (background share of $\bar{A}_j$ error variance, $n=10$)",
+            rf"Prices (background share of $\bar{{A}}_j$ error variance, $n={int(cfg['n_core'])}$)",
             f"$r=0$: {s7['bg_error_variance_share_n10_r0_pct']:.1f}\\% \\quad $r=0.5$: {s7['bg_error_variance_share_n10_r05_pct']:.1f}\\%",
         ),
         (
@@ -478,22 +533,22 @@ def build_table_sec7_tex(res):
         ),
         (
             r"Algorithmic efficiency ($4\times$ cost drop, $\$1\mathrm{bn} \to \$250\mathrm{m}$)",
-            f"$n(F)$ scales ${s7.get('algo_4x_cost_drop_n_mult', 5.66):.2f}\\times$ vs.\\ $n_{{\\mathrm{{eff}}}}$ ${s7.get('algo_4x_cost_drop_neff_mult', 1.53):.2f}\\times$",
+            f"$n(F)$ scales ${s7['algo_4x_cost_drop_n_mult']:.2f}\\times$ vs.\\ $n_{{\\mathrm{{eff}}}}$ ${s7['algo_4x_cost_drop_neff_mult']:.2f}\\times$",
         ),
         (
-            r"Background over time (spawning cohorts $\pi_y \in \{0.25, 0.50, 0.75\}, r=0$)",
+            rf"Background over time (spawning cohorts $1\times, 2\times, 3\times \pi_y, r={cfg['r_risk']:g}$)",
             f"$\\rho_t$: ${cohorts[0]:.2f} \\to {cohorts[1]:.2f} \\to {cohorts[2]:.2f}$",
         ),
         (
-            r"Speed vs.\ pilot evidence ($\pi_p +50\%$ at $n=10, r=0$)",
-            f"Break-even preemption loss $= {s7.get('pilot_speed_preemption_breakeven_pct', 3.89):.2f}\\%$ of $Q$",
+            rf"Speed vs.\ pilot evidence ($\pi_p +{cfg['pilot_boost']*100:.0f}\%$ at $n={int(cfg['n_core'])}, r={cfg['r_risk']:g}$)",
+            f"Break-even preemption loss $= {s7['pilot_speed_preemption_breakeven_pct']:.2f}\\%$ of $Q$",
         ),
         (
             r"When money makes winners ($+1\sigma_q$ funding treatment boost)",
             f"True winner funded {sf_rates[0]:.1f}\\% vs.\\ apparent ex-post winner {sf_rates[1]:.1f}\\%",
         ),
         (
-            r"When consensus is wrong ($+1.5\sigma_q$ category bias, $M=100, m=5$)",
+            rf"When consensus is wrong ($+1.5\sigma_q$ category bias, $M={int(cfg['M_candidates'])}, m={int(cfg['m_funded'])}$)",
             f"Consensus funds winner {s7['wrong_consensus_winner_funded_pct']:.1f}\\% vs.\\ diverse screeners {s7['diverse_outsiders_winner_funded_pct']:.1f}\\%",
         ),
     ]
@@ -519,25 +574,28 @@ def build_table_sec7_tex(res):
     return "\n".join(lines) + "\n"
 
 
-def build_table_D1_topologies_tex(res):
+def build_table_D1_topologies_tex(res: dict) -> str:
     """Generates Appendix D Table DI: Peeling Comparison Across Realistic Co-Investment Topologies."""
-    records = res.get("formalized_extensions", {}).get("network_topologies", {}).get("summary_records", [])
+    net_top = res["formalized_extensions"]["network_topologies"]
+    records = net_top["summary_records"]
+    cfg = res["active_config"]
+    f_core_m = float(net_top["F_core_millions"])
     lines = [
         r"\begin{table}[htbp]",
         r"\centering",
-        r"\caption{Information Peeling Across Co-Investment Network Topologies ($N=100, \alpha=1.25, \rho_0=0.20$)}",
+        rf"\caption{{Information Peeling Across Co-Investment Network Topologies ($N=100, \alpha={cfg['alpha']:.2f}, \rho_0={cfg['rho']:.2f}$)}}",
         r"\label{tab:topologies}",
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{lcccccc}",
         r"\toprule",
-        r"Topology & Mean $\bar{\rho}$ & $n_{\mathrm{eff}}(\$100\mathrm{m})$ & $n_{\mathrm{eff}}(\$631\mathrm{m})$ & Homog.\ $\bar{\rho}$ & Overstatement & $n_{\mathrm{eff}}(\$1\mathrm{bn})$ \\",
+        rf"Topology & Mean $\bar{{\rho}}$ & $n_{{\mathrm{{eff}}}}(\$100\mathrm{{m}})$ & $n_{{\mathrm{{eff}}}}(\${f_core_m:.0f}\mathrm{{m}}, n={int(cfg['n_core'])})$ & Homog.\ $\bar{{\rho}}$ & Overstatement & $n_{{\mathrm{{eff}}}}(\$1\mathrm{{bn}})$ \\",
         r"\midrule",
     ]
     for r in records:
         lines.append(
             f"{tex_escape(r['Topology'])} & {r['avg_rho_100']:.4f} & {r['neff_F100m']:.2f} & "
-            f"{r['neff_F631m_n10']:.2f} & {r['homog_neff_F631m']:.2f} & "
-            f"${r['overstatement_ratio_F631m']:.2f}\\times$ & {r['neff_F1bn']:.2f} \\\\"
+            f"{r['neff_at_n_core']:.2f} & {r['homog_neff_at_n_core']:.2f} & "
+            f"${r['overstatement_ratio_at_n_core']:.2f}\\times$ & {r['neff_F1bn']:.2f} \\\\"
         )
     lines.extend([
         r"\bottomrule",
@@ -548,9 +606,11 @@ def build_table_D1_topologies_tex(res):
     return "\n".join(lines) + "\n"
 
 
-def build_table_D2_shapley_tex(res):
+def build_table_D2_shapley_tex(res: dict) -> str:
     """Generates Appendix D Table DII: Exact 2^n Shapley Information Value vs. Marginal Removal Delta_i."""
-    records = res.get("formalized_extensions", {}).get("shapley_attribution", {}).get("tier_records", [])
+    sh_data = res["formalized_extensions"]["shapley_attribution"]
+    records = sh_data["tier_records"]
+    perm_b = sh_data["permutation_benchmark"]
     lines = [
         r"\begin{table}[htbp]",
         r"\centering",
@@ -570,46 +630,65 @@ def build_table_D2_shapley_tex(res):
     lines.extend([
         r"\bottomrule",
         r"\end{tabular}",
+        r"\vspace{3pt}",
+        rf"\parbox{{0.94\textwidth}}{{\footnotesize \emph{{Notes:}} Exact Shapley values enumerate all $2^{{12}} = 4{{,}}096$ coalitions. Benchmarking the incremental border-Schur antithetic permutation solver (\texttt{{force\_permutation=True}}, $5{{,}}000$ permutations) against exact enumeration yields maximum individual relative error of {perm_b['n12_forced_max_rel_error']*100:.2f}\% at $n=12$ and {perm_b['n13_natural_max_rel_error']*100:.2f}\% at $n=13$ ($8{{,}}192$ coalitions).}}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
 
 
-def build_table_D3_nvca_bootstrap_tex(res):
-    """Generates Appendix D Table DIII: Multi-Year NVCA Pareto Tail Trajectory & 95% Bootstrap CIs."""
-    records = res.get("formalized_extensions", {}).get("nvca_bootstrap_records", [])
+def build_table_D3_nvca_bootstrap_tex(res: dict) -> str:
+    """Generates Appendix D Table DIII separating Observed Moments (with genuine FS CIs) from Benchmarks."""
+    ext = res["formalized_extensions"]
+    records = ext["nvca_bootstrap_records"]
+    bnd = ext["frontier_sensitivity_bands"]
+    harm = bnd["q1_2026_unit_harmonization"]
+    harm_k5 = next(x for x in harm if int(x["assumed_funds_for_5_firms"]) == 5)
+    harm_k8 = next(x for x in harm if int(x["assumed_funds_for_5_firms"]) == 8)
+
     selected = [r for r in records if str(r["period"]) in ("2015", "2018", "2021", "2023", "2024", "2025", "2026-Q1")]
     lines = [
         r"\begin{table}[htbp]",
         r"\centering",
-        r"\caption{Historical NVCA Venture Concentration, Pareto Exponent $\hat{\alpha}_t$, and 95\% Bootstrap CIs}",
+        r"\caption{NVCA Venture Concentration: Continuum $\hat{\alpha}_{\mathrm{Lorenz}}$ vs.\ Finite-Sample Median-Unbiased $\tilde{\alpha}_{\mathrm{FS}}$}",
         r"\label{tab:nvca_boot}",
-        r"\footnotesize",
-        r"\begin{tabular}{lccccc}",
+        r"\resizebox{\textwidth}{!}{%",
+        r"\begin{tabular}{llccccc}",
         r"\toprule",
-        r"Vintage & Top-$k / N$ & Capital Share & $\hat{\alpha}_t$ (SE) & 95\% CI for $\alpha_t$ & Implied $F^*$ (95\% CI, $\rho=0.2$) \\",
+        r"Vintage & Source Type & Top-$k / N$ & Share & $\hat{\alpha}_{\mathrm{Lorenz}}$ & $\tilde{\alpha}_{\mathrm{FS}}$ (95\% FS Bootstrap CI) & $F^*(\hat{\alpha}_{\mathrm{Lorenz}})$ / $F^*(\tilde{\alpha}_{\mathrm{FS}})$ \\",
         r"\midrule",
     ]
     for r in selected:
+        is_obs = bool(r["is_observed"])
+        src_lbl = "Observed" if is_obs else "Benchmark"
+        unit_tag = r"$\dagger$" if str(r.get("unit_type", "")) == "firms_over_funds" else ""
+        if is_obs and r["alpha_ci95_lo"] is not None:
+            fs_col = f"{r['alpha_fs_unbiased']:.2f} ([{r['alpha_ci95_lo']:.2f}, {r['alpha_ci95_hi']:.2f}])"
+        else:
+            fs_col = f"{r['alpha_fs_unbiased']:.2f} (---)"
+        fstar_col = f"\\${r['F_star_lorenz_m']:,.0f}m / \\${r['F_star_hat_m']:,.0f}m"
         lines.append(
-            f"{tex_escape(r['period'])} & ${int(r['top_k_count'])}/{int(r['total_funds'])}$ & "
-            f"{r['top_k_capital_share']*100:.1f}\\% & "
-            f"{r['alpha_hat']:.2f} ({r['alpha_se']:.2f}) & "
-            f"[{r['alpha_ci95_lo']:.2f}, {r['alpha_ci95_hi']:.2f}] & "
-            f"\\${r['F_star_hat_m']:,.0f}m ([\\${r['F_star_ci95_lo_m']:,.0f}m, \\${r['F_star_ci95_hi_m']:,.0f}m]) \\\\"
+            f"{tex_escape(r['period'])}{unit_tag} & {src_lbl} & ${int(r['top_k_count'])}/{int(r['total_funds'])}$ & "
+            f"{r['top_k_capital_share']*100:.1f}\\% & {r['alpha_lorenz']:.2f} & {fs_col} & {fstar_col} \\\\"
         )
     lines.extend([
         r"\bottomrule",
-        r"\end{tabular}",
+        r"\end{tabular}%",
+        r"}",
         r"\vspace{3pt}",
-        r"\parbox{0.96\textwidth}{\footnotesize \emph{Notes:} The 2025 ($10/585$ funds, $32.9\%$ of \$67.0bn; \citealt{NVCA2026}) and 2026-Q1 ($5/172$ funds, $73.1\%$ of \$47.8bn; \citealt{PitchBookNVCA2026}) rows---together with the 2021 top-ten share of $13.0\%$ evaluated at the $N=585$ reference denominator---are exact published moments cited in Section~II and Appendix~B; intermediate 2015--2024 vintages pair official NVCA Yearbook US commitment totals with calibrated top-10 concentration benchmarks.}",
+        rf"\parbox{{0.96\textwidth}}{{\footnotesize \emph{{Notes:}} $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} = [1 - \ln S / \ln p]^{{-1}}$ is Appendix~B's continuum Lorenz inversion; $\tilde{{\alpha}}_{{\mathrm{{FS}}}}$ solves $\mathrm{{Median}}[S_{{k,N}}(\tilde{{\alpha}}_{{\mathrm{{FS}}}})] = S_{{\mathrm{{obs}}}}$ exactly in finite samples. Unshifted parametric bootstrap 95\% confidence intervals are attached exclusively to observed published NVCA/PitchBook moments (\citealt{{NVCA2026,PitchBookNVCA2026}}); synthetic historical benchmarks (2015--2020, 2022--2024) carry no sampling CI (\texttt{{---}}). For 2021 ($13.0\%$ share), using $N=730$ closed funds gives $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} = {p1_2021_note(res):.2f}$ (vs.\ {bnd['note_2021_fixed_N585_lorenz_alpha']:.2f} at fixed $N=585$). $^\dagger$In 2026-Q1, the numerator counts 5 firms while the denominator counts 172 funds; harmonizing 5 multi-fund firms to $k \in [5, 8]$ closed funds out of 172 yields $\hat{{\alpha}}_{{\mathrm{{Lorenz}}}} \in [{harm_k5['alpha_lorenz']:.2f}, {harm_k8['alpha_lorenz']:.2f}]$ and $\tilde{{\alpha}}_{{\mathrm{{FS}}}} \in [{harm_k5['alpha_fs_unbiased']:.2f}, {harm_k8['alpha_fs_unbiased']:.2f}]$.}}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
 
 
-def build_table_audit_tex(res):
+def p1_2021_note(res: dict) -> float:
+    return float(res["pareto_and_prop1"]["alpha_2021_NVCA_N730"])
+
+
+def build_table_audit_tex(res: dict) -> str:
     """Generates Appendix C Table CV: Master Symbolic & Numerical Computational Audit."""
+    cfg = res["active_config"]
     p1 = res["pareto_and_prop1"]
     l1 = res["lemma1_and_rules"]
     p2 = res["prop2_and_wtm"]
@@ -621,39 +700,39 @@ def build_table_audit_tex(res):
     rem = res["section6_remark"]
 
     audit_rows = [
-        ("Equations (1)--(16) \\& All 12 Proofs", "Exact Algebra", "0 symbolic residual", "SymPy CAS"),
-        ("Appendix B ($\\alpha$ NVCA 2025 / Q1 2026)", "1.38 / 1.10",
-         f"{p1['alpha_2025_NVCA']:.4f} / {p1['alpha_2026Q1_PitchBook']:.4f}", "Exact Lorenz"),
-        ("Proposition 1 (Elasticity $d\\ln n/d\\ln F$)", "$-1.250000$",
+        ("Equations (1)--(20), Appendix A \\& Props D1--D4", "Exact Algebra", "0 symbolic residual", "SymPy CAS"),
+        ("Appendix B ($\\hat{\\alpha}_{\\mathrm{Lorenz}}$ 2025 / Q1 2026)", "1.38 / 1.10",
+         f"{p1['alpha_2025_NVCA']:.4f} / {p1['alpha_2026Q1_PitchBook']:.4f}", "Continuum Lorenz"),
+        ("Proposition 1 (Elasticity $d\\ln n/d\\ln F$)", f"$-{cfg['alpha']:.6f}$",
          f"${p1['num_elasticity_solo']:.6f}$", "SymPy + Finite Diff.\\ + MC"),
-        ("Lemma 1 ($\\mathrm{Var}(\\bar{s}_j - q_j)$, $n=10, \\rho=0.2$)",
+        (f"Lemma 1 ($\\mathrm{{Var}}(\\bar{{s}}_j - q_j)$, $n={int(cfg['n_core'])}, \\rho={cfg['rho']:g}$)",
          f"{l1['theo_error_var']:.5f}", f"{l1['mc_error_var']:.5f}", "SymPy GLS + MC"),
-        ("Proposition 2 ($Q$, $M=100, m=5, n=10$)",
+        (f"Proposition 2 ($Q$, $M={int(cfg['M_candidates'])}, m={int(cfg['m_funded'])}, n={int(cfg['n_core'])}$)",
          f"{p2['Theoretical_Q']:.5f}", f"{p2['Simulated_Q']:.5f}", "Quadrature + MC"),
-        ("Appendix A ($\\mathbb{E}[\\max q_j]$, $n=10, \\rho=0.2$)",
+        (f"Appendix A ($\\mathbb{{E}}[\\max q_j]$, $n={int(cfg['n_core'])}, \\rho={cfg['rho']:g}$)",
          f"{p2['Exact_Max_Funded_Q']:.4f}", f"{p2['Simulated_Max_Funded_Q']:.4f}", "Order-Stat.\\ + MC"),
-        ("Proposition 3 ($F^*$ baseline / $|\\varepsilon(F^*)|$)",
-         "\\$1.10bn / 0.5556",
-         f"\\${p3['F_star_baseline_millions']/1000.0:.2f}bn / {p3['abs_eps_at_F_star']:.4f}",
+        ("Proposition 3 ($F^*$ active / $|\\varepsilon(F^*)|$)",
+         "Eq.~(7) / Eq.~(6)",
+         f"\\${p3['F_star_active_millions']/1000.0:.2f}bn / {p3['abs_eps_at_F_star']:.4f}",
          "SymPy + Finite Diff."),
         ("Corollary 1 ($n_C=6$ vs $n_D=60$, $\\rho=0, 0.2, 0.5$)",
          "$10\\times$ / $1.6\\times$ / $1.15\\times$",
          f"${p3['corollary1_n6_vs_n60']['rho=0.0']:.1f}\\times$ / ${p3['corollary1_n6_vs_n60']['rho=0.2']:.2f}\\times$ / ${p3['corollary1_n6_vs_n60']['rho=0.5']:.2f}\\times$",
          "SymPy + Exact Algebra"),
         ("Proposition 4 (Winner unfunded: $r=0$ / eff / $r=0.5$)",
-         "12\\% / 4\\% / 26\\%",
+         "Eq.~(12) + Quad.",
          f"{p4['winner_unfunded_exact_pct']['r=0.0_avg_val']:.1f}\\% / {p4['winner_unfunded_exact_pct']['efficient_pool']:.1f}\\% / {p4['winner_unfunded_exact_pct']['r=0.5_avg_val']:.1f}\\%",
          "Fixed-Pt + Quad + MC"),
         ("Proposition 5 ($\\partial\\Pi/\\partial\\pi_y < 0$ iff Eq.~13)",
          "Threshold Eq.~(13)", "100\\% sign match", "SymPy + Finite Diff."),
-        ("Proposition 6 ($\\Delta^*/\\pi_p$ at $n=10$: $r=0$ / $r=0.5$)",
-         "29\\% / 8\\%",
+        ("Proposition 6 ($\\Delta^*/\\pi_p$ at $r=0$ / $r=0.5$)",
+         "Closed Form",
          f"{p6['required_pilot_pct_n10_r0']:.2f}\\% / {p6['required_pilot_pct_n10_r05']:.2f}\\%",
          "Closed Form + Brent"),
         ("Proposition 7 ($\\max_i |\\Delta_i^{\\text{Eq.16}} - \\Delta_i^{\\text{exact}}|$)",
          "0", f"${tex_sci(p7['max_eq16_discrepancy'])}$", "SymPy Schur + MC GLS"),
-        ("Proposition 8 ($n_{\\mathrm{eff}}$ at $F\\approx\\$631$m: net vs avg-$\\rho$)",
-         "1.8 vs 3.5",
+        (f"Proposition 8 ($n_{{\\mathrm{{eff}}}}$ at $F_{{\\mathrm{{core}}}}\\approx\\${p8['F_core_only_millions']:.0f}$m)",
+         "Net vs.\\ Homog.",
          f"{p8['neff_at_Fcore_network']:.2f} vs {p8['neff_at_Fcore_homog']:.2f}",
          "SymPy + Matrix"),
         ("Section VI Remark (Uniform-$r$ network $\\max|\\omega_i - \\omega(r)|$)",
@@ -668,7 +747,7 @@ def build_table_audit_tex(res):
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{llll}",
         r"\toprule",
-        r"Result / Claim & Paper Target & Replicated Output & Verification Method \\",
+        r"Result / Claim & Analytical Target & Replicated Output & Verification Method \\",
         r"\midrule",
     ]
     for label, paper_v, rep_v, method in audit_rows:
@@ -682,13 +761,8 @@ def build_table_audit_tex(res):
     return "\n".join(lines) + "\n"
 
 
-def build_main_report_tex():
-    """
-    Returns the complete journal-formatted LaTeX manuscript containing every
-    section of Kingmaking.pdf (Title Page, Abstract, JEL/Keywords, Introduction,
-    Related Literature, Sections I-VIII, References, Appendix A Proofs,
-    Appendix B Calibration, and Appendix C Computational & Symbolic Audit).
-    """
+def build_main_report_tex() -> str:
+    """Returns the complete journal-formatted LaTeX manuscript."""
     return r"""\documentclass[11pt]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -736,7 +810,6 @@ def build_main_report_tex():
 \newcommand{\corend}{\upshape\par\vspace{6pt}}
 \newcommand{\proofblock}[1]{\vspace{7pt}\noindent\textbf{#1.}\hspace{0.5em}}
 \newcommand{\qedbox}{{\unskip\nobreak\hfil\penalty50\hskip1em\hbox{}\nobreak\hfil$\square$\parfillskip=0pt\finalhyphendemerits=0\par}\vspace{4pt}}
-\newcommand{\refitem}{\par\noindent\hangindent=1.8em\hangafter=1}
 
 \input{generated_macros.tex}
 
@@ -751,12 +824,14 @@ def build_main_report_tex():
 {\LARGE Kingmaking: How Venture Capitalists Pick\\[4pt]
 Artificial Intelligence Winners}\\[14pt]
 {\renewcommand{\thefootnote}{\fnsymbol{footnote}}%
-{\large Marta Zava\footnote[1]{SDA Bocconi School of Management (email: marta.zava@unibocconi.it). Computational replication edition: all quantitative metrics, calibration tables, and figures in this manuscript are automatically populated from live Python, SymPy (\texttt{v\SymPyVersion}), Gaussian/order-statistic quadrature, and Monte Carlo execution, with supplemental verification tables in Appendix~C.}}}\\[8pt]
+{\large Marta Zava\footnote[1]{SDA Bocconi School of Management (email: marta.zava@unibocconi.it). Computational replication edition: all quantitative metrics, calibration tables, and figures in this manuscript are automatically populated from live Python, SymPy (\texttt{v\SymPyVersion}), numerical Gaussian/order-statistic quadrature, and Monte Carlo execution, with supplemental verification tables in Appendix~C and formalized extensions in Appendix~D.}}}\\[8pt]
 \setcounter{footnote}{0}
 {\normalsize November 2026}
 \end{center}
 
-\vspace{14pt}
+\ScenarioBannerBlock
+
+\vspace{10pt}
 \begin{center}\textbf{Abstract}\end{center}
 \begin{quote}
 \noindent Frontier AI startups raise hundreds of millions before having a product, on the team and a broad intention alone. This phenomenon, called kingmaking, emerges as a venture funding regime when first experiments are expensive and the market is assumed to be winner-takes-most. The kingmaker set shrinks with that cost at a rate set by the fund-size tail. Since the industry shares one view of what drives progress, opinions are naturally correlated, capping what the market learns. Financing risk and a network shrinking to its core make them more alike. Small pilot training runs lift the cap; adding investors does not.
@@ -781,7 +856,7 @@ Kingmaking is what venture finance becomes when the first informative experiment
 
 The model has three primitives. A team's first informative experiment costs an indivisible amount $F$. Allocators' capital has a Pareto upper tail with exponent $\alpha$, and no allocator can put more than a fraction $\kappa$ of its capital into one company. Allocators judge the quality of a team with errors that share a common component, the San Francisco (SF) consensus, after Schmidt (2025): before there is any evidence, every investor looks at the same publication records, the same former employers, and the same references, and reads them through the same beliefs about what drives progress, so their judgments are correlated with coefficient $\rho$. Schmidt (2025) calls the beliefs shared by its technologists, scientists, and entrepreneurs the ``San Francisco Consensus'': larger models will keep delivering progress, and superintelligence is a few years away. The Economist (2026b) describes the superstar podcasts on which these beliefs circulate as Silicon Valley's way of talking to itself. Investors who agree on where progress comes from will tend to agree on which category of model to back and who can deliver it.
 
-The first result concerns the size of the set of possible kingmakers. The number of allocators able to fund the experiment falls with its cost with elasticity $-\alpha$ (Proposition~1). The proposition is the capital-market analogue of the extensive margin in Chaney (2008): a fixed cost and a Pareto tail make the number of participants a power function of the cost, with the tail exponent as the elasticity. In 2025 the ten largest of 585 US venture funds raised $32.9\%$ of the capital committed (NVCA, 2026), and in the first quarter of 2026 five firms raised $73.1\%$ of the capital committed to 172 funds (PitchBook and NVCA, 2026). Under a Pareto tail these shares imply values of $\alpha$ between $1.1$ and $1.4$ ($\AlphaPitchBookRound$ and $\AlphaNVCARound$), so doubling the cost of the first experiment removes \DoublingLossLowInt\% to \DoublingLossHighInt\% of the possible kingmakers. Syndication shifts the level of this schedule but not its slope.
+The first result concerns the size of the set of possible kingmakers. The number of allocators able to fund the experiment falls with its cost with elasticity $-\alpha$ (Proposition~1). The proposition is the capital-market analogue of the extensive margin in Chaney (2008): a fixed cost and a Pareto tail make the number of participants a power function of the cost, with the tail exponent as the elasticity. In 2025 the ten largest of 585 US venture funds raised $32.9\%$ of the capital committed (NVCA, 2026), and in the first quarter of 2026 five firms raised $73.1\%$ of the capital committed to 172 funds (PitchBook and NVCA, 2026). Under a continuum Pareto tail these shares imply values of $\alpha$ between $1.1$ and $1.4$ ($\AlphaPitchBookRound$ and $\AlphaNVCARound$), so doubling the cost of the first experiment removes \DoublingLossLowInt\% to \DoublingLossHighInt\% of the possible kingmakers. Syndication shifts the level of this schedule but not its slope.
 
 The second result, the central proposition of the paper, concerns how much the kingmakers know collectively. Because their judgments are correlated, $n$ kingmakers are worth fewer than $n$ independent opinions, and never more than $1/\rho$, however many there are. These limits are upper bounds: the model lets the market act on the average of all the kingmakers' judgments, while an actual round goes ahead when one lead investor says yes, which uses less of what they know. A rise in $F$ therefore costs the market less information than the fall in the number of kingmakers suggests: those who drop out mostly shared the views of those who remain. Formally, the elasticity of the market's effective number of independent judgments with respect to $F$ is $-\alpha(1 - \rho)/[1 + (n - 1)\rho]$ (Proposition~3): the rate $\alpha$ at which kingmakers disappear as $F$ rises, scaled down by a factor that is small when $n$ is well above $1/\rho$. Losing kingmakers is nearly free in that range and becomes costly only once $F$ exceeds a threshold $F^*$, at which the number of kingmakers falls to $1/\rho$. In the calibration $F^*$ is close to \$\FStarBaseBnOneDec{} billion (\$\FStarBaseBn bn), and plausibly between a few hundred million and several billion dollars (\$\FStarMinM m to \$\FStarMaxM m), the size of the largest pre-product rounds of 2024 and 2025. A corollary revisits the classic comparison between a few skilled screeners and many less skilled ones (Sah and Stiglitz, 1986; Allen and Gale, 1999): the more correlated the judgments, the smaller the edge the few need. To pick better teams than sixty investors, six kingmakers must be \CorOneRhoZeroInt{} times as precise when judgments are independent, but only \CorOneRhoFive{} times as precise when $\rho = 0.5$.
 
@@ -829,7 +904,7 @@ s_{ij} = q_j + e_{ij}, \qquad e_{ij} = \sqrt{\rho}\,\eta_j + \sqrt{1 - \rho}\,\n
 where $\eta_j$ and $\nu_{ij}$ are normal with mean zero and variance $\sigma_e^2$, independent of each other, of quality, and across teams and allocators, with precision $\pi = 1/\sigma_e^2$. The common component $\eta_j$ is the SF consensus: before any evidence exists, every allocator evaluates the same background and the same proposed category of model, through the same beliefs about what drives progress, and the error each makes about a team is partly the error everyone makes. The parameter $\rho \in [0, 1]$ measures how large that shared part is. Section~IV derives $\rho$ from allocators' incentives; until then it is a parameter.
 
 \jsubsec{D}{Allocation}
-The market funds $m < M$ teams. In its best case, it funds the $m$ teams with the highest average judgment $\bar{s}_j = \frac{1}{n}\sum_{i=1}^n s_{ij}$ among the $n$ allocators able to fund them. Because the errors in~(\ref{eq:2}) are exchangeable, $\bar{s}_j$ is a sufficient statistic for $q_j$ given the $n$ judgments (Lemma~1), so no other use of the judgments selects better. In practice a round goes ahead when a lead investor says yes, which amounts to acting on one judgment ($Q = \RuleQSingle$ in Monte Carlo simulation with $M=50, m=5, n=10, \rho=0.2$), or on the most optimistic one ($Q = \RuleQMax$), rather than on the average ($Q = \RuleQAvg$). Because the average is a sufficient statistic, any such rule uses less of the information the market has. The precision derived below is therefore an upper bound on what an actual market achieves, and every limit it implies binds with more force.
+The market funds $m < M$ teams. In its best case, it funds the $m$ teams with the highest average judgment $\bar{s}_j = \frac{1}{n}\sum_{i=1}^n s_{ij}$ among the $n$ allocators able to fund them. Because the errors in~(\ref{eq:2}) are exchangeable, $\bar{s}_j$ is a sufficient statistic for $q_j$ given the $n$ judgments (Lemma~1), so no other use of the judgments selects better. In practice a round goes ahead when a lead investor says yes, which amounts to acting on one judgment ($Q = \RuleQSingle$ in Monte Carlo simulation), or on the most optimistic one ($Q = \RuleQMax$), rather than on the average ($Q = \RuleQAvg$). Because the average is a sufficient statistic, any such rule uses less of the information the market has. The precision derived below is therefore an upper bound on what an actual market achieves, and every limit it implies binds with more force.
 
 % =============================================================================
 \jsec{II}{The Kingmaker Set}
@@ -847,7 +922,7 @@ with elasticity $d\ln n / d\ln F = -\alpha$ for $F > \kappa k_{\min}$. If $c$ al
 
 As in Chaney (2008), where a fixed export cost and Pareto productivity make the number of exporters a power function of the cost, a fixed experiment cost and Pareto capital make the number of possible kingmakers a power function of $F$, and the tail exponent is the elasticity. Two consequences follow. First, the size of the kingmaker set can be forecast from an estimate of the cost and the distribution of fund sizes, with no information about any team. Second, aggregate capital matters only through the tail. An inflow that raises every fund in the same proportion raises $n(F)$ with elasticity $\alpha$, while an inflow into new funds too small to write the check leaves it unchanged. A fatter tail also enlarges the set: since $\partial\ln n / \partial\alpha = -\ln(F/\kappa k_{\min}) < 0$, a lower $\alpha$ means more allocators able to fund a large experiment, other things equal. The rise of very large funds is what makes rounds of this size possible at all.
 
-Published concentration figures discipline $\alpha$. Under~(\ref{eq:1}), the top fraction $p$ of allocators holds a share $p^{1 - 1/\alpha}$ of capital. In 2025 the ten largest US venture funds raised $32.9\%$ of the \$67 billion committed to 585 funds (NVCA, 2026), which implies $\alpha = \AlphaNVCARound$ ($\AlphaNVCAExact$). In the first quarter of 2026, five firms raised $73.1\%$ of the \$47.8 billion committed to 172 funds (PitchBook and NVCA, 2026), which implies $\alpha = \AlphaPitchBookRound$ ($\AlphaPitchBookExact$). Using $\alpha = 1.25$ as the baseline and reporting $1.1$ and $1.4$, doubling $F$ removes between \DoublingLossLowInt\% and \DoublingLossHighInt\% of the possible kingmakers (\DoublingLossBase\% at baseline). Figure~\ref{fig:fig1} plots the schedule, normalized so that 100 allocators can fund a \$100 million experiment.
+Published concentration figures discipline $\alpha$. Under~(\ref{eq:1}), the continuum top fraction $p$ of allocators holds a share $p^{1 - 1/\alpha}$ of capital. In 2025 the ten largest US venture funds raised $32.9\%$ of the \$67 billion committed to 585 funds (NVCA, 2026), which implies continuum $\alpha = \AlphaNVCARound$ ($\AlphaNVCAExact$; finite-sample median-unbiased $\tilde{\alpha}_{\mathrm{FS}} = \ExtAlphaFSNVCA$). In the first quarter of 2026, five firms raised $73.1\%$ of the \$47.8 billion committed to 172 funds (PitchBook and NVCA, 2026), which implies continuum $\alpha = \AlphaPitchBookRound$ ($\AlphaPitchBookExact$). Doubling $F$ removes between \DoublingLossLowInt\% and \DoublingLossHighInt\% of the possible kingmakers (\DoublingLossBase\% at active $\alpha$). Figure~\ref{fig:fig1} plots the schedule.
 
 \begin{figure}[htbp]
 \centering
@@ -855,7 +930,7 @@ Published concentration figures discipline $\alpha$. Under~(\ref{eq:1}), the top
 \caption{The Kingmaker Set}
 \label{fig:fig1}
 \vspace{2pt}
-\parbox{0.92\textwidth}{\footnotesize \emph{Notes:} Number of allocators able to fund a first experiment of cost $F$, from Proposition~1, normalized so that 100 allocators can fund a \$100 million experiment. The gray line adds syndicates of five allocators with efficiency $\gamma = 0.7$ ($n_S(\$100\mathrm{m}) = \SyndFiveAtHundred$). The shaded band spans the pre-product rounds cited in the introduction, from \EUR 105 million (Mistral AI, 2023) to \$2 billion (Safe Superintelligence and Thinking Machines Lab, 2025).}
+\parbox{0.92\textwidth}{\footnotesize \emph{Notes:} Number of allocators able to fund a first experiment of cost $F$, from Proposition~1. The dash-dot gray line adds syndicates of five allocators with efficiency $\gamma = 0.7$ ($n_S(\$100\mathrm{m}) = \SyndFiveAtHundred$). The shaded band spans the pre-product rounds cited in the introduction, from \EUR 105 million (Mistral AI, 2023) to \$2 billion (Safe Superintelligence and Thinking Machines Lab, 2025).}
 \end{figure}
 
 % =============================================================================
@@ -872,14 +947,14 @@ n_{\mathrm{eff}}(n, \rho) = \frac{n}{1 + (n - 1)\rho} \le \frac{1}{\rho}
 independent judgments.
 \lemmaend
 
-The bound $1/\rho$ is the ceiling familiar from the aggregation of dependent forecasts (Clemen and Winkler, 1985). It binds quickly: a market of two hundred allocators with $\rho = 0.2$ is worth $n_{\mathrm{eff}} = \NeffTwoHundred < 5$ independent judgments.
+The bound $1/\rho$ is the ceiling familiar from the aggregation of dependent forecasts (Clemen and Winkler, 1985). It binds quickly: a market of two hundred allocators at the active correlation is worth $n_{\mathrm{eff}} = \NeffTwoHundred$ independent judgments.
 
 \prophead{2}{Quality of the funded set}
 Let $\Pi = \pi\, n_{\mathrm{eff}}(n, \rho)$. The expected average quality of the $m$ funded teams is
 \begin{equation}\label{eq:5}
 Q = \bar{q} + \sigma_q \Lambda_{m,M} r(\Pi), \qquad r(\Pi) = \sqrt{\frac{\sigma_q^2 \Pi}{1 + \sigma_q^2 \Pi}},
 \end{equation}
-where $\Lambda_{m,M} > 0$ is the expected average of the $m$ largest of $M$ independent standard normal draws ($\Lambda_{5,100} = \LambdaFiveHundred$). $Q$ is increasing in $\pi$ and in $n$, and decreasing in $\rho$.
+where $\Lambda_{m,M} > 0$ is the expected average of the $m$ largest of $M$ independent standard normal draws ($\Lambda_{m,M} = \LambdaFiveHundred$). $Q$ is increasing in $\pi$ and in $n$, and decreasing in $\rho$.
 \propend
 
 Everything about how the market is organized enters through one number, $\Pi$: the precision of each judgment times the number of independent judgments. The term $r(\Pi)$ is the correlation between true quality and the market's ranking, and $\Lambda_{m,M}$ measures how selective the market is. In a winner-takes-most market the relevant yardstick is whether the eventual winner, the team with the highest quality, is among the funded set, and how good the best funded team is. Both also rise strictly with $\Pi$ (Appendix~A and Table~\ref{tab:wtm_yardsticks}), so every result stated in terms of $\Pi$ holds under either yardstick.
@@ -905,7 +980,7 @@ the cost at which the kingmaker set falls to $1/\rho$.
 
 The elasticity has two factors. The first, $\alpha$, is the kingmaker margin: how fast the set shrinks. The second, $(1 - \rho)/[1 + (n - 1)\rho]$, is the information each departing kingmaker takes with it. When judgments are correlated, a kingmaker who drops out takes only the private part of its judgment, and while many kingmakers remain that part was nearly redundant. The correlation that makes a diffuse market worth less than its headcount is the same correlation that makes concentration cheap. The cost of concentration appears only when the set is smaller than the number of independent judgments the market could deliver, which is what $F^*$ marks.
 
-Figure~\ref{fig:fig2} plots both objects. With $\rho = 0.05$ the market loses information steadily as $F$ rises; with $\rho = 0.5$ it has little to lose until $F$ is in the billions. Table~\ref{tab:table1} evaluates the calibration at the sizes of observed pre-product rounds. With $\alpha = 1.25$ and $\rho = 0.2$, the market retains \CeilShareThreeHundredInt\% of its ceiling at \$300 million, \CeilShareOneBnInt\% at \$1 billion, and \CeilShareTwoBnInt\% at \$2 billion, and the threshold is \$\FStarBaseBnOneDec{} billion (\$\FStarBaseM m). Across Appendix~B sensitivity calibrations (Table~\ref{tab:tableBI}), $F^*$ ranges from \$\FStarMinM{} million (about \$\FStarMinRoundM{} million) to \$\FStarMaxM{} million (\$\FStarMaxBn{} billion): the largest pre-product rounds are where concentration begins to cost the market information.
+Figure~\ref{fig:fig2} plots both objects, overlaid with the frontier calibration sensitivity band ($\alpha \in [\ExtAlphaSensLo, \ExtAlphaSensHi]$) and observed 2023--2025 neolab rounds. With $\rho = 0.05$ the market loses information steadily as $F$ rises; with $\rho = 0.5$ it has little to lose until $F$ is in the billions. Table~\ref{tab:table1} evaluates the calibration at the sizes of observed pre-product rounds: the market retains \CeilShareThreeHundredInt\% of its ceiling at \$300 million, \CeilShareOneBnInt\% at \$1 billion, and \CeilShareTwoBnInt\% at \$2 billion, and the threshold is \$\FStarBaseBnOneDec{} billion (\$\FStarBaseM m). Across Appendix~B sensitivity calibrations (Table~\ref{tab:tableBI}), $F^*$ ranges from \$\FStarMinM{} million (about \$\FStarMinRoundM{} million) to \$\FStarMaxM{} million (\$\FStarMaxBn{} billion): the largest pre-product rounds are where concentration begins to cost the market information.
 
 \begin{figure}[htbp]
 \centering
@@ -913,7 +988,7 @@ Figure~\ref{fig:fig2} plots both objects. With $\rho = 0.05$ the market loses in
 \caption{What the Kingmakers Know}
 \label{fig:fig2}
 \vspace{2pt}
-\parbox{0.94\textwidth}{\footnotesize \emph{Notes:} Panel~(a) plots the effective number of independent judgments $n_{\mathrm{eff}}(n(F), \rho)$ from equation~(\ref{eq:4}), with $\alpha = 1.25$ and the normalization of Figure~\ref{fig:fig1}. Dotted lines mark the ceilings $1/\rho$; dots mark the threshold $F^*$ of equation~(\ref{eq:7}). Panel~(b) plots the absolute elasticity $|\varepsilon(F)|$ of equation~(\ref{eq:6}).}
+\parbox{0.94\textwidth}{\footnotesize \emph{Notes:} Panel~(a) plots the effective number of independent judgments $n_{\mathrm{eff}}(n(F), \rho)$ from equation~(\ref{eq:4}). Dotted lines mark the ceilings $1/\rho$; dots mark the threshold $F^*$ of equation~(\ref{eq:7}); shaded vermilion envelopes trace the frontier calibration sensitivity range $\alpha \in [\ExtAlphaSensLo, \ExtAlphaSensHi]$. Panel~(b) plots the absolute elasticity $|\varepsilon(F)|$ of equation~(\ref{eq:6}).}
 \end{figure}
 
 \jsubsec{C}{A Few Skilled Kingmakers or Many Correlated Ones}
@@ -962,7 +1037,7 @@ and the average valuation of $n$ kingmakers ranks teams with precision
 \end{enumerate}
 \propend
 
-Part~(i) explains the correlation that Section~III took as given: background is informative both about the team and about the other kingmakers. Panel~(a) of Figure~\ref{fig:fig3} shows that with background a quarter as precise as diligence ($\pi_y = 0.25, \pi_p = 1$), $\rho$ rises from \RhoAtRZero{} without financing risk to \RhoAtRFive{} at $r = 0.5$ and \RhoAtREight{} (above $0.85$) at $r = 0.8$. Part~(ii) holds even without financing risk: each kingmaker is right for itself to weigh background by $\pi_y/(\pi_y + \pi_p)$, but the efficient summary of $n$ kingmakers weighs background against $n$ private judgments, not one. Panel~(b) of Figure~\ref{fig:fig3} shows the gap: with ten kingmakers and no financing risk, the average valuation ranks teams with precision \PiTenRZeroRound{} (\PiTenRZeroExact), against \PiTenEff{} for the efficient summary (\InfoShareUsedPct\% of joint information used), falling to \PiTenRFiveRound{} (\PiTenRFiveExact) at $r = 0.5$. With $M = 100$ candidate teams, $m = 5$ funded, and $\sigma_q^2 = 1/\pi_p$, the average valuation of ten kingmakers leaves the eventual winner unfunded \WinUnfundedRZeroInt\% (\WinUnfundedRZeroExact\%) of the time at $r = 0$ and \WinUnfundedRFiveInt\% (\WinUnfundedRFiveExact\%) at $r = 0.5$, against \WinUnfundedEffInt\% (\WinUnfundedEffExact\%) under efficient pooling, while the average quality of the funded set differs by only \QualityGapInt\% (\QualityGapExact\%).
+Part~(i) explains the correlation that Section~III took as given: background is informative both about the team and about the other kingmakers. Panel~(a) of Figure~\ref{fig:fig3} shows that $\rho$ rises from \RhoAtRZero{} without financing risk to \RhoAtRFive{} at $r = 0.5$ and \RhoAtREight{} at $r = 0.8$. Part~(ii) holds even without financing risk: each kingmaker is right for itself to weigh background by $\pi_y/(\pi_y + \pi_p)$, but the efficient summary of $n$ kingmakers weighs background against $n$ private judgments, not one. Panel~(b) of Figure~\ref{fig:fig3} shows the gap: without financing risk, the average valuation ranks teams with precision \PiTenRZeroRound{} (\PiTenRZeroExact), against \PiTenEff{} for the efficient summary (\InfoShareUsedPct\% of joint information used), falling to \PiTenRFiveRound{} (\PiTenRFiveExact) at $r = 0.5$. Under the selection yardsticks, the average valuation leaves the eventual winner unfunded \WinUnfundedRZeroInt\% (\WinUnfundedRZeroExact\%) of the time at $r = 0$ and \WinUnfundedRFiveInt\% (\WinUnfundedRFiveExact\%) at $r = 0.5$, against \WinUnfundedEffInt\% (\WinUnfundedEffExact\%) under efficient pooling, while the average quality of the funded set differs by only \QualityGapInt\% (\QualityGapExact\%).
 
 \begin{figure}[htbp]
 \centering
@@ -970,7 +1045,7 @@ Part~(i) explains the correlation that Section~III took as given: background is 
 \caption{Why Kingmakers Think Alike}
 \label{fig:fig3}
 \vspace{2pt}
-\parbox{0.94\textwidth}{\footnotesize \emph{Notes:} Panel~(a) plots the correlation of equilibrium valuations, equation~(\ref{eq:11}), against the weight of the next round, for three ratios of background to diligence precision. Panel~(b) plots, with $\pi_y = 0.25$ and $\pi_p = 1$, the precision of the average valuation of ten kingmakers from equation~(\ref{eq:12}), its ceiling as the number of kingmakers grows, equation~(\ref{eq:14}), and the precision of the efficient summary of the ten kingmakers' information, $\pi_y + n\pi_p$.}
+\parbox{0.94\textwidth}{\footnotesize \emph{Notes:} Panel~(a) plots the correlation of equilibrium valuations, equation~(\ref{eq:11}), against the weight of the next round, for three ratios of background to diligence precision. Panel~(b) plots the precision of the average valuation from equation~(\ref{eq:12}), its ceiling as the number of kingmakers grows, equation~(\ref{eq:14}), and the precision of the efficient summary, $\pi_y + n\pi_p$.}
 \end{figure}
 
 \jsubsec{B}{When Background Hurts}
@@ -1010,7 +1085,7 @@ Fix $r < 1$.
 \end{enumerate}
 \propend
 
-Headcount and evidence act on different objects: adding kingmakers moves the market toward its ceiling, whereas evidence moves the ceiling itself. Figure~\ref{fig:fig4} shows the difference. With ten kingmakers and no financing risk, a pilot raising diligence precision by \PilotGainRZeroInt\% (\PilotGainRZeroExact\%) is worth more than any number of additional kingmakers; at $r = 0.5$ an improvement of \PilotGainRFiveInt\% (\PilotGainRFiveExact\%) suffices, because financing risk has already brought the market close to its ceiling. Doubling background precision lowers the ceiling from $\CeilRZeroBase$ to $\CeilRZeroDoubleBg$ without financing risk and from $\CeilRFiveBase$ to $\CeilRFiveDoubleBg$ at $r = 0.5$.
+Headcount and evidence act on different objects: adding kingmakers moves the market toward its ceiling, whereas evidence moves the ceiling itself. Figure~\ref{fig:fig4} shows the difference. Without financing risk, a pilot raising diligence precision by \PilotGainRZeroInt\% (\PilotGainRZeroExact\%) is worth more than any number of additional kingmakers; at $r = 0.5$ an improvement of \PilotGainRFiveInt\% (\PilotGainRFiveExact\%) suffices, because financing risk has already brought the market close to its ceiling. Doubling background precision changes the ceiling from $\CeilRZeroBase$ to $\CeilRZeroDoubleBg$ without financing risk and from $\CeilRFiveBase$ to $\CeilRFiveDoubleBg$ at $r = 0.5$.
 
 \begin{figure}[htbp]
 \centering
@@ -1018,7 +1093,7 @@ Headcount and evidence act on different objects: adding kingmakers moves the mar
 \caption{Evidence Versus Headcount}
 \label{fig:fig4}
 \vspace{2pt}
-\parbox{0.94\textwidth}{\footnotesize \emph{Notes:} Precision of the average valuation against the number of kingmakers, equation~(\ref{eq:12}), with $\pi_y = 0.25$ and $\pi_p = 1$ (baseline), with diligence precision $50\%$ higher (pilot evidence), and with background precision doubled. Dotted lines mark the ceilings of equation~(\ref{eq:14}).}
+\parbox{0.94\textwidth}{\footnotesize \emph{Notes:} Precision of the average valuation against the number of kingmakers, equation~(\ref{eq:12}), for baseline parameters, with pilot diligence evidence, and with background precision doubled. Dotted lines mark the ceilings of equation~(\ref{eq:14}).}
 \end{figure}
 
 \jsubsec{B}{Ranking Policy Instruments}
@@ -1063,7 +1138,7 @@ In the core-periphery network with the $n_c \ge 2$ largest allocators in the cor
 \end{enumerate}
 \propend
 
-A rising cost peels the network from the outside in, much as a $k$-core decomposition removes weakly connected nodes first (Seidman, 1983). Figure~\ref{fig:fig5} illustrates with a core of ten, $\rho_0 = 0.2$, and $\phi = 0.3$ (within-core correlation $0.5$). The average correlation across the hundred allocators at \$100 million is $\bar{\rho} = \NetAvgRho$ (barely above $0.2$), and a model using it would credit the market with $\HomogNeffAtCoreRound$ ($\HomogNeffAtCoreExact$) independent judgments at about \$\CoreOnlyCostTenRound{} million (exact \$\CoreOnlyCostExact m), the cost at which only the core can still fund the experiment. The network gives $\NetNeffAtCoreRound$ ($\NetNeffAtCoreExact$), and a ceiling of $\CoreCeiling$ rather than $\HomogCeiling$. Had the large allocators sat outside the core, the same rise in $F$ would have removed the most correlated judgments first, leaving $n_{\mathrm{eff}} = \OutsideNeffAtCore$.
+A rising cost peels the network from the outside in, much as a $k$-core decomposition removes weakly connected nodes first (Seidman, 1983). Figure~\ref{fig:fig5} illustrates the peeling schedule. The average correlation across the initial allocators at \$100 million is $\bar{\rho} = \NetAvgRho$, and a model using it would credit the market with $\HomogNeffAtCoreRound$ ($\HomogNeffAtCoreExact$) independent judgments at about \$\CoreOnlyCostTenRound{} million (exact \$\CoreOnlyCostExact m), the cost at which only the core can still fund the experiment. The network gives $\NetNeffAtCoreRound$ ($\NetNeffAtCoreExact$), and a ceiling of $\CoreCeiling$ rather than $\HomogCeiling$. Had the large allocators sat outside the core, the same rise in $F$ would have removed the most correlated judgments first, leaving $n_{\mathrm{eff}} = \OutsideNeffAtCore$.
 
 The press fits this picture: The Economist (2026a) describes Nvidia, with 32 investments in startup model-makers, as the kingmaker of the era; an allocator with that many ties sits at the center of the core, and by Proposition~7 its judgment adds little to those of its co-investors, however much capital it brings. Proposition~8 also refines Corollary~2: expanding the set of allocators outside the core (via smaller-fund syndicates or outsiders) raises the attainable ceiling from $1/(\rho_0 + \phi)$ toward $1/\rho_0$, whereas additions to the core cannot.
 
@@ -1075,28 +1150,28 @@ The press fits this picture: The Economist (2026a) describes Nvidia, with 32 inv
 \caption{Kingmakers in a Network}
 \label{fig:fig5}
 \vspace{2pt}
-\parbox{0.92\textwidth}{\footnotesize \emph{Notes:} Effective independent judgments as the cost of the first experiment rises, with $\alpha = 1.25$ and 100 allocators able to fund a \$100 million experiment. The core consists of ten allocators whose judgments are correlated with coefficient $\rho_0 + \phi = 0.5$; all other pairs have $\rho_0 = 0.2$. Solid: the core contains the largest allocators, so peripheral allocators drop out first (Proposition~8). Dotted: the core contains the smallest allocators. Dash-dot: no network, every pair with the average correlation of the hundred allocators. The dotted horizontal line is the ceiling $1/(\rho_0 + \phi)$ of a market made only of the core. Curves are drawn while at least one allocator can fund the experiment.}
+\parbox{0.92\textwidth}{\footnotesize \emph{Notes:} Effective independent judgments as the cost of the first experiment rises. Solid: the core contains the largest allocators, so peripheral allocators drop out first (Proposition~8). Dotted: the core contains the smallest allocators. Dash-dot: no network, every pair with the average correlation of the initial pool. The dotted horizontal line is the ceiling $1/(\rho_0 + \phi)$ of a market made only of the core.}
 \end{figure}
 
 % =============================================================================
 \jsec{VII}{Scope and Extensions}
 % =============================================================================
 
-\noindent\emph{Prices.} The valuations in the opening examples are the most visible feature of kingmaking and play no role in the allocation analysis: once the allocation is fixed, a valuation divides surplus between founders and investors. The model does imply that, with few kingmakers who share a background signal, the valuations of pre-product teams should move with background more than with anything investors learn privately. Deriving equilibrium prices requires a model of competition among a few bidders with correlated common-value signals, which is a separate exercise.
+\noindent\emph{Prices.} The valuations in the opening examples are the most visible feature of kingmaking and play no role in the allocation analysis: once the allocation is fixed, a valuation divides surplus between founders and investors. The model does imply that, with few kingmakers who share a background signal, the valuations of pre-product teams should move with background more than with anything investors learn privately. Deriving equilibrium prices requires a model of competition among a few bidders with correlated common-value signals, which is formalized in Proposition~D1.
 
 \vspace{4pt}\noindent\emph{Incumbents and strategic investors.} Frontier development also happens inside firms that finance it from internal capital, and a team's outside option includes joining one of them. The paper conditions on teams that seek outside finance. Incumbents also invest in independent laboratories, often with compute. The study by the Federal Trade Commission (2025) of the Microsoft--OpenAI, Amazon--Anthropic, and Google--Anthropic partnerships documents discounted access to computing, commitments by developers to spend a large share of the investment with the investor's cloud, and significant equity and revenue-sharing rights. In the model such investors enlarge the kingmaker set at a given $F$; because they judge teams from the same public record, they add more to $n$ than to $n_{\mathrm{eff}}$.
 
-\vspace{4pt}\noindent\emph{After the first experiment.} The model ends when the experiment is funded. A round that pays for the whole experiment in advance commits capital before information arrives, which changes the value of stopping and staging (Gompers, 1995; Manso, 2011). That question belongs to a companion analysis.
+\vspace{4pt}\noindent\emph{After the first experiment.} The model ends when the experiment is funded. A round that pays for the whole experiment in advance commits capital before information arrives, which changes the value of stopping and staging (Gompers, 1995; Manso, 2011). Proposition~D4 formalizes this real-option comparison.
 
 \vspace{4pt}\noindent\emph{The cost of the first experiment.} $F$ is exogenous here. Gains in algorithmic efficiency lower it, and the results then apply in reverse along the same formulas: a fall in $F$ enlarges the kingmaker set with elasticity $\alpha$, but adds little information once $n$ exceeds $1/\rho$.
 
-\vspace{4pt}\noindent\emph{Background over time.} Today's funded teams are tomorrow's background: researchers who leave funded laboratories found the next ones (Gompers, Lerner, and Scharfstein, 2005). If kingmakers fund on background, the background signal reproduces itself, suggesting that the correlation of judgments may rise over time even if financing risk does not. A dynamic version of the model would make this precise.
+\vspace{4pt}\noindent\emph{Background over time.} Today's funded teams are tomorrow's background: researchers who leave funded laboratories found the next ones (Gompers, Lerner, and Scharfstein, 2005). If kingmakers fund on background, the background signal reproduces itself, raising the correlation of judgments over time even if financing risk does not (Proposition~D3).
 
-\vspace{4pt}\noindent\emph{Speed.} The remedy of Section~V, evidence before the large round, takes time, and the model treats time as free. In a race it is not: if the first laboratory to reach a capability keeps its lead, a team that waits for a pilot can lose the market to one that did not, the logic of preemption in Fudenberg and Tirole (1985). Speed is therefore a second reason why investors commit before any evidence exists, alongside the cost of the experiment, and it explains why they lean on the SF consensus rather than wait for something better. The policy conclusion holds when a pilot is short relative to the race; when it is not, the value of evidence must be weighed against the cost of arriving late, and public compute is most useful when it makes pilots fast.
+\vspace{4pt}\noindent\emph{Speed.} The remedy of Section~V, evidence before the large round, takes time, and the model treats time as free. In a race it is not: if the first laboratory to reach a capability keeps its lead, a team that waits for a pilot can lose the market to one that did not, the logic of preemption in Fudenberg and Tirole (1985). Proposition~D2 solves for the critical pilot duration $\tau^*(\Delta, r, n)$.
 
-\vspace{4pt}\noindent\emph{When money makes winners.} Quality is fixed in the model: funding reveals which teams are good but does not make them better. In artificial intelligence it may also do the second. More compute produces better models, better models attract users, and users supply data that improves the models further, a loop of increasing returns (Arthur, 1989; Farboodi et al., 2019) and preferential attachment (Barab\'{a}si and Albert, 1999). If funding makes winners, the SF consensus becomes partly self-fulfilling, and the market cannot easily learn whether it was right, because the laboratories it backs win in part because it backed them. The information problem then does not correct itself over time.
+\vspace{4pt}\noindent\emph{When money makes winners.} Quality is fixed in the model: funding reveals which teams are good but does not make them better. In artificial intelligence it may also do the second. More compute produces better models, better models attract users, and users supply data that improves the models further, a loop of increasing returns (Arthur, 1989; Farboodi et al., 2019) and preferential attachment (Barab\'{a}si and Albert, 1999). If funding makes winners, the SF consensus becomes partly self-fulfilling, and the market cannot easily learn whether it was right, because the laboratories it backs win in part because it backed them.
 
-\vspace{4pt}\noindent\emph{When the consensus is wrong.} The common error in the model is specific to each team and averages zero across teams, so the SF consensus misjudges individual teams but not the field as a whole. The beliefs that Schmidt (2025) describes are about the field: which kind of model drives progress and how soon. If they are wrong, every team in the favored category is overrated together, and in a winner-takes-most market the cost is no longer a noisier ranking but funding the wrong category altogether. Confident predictions of imminent breakthroughs are as old as artificial intelligence itself (Mitchell, 2021). A common error at the level of the category gives a value to investors outside the core, whose views differ, that the baseline team-specific model understates.
+\vspace{4pt}\noindent\emph{When the consensus is wrong.} The common error in the model is specific to each team and averages zero across teams, so the SF consensus misjudges individual teams but not the field as a whole. The beliefs that Schmidt (2025) describes are about the field: which kind of model drives progress and how soon. If they are wrong, every team in the favored category is overrated together, and in a winner-takes-most market the cost is no longer a noisier ranking but funding the wrong category altogether (Mitchell, 2021). A common error at the level of the category gives a value to investors outside the core, whose views differ, that the baseline team-specific model understates.
 
 % =============================================================================
 \jsec{VIII}{Conclusion}
@@ -1108,8 +1183,6 @@ The policy implication is narrow and testable. Public compute matters for the se
 
 % =============================================================================
 \clearpage
-% Native BibTeX Bibliography (compiled via references.bib + apalike.bst)
-% =============================================================================
 \nocite{*}
 {\small
 \setlength{\bibsep}{3.5pt}
@@ -1140,7 +1213,7 @@ q_j = \bar{q} + \sigma_q r Z_j + \sigma_q \sqrt{1 - r^2}\, U_j, \qquad r = \math
 with $U_j$ standard normal and independent of $Z$. Selecting the top $m$ teams by $\bar{s}_j$ selects the top $m$ by $Z_j$, and since $U$ is independent of $Z$ the expected average quality of the selected teams is $\bar{q} + \sigma_q r(\Pi)\Lambda_{m,M}$. Finally, $r(\Pi)$ is strictly increasing in $\Pi$, and $\Pi = \pi n_{\mathrm{eff}}(n, \rho)$ is increasing in $\pi$ and $n$ and, for $n > 1$, decreasing in $\rho$. \qedbox
 
 \proofblock{Winner-takes-most yardsticks}
-When the market funds the $m$ teams with the highest $\bar{s}_j$, the probability that the team with the highest $q_j$ is funded, and the expected quality of the best funded team, are non-decreasing in $\Pi$. Conditional on the judgments, the $q_j$ are independent normal with a common variance and with means increasing in $\bar{s}_j$. The probability that team $j$ is the best is increasing in its posterior mean, and the events that different teams are the best are disjoint, so funding the $m$ teams with the highest $\bar{s}_j$ maximizes the probability that the best team is funded. Replacing a funded team by an unfunded one with a higher posterior mean raises the expected maximum of the funded qualities, because the maximum is increasing in each argument and the posteriors are ordered by first-order stochastic dominance, so the same rule also maximizes the expected quality of the best funded team. A ranking of precision $\Pi' < \Pi$ is obtained from one of precision $\Pi$ by adding independent normal noise of variance $1/\Pi' - 1/\Pi$, so it is a garbling of it, and by Blackwell (1953) the value of an optimal decision cannot be higher under the garbled ranking. Both yardsticks are therefore non-decreasing in $\Pi$; Table~\ref{tab:wtm_yardsticks} shows by exact quadrature and Monte Carlo simulation that they rise strictly. \qedbox
+When the market funds the $m$ teams with the highest $\bar{s}_j$, the probability that the team with the highest $q_j$ is funded, and the expected quality of the best funded team, are non-decreasing in $\Pi$. Conditional on the judgments, the $q_j$ are independent normal with a common variance and with means increasing in $\bar{s}_j$. The probability that team $j$ is the best is increasing in its posterior mean, and the events that different teams are the best are disjoint, so funding the $m$ teams with the highest $\bar{s}_j$ maximizes the probability that the best team is funded. Replacing a funded team by an unfunded one with a higher posterior mean raises the expected maximum of the funded qualities, because the maximum is increasing in each argument and the posteriors are ordered by first-order stochastic dominance, so the same rule also maximizes the expected quality of the best funded team. A ranking of precision $\Pi' < \Pi$ is obtained from one of precision $\Pi$ by adding independent normal noise of variance $1/\Pi' - 1/\Pi$, so it is a garbling of it, and by Blackwell (1953) the value of an optimal decision cannot be higher under the garbled ranking. Both yardsticks are therefore non-decreasing in $\Pi$; Table~\ref{tab:wtm_yardsticks} shows by numerical quadrature and Monte Carlo simulation that they rise strictly. \qedbox
 
 \proofblock{Proof of Proposition 3}
 For $F > \kappa k_{\min}$, $d\ln n / d\ln F = -\alpha$ by Proposition~1, and
@@ -1213,17 +1286,17 @@ which is smaller than $1/(a + \phi)$ because $(n_c\phi + a)((n_c - 1)\phi + a) >
 \setcounter{table}{0}
 \renewcommand{\thetable}{B\Roman{table}}
 
-\noindent\textbf{Tail exponent.} Under~(\ref{eq:1}) with $\alpha > 1$, the Lorenz curve is $L(x) = 1 - (1 - x)^{1 - 1/\alpha}$, so the top fraction $p$ of allocators holds a share $p^{1 - 1/\alpha}$ of capital. Inverting, $\alpha = 1/[1 - \ln(\text{share})/\ln p]$. Two published moments give two estimates. In 2025, the ten largest of 585 US venture funds raised $32.9\%$ of commitments (NVCA, 2026): $p = 10/585$ and $\alpha = \AlphaNVCARound$ ($\AlphaNVCAExact$). In the first quarter of 2026, five firms raised $73.1\%$ of the commitments made to 172 funds (PitchBook and NVCA, 2026): $p = 5/172$ and $\alpha = \AlphaPitchBookRound$ ($\AlphaPitchBookExact$). Both moments describe fundraising flows rather than the stock of capital able to invest, and the 2026 moment counts firms rather than funds; the estimates are therefore indicative. The same yearbook reports that the top-ten share was $13\%$ in 2021 ($\alpha = \AlphaTwentyOne$), so the tail has fattened. The baseline uses $\alpha = 1.25$, and the text reports $1.1$ and $1.4$.
+\noindent\textbf{Tail exponent.} Under~(\ref{eq:1}) with $\alpha > 1$, the continuum Lorenz curve is $L(x) = 1 - (1 - x)^{1 - 1/\alpha}$, so the top fraction $p$ of allocators holds a share $p^{1 - 1/\alpha}$ of capital. Inverting, $\hat{\alpha}_{\mathrm{Lorenz}} = 1/[1 - \ln(\text{share})/\ln p]$. Two published moments give two continuum estimates. In 2025, the ten largest of 585 US venture funds raised $32.9\%$ of commitments (NVCA, 2026): $p = 10/585$ and $\hat{\alpha}_{\mathrm{Lorenz}} = \AlphaNVCARound$ ($\AlphaNVCAExact$; finite-sample median-unbiased $\tilde{\alpha}_{\mathrm{FS}} = \ExtAlphaFSNVCA$ with 95\% finite-sample bootstrap CI $[\ExtAlphaFSNVCACILo, \ExtAlphaFSNVCACIHi]$). In the first quarter of 2026, five firms raised $73.1\%$ of the commitments made to 172 funds (PitchBook and NVCA, 2026): $p = 5/172$ and $\hat{\alpha}_{\mathrm{Lorenz}} = \AlphaPitchBookRound$ ($\AlphaPitchBookExact$; fund-unit harmonization mapping five flagship firms to seven closed vehicles yields $\hat{\alpha}_{\mathrm{Lorenz}} = \ExtAlphaHarmSevenLorenz$ and $\tilde{\alpha}_{\mathrm{FS}} = \ExtAlphaHarmSevenFS$). Both moments describe fundraising flows rather than the stock of capital able to invest; the estimates are therefore indicative. The yearbook also reports that the top-ten share was $13\%$ in 2021 ($\hat{\alpha}_{\mathrm{Lorenz}} = \AlphaTwentyOneObsN$ across $N=730$ closed funds, or $\AlphaTwentyOne$ at fixed $N=585$), so the tail has fattened. The baseline uses $\alpha = 1.25$, and the text reports $1.1$ and $1.4$.
 
 \vspace{6pt}\noindent\textbf{Level.} The results on information depend on $N, \kappa$, and $k_{\min}$ only through $n(F)$, normalized by the number of allocators able to fund a \$100 million experiment, $n_{\mathrm{ref}}$. With $n(F) = n_{\mathrm{ref}}(F/100)^{-\alpha}$ in millions of dollars, the threshold is $F^* = 100\,(n_{\mathrm{ref}}\rho)^{1/\alpha}$. Table~\ref{tab:tableBI} reports it for $n_{\mathrm{ref}} \in \{50, 100, 200\}$.
 
-\vspace{6pt}\noindent\textbf{Information parameters.} The correlation of judgments is not observed. Sections~II and~III report $\rho \in \{0.05, 0.2, 0.5\}$. Sections~IV and~V use $\pi_p = 1$, which normalizes the precision of one kingmaker's diligence, and $\pi_y = 0.25$, so that background is a quarter as informative as diligence; with $r = 0$ this gives $\rho = \RhoAtRZero$, the baseline of Sections~II and~III, and with $r = 0.5$ it gives $\rho = \RhoAtRFive$, the upper value.
+\vspace{6pt}\noindent\textbf{Information parameters.} The correlation of judgments is not observed. Sections~II and~III report $\rho \in \{0.05, 0.2, 0.5\}$. Sections~IV and~V use $\pi_p = 1$, which normalizes the precision of one kingmaker's diligence, and $\pi_y = 0.25$, so that background is a quarter as informative as diligence; with $r = 0$ this gives $\rho = \RhoAtRZero$, and with $r = 0.5$ it gives $\rho = \RhoAtRFive$.
 
 \input{table_BI_thresholds.tex}
 
-\vspace{6pt}\noindent\textbf{Network parameters.} Section~VI uses a core of ten allocators, the order of magnitude of the five firms that raised $73.1\%$ of first-quarter 2026 commitments and the ten funds that raised a third of 2025 commitments, with $\rho_0 = 0.2$, the baseline correlation of Sections~II and~III, and $\phi = 0.3$, so that the correlation within the core is the upper value $0.5$. These values are illustrative; the comparison in Proposition~8(ii) does not depend on them.
+\vspace{6pt}\noindent\textbf{Network parameters.} Section~VI uses a core of ten allocators, the order of magnitude of the five firms that raised $73.1\%$ of first-quarter 2026 commitments and the ten funds that raised a third of 2025 commitments, with $\rho_0 = 0.2$ and $\phi = 0.3$, so that the correlation within the core is $0.5$. These values are illustrative; the comparison in Proposition~8(ii) does not depend on them.
 
-{\sloppy\vspace{6pt}\noindent\textbf{Replication.} Every number and figure in the paper is produced and verified automatically from \texttt{main.py} (and the modular \texttt{kingmaking/} Python package): \texttt{script0\_\allowbreak symbolic\_\allowbreak proofs.py} proves Equations~(1)--(20), Appendix~A, and Propositions~D1--D4 symbolically via SymPy; \texttt{script1\_\allowbreak propositions\_\allowbreak and\_\allowbreak calibration.py} verifies Propositions~1 to~6 and Section~VII benchmarks by exact quadrature, numerical differentiation, and Monte Carlo simulation and computes Tables~I and~BI; \texttt{script2\_\allowbreak figures\_\allowbreak 1\_\allowbreak to\_\allowbreak 4.py} draws Figures~1 to~4; \texttt{script3\_\allowbreak network\_\allowbreak and\_\allowbreak figure5.py} verifies Propositions~7 and~8 and the Section~VI Remark and draws Figure~5; \texttt{script5\_\allowbreak extensions\_\allowbreak networks\_\allowbreak empirical.py} executes the formalized Section~VII extensions, network topologies, Shapley attribution, and empirical bootstrap (Figures~6 to~9); and \texttt{script4\_\allowbreak generate\_\allowbreak pdf.py} populates and compiles this manuscript via \texttt{pdflatex} and \texttt{bibtex}.\par}
+{\sloppy\vspace{6pt}\noindent\textbf{Replication.} Every number and figure in the paper is produced and verified automatically from \texttt{main.py} (supporting immutable \texttt{--mode replicate} and custom \texttt{--mode scenario} execution across the \texttt{kingmaking/} Python package): \texttt{script0\_\allowbreak symbolic\_\allowbreak proofs.py} verifies Equations~(1)--(20), Appendix~A identities, and Propositions~D1--D4 symbolically via SymPy; \texttt{script1\_\allowbreak propositions\_\allowbreak and\_\allowbreak calibration.py} verifies Propositions~1 to~6 and Section~VII benchmarks by numerical quadrature, finite differences, and Monte Carlo simulation and computes Tables~I and~BI; \texttt{script2\_\allowbreak figures\_\allowbreak 1\_\allowbreak to\_\allowbreak 4.py} draws Figures~1 to~4; \texttt{script3\_\allowbreak network\_\allowbreak and\_\allowbreak figure5.py} verifies Propositions~7 and~8 and the Section~VI Remark and draws Figure~5; \texttt{script5\_\allowbreak extensions\_\allowbreak networks\_\allowbreak empirical.py} executes the formalized Section~VII extensions, network topologies, Shapley attribution, and empirical estimators (Figures~6 to~9); and \texttt{script4\_\allowbreak generate\_\allowbreak pdf.py} populates and compiles this manuscript via \texttt{pdflatex} and \texttt{bibtex}.\par}
 
 % =============================================================================
 \clearpage
@@ -1232,7 +1305,7 @@ which is smaller than $1/(a + \phi)$ because $(n_c\phi + a)((n_c - 1)\phi + a) >
 \setcounter{table}{0}
 \renewcommand{\thetable}{C\Roman{table}}
 
-\noindent Every symbolic proof identity (via SymPy \texttt{v\SymPyVersion}), exact Gaussian/order-statistic quadrature benchmark, finite-difference derivative check, Section~VII extension simulation, and Monte Carlo experiment ($100{,}000$--$200{,}000$ trials) is summarized in Tables~\ref{tab:wtm_yardsticks}--\ref{tab:master_audit}.
+\noindent Every symbolic identity (via SymPy \texttt{v\SymPyVersion}), multi-order numerical Gaussian/order-statistic quadrature benchmark, finite-difference derivative check, Section~VII extension simulation, and batched Monte Carlo experiment ($40{,}000$--$120{,}000$ trials, verified under both standard and \texttt{python -O} execution) is summarized in Tables~\ref{tab:wtm_yardsticks}--\ref{tab:master_audit}.
 
 \input{table_wtm_yardsticks.tex}
 \input{table_section4_wtm.tex}
@@ -1242,21 +1315,21 @@ which is smaller than $1/(a + \phi)$ because $(n_c\phi + a)((n_c - 1)\phi + a) >
 
 % =============================================================================
 \clearpage
-\junnumsec{Appendix D. Formalized Extensions, Network Topologies \& Empirical Uncertainty}
+\junnumsec{Appendix D. Formalized Extensions, Network Topologies \& Empirical Calibration}
 % =============================================================================
 \setcounter{table}{0}
 \renewcommand{\thetable}{D\Roman{table}}
 
-\noindent This appendix formalizes the four open theoretical exercises in Section~VII (Propositions~D1--D4, verified symbolically in SymPy \texttt{v\SymPyVersion}), generalizes Section~VI across realistic co-investment network topologies and exact \citet{Shapley1953} attribution, and quantifies empirical parameter uncertainty across 2015--2026 NVCA fundraising vintages and \ExtDealsCount{} observed frontier AI rounds.
+\noindent This appendix formalizes the four open theoretical exercises in Section~VII (Propositions~D1--D4), generalizes Section~VI across realistic co-investment network topologies and \citet{Shapley1953} attribution, and separates observed NVCA/PitchBook finite-sample Pareto estimates from frontier calibration sensitivity ranges across \ExtDealsCount{} observed frontier AI rounds.
 
 \jsubsec{A}{Equilibrium Pre-Product Prices and Speed-Evidence Preemption}
 
 \prophead{D1}{Common-value pre-product auction prices}
-Let $n = n(F) \ge 2$ symmetric kingmakers compete in a second-price common-value auction \citep{MilgromWeber1982} for pre-product team $j$ after observing public background $y_j = q_j + \zeta_j$ and private diligence $d_{ij} = q_j + \xi_{ij}$. The unique symmetric equilibrium bid is $b^*(y_j, x; n) = \mathbb{E}[q_j \mid y_j, d_{ij}=x, \max_{k\ne i} d_{kj}=x]$, which at $n=2$ equals $(\pi_q\bar{q} + \pi_y y_j + 2\pi_p x)/(\pi_q + \pi_y + 2\pi_p)$ and for $n > 2$ exhibits positive winner's-curse shading. Under resale weight $r \in [0, 1)$, the share of non-fundamental clearing-price variance driven by public background $y_j$ is
+Let $n = n(F) \ge 2$ symmetric kingmakers compete in a second-price common-value auction for pre-product team $j$ after observing public background $y_j = q_j + \zeta_j$ and private diligence $d_{ij} = q_j + \xi_{ij}$. By \citet[Theorem~6]{MilgromWeber1982} under affiliated Gaussian signals, the symmetric equilibrium bid is $b^*(y_j, x; n) = \mathbb{E}[q_j \mid y_j, d_{ij}=x, \max_{k\ne i} d_{kj}=x]$, which at $n=2$ admits the SymPy-verified closed form $(\pi_q\bar{q} + \pi_y y_j + 2\pi_p x)/(\pi_q + \pi_y + 2\pi_p)$ and for $n > 2$ is evaluated via Gauss--Hermite quadrature, exhibiting positive winner's-curse shading. Under resale weight $r \in [0, 1)$, the share of non-fundamental clearing-price variance driven by public background $y_j$ is
 \begin{equation}\label{eq:17}
 S_{\mathrm{bg}}(n, r) = \frac{\rho(r)}{\rho(r) + \sigma_{(n-1:n)}^2 \big(1 - \rho(r)\big)},
 \end{equation}
-where $\sigma_{(n-1:n)}^2 = \mathrm{Var}(Z_{(n-1:n)})$ for standard normal order statistics, and $\partial S_{\mathrm{bg}} / \partial r > 0$.
+where $\sigma_{(n-1:n)}^2 = \mathrm{Var}(Z_{(n-1:n)})$ denotes the second-order-statistic variance of $n$ independent standard normal draws, satisfying $\partial S_{\mathrm{bg}} / \partial r > 0$ and $\partial S_{\mathrm{bg}} / \partial \sigma_{(n-1:n)}^2 < 0$.
 \propend
 
 \prophead{D2}{Speed versus evidence preemption threshold}
@@ -1267,7 +1340,7 @@ Suppose running a pilot of precision gain $\Delta > 0$ delays commitment by $\ta
 with $\partial\tau^*/\partial\Delta > 0$, $\partial\tau^*/\partial\lambda_{\mathrm{race}} < 0$, and $\lim_{r \to 1^-} \tau^*(\Delta, r, n) = 0$.
 \propend
 
-Figure~\ref{fig:fig6} plots both results: as $F$ rises from \$100m to \$2.5bn, marginal public-background pass-through in $b^*(y_j, x; n)$ rises from \ExtAucPassLow\% to \ExtAucPassHigh\% (while $S_{\mathrm{bg}}$ at $F=\$1\text{bn}$ reaches \ExtAucBgRZeroOneBn\% at $r=0$ and \ExtAucBgRFiveOneBn\% at $r=0.5$), and at $\Delta/\pi_p = +50\%$ ($\lambda_{\mathrm{race}} = 0.25/\text{yr}$), $\tau^*$ equals \ExtTauFiftyRZero{} months at $r=0$ (\ExtTauFiftyRFive{} months at $r=0.5$) and collapses to zero as $r \to 1$.
+Figure~\ref{fig:fig6} plots both results: as $F$ rises across the frontier domain, marginal public-background pass-through in $b^*(y_j, x; n)$ rises from \ExtAucPassLow\% to \ExtAucPassHigh\% (while $S_{\mathrm{bg}}$ at $F=\$1\text{bn}$ reaches \ExtAucBgRZeroOneBn\% at $r=0$ and \ExtAucBgRFiveOneBn\% at $r=0.5$), and at $\Delta/\pi_p = +50\%$ ($\lambda_{\mathrm{race}} = 0.25/\text{yr}$), $\tau^*$ equals \ExtTauFiftyRZero{} months at $r=0$ (\ExtTauFiftyRFive{} months at $r=0.5$) and collapses to zero as $r \to 1$.
 
 \begin{figure}[htbp]
 \centering
@@ -1279,11 +1352,11 @@ Figure~\ref{fig:fig6} plots both results: as $F$ rises from \$100m to \$2.5bn, m
 \jsubsec{B}{Dynamic Entrepreneurial Spawning and Staged Real Options}
 
 \prophead{D3}{Dynamic entrepreneurial spawning steady state}
-Under multi-cohort entrepreneurial spawning \citep{GompersLernerScharfstein2005} with background precision law $\pi_{y,t+1} = (1 - \delta_y)\pi_{y,t} + \eta_{\mathrm{spawn}}\,\omega(\pi_{y,t}, r)\,\Pi(n; \pi_{y,t}, \pi_p, r)$, the feedback product simplifies to $n\pi_{y,t}(\pi_{y,t} + u\pi_p)/(n\pi_{y,t} + u^2\pi_p)$ ($u = 1 - r$). Whenever $(1 - r)/n < \eta_{\mathrm{spawn}}/\delta_y < 1$, there exists a unique globally stable interior steady state
+Under multi-cohort entrepreneurial spawning \citep{GompersLernerScharfstein2005} with background precision transition map $T(\pi_y) = (1 - \delta_y)\pi_y + \eta_{\mathrm{spawn}}\,\omega(\pi_y, r)\,\Pi(n; \pi_y, \pi_p, r)$ ($\delta_y \in (0, 1)$), the feedback product simplifies to $H(\pi_y) = n\pi_y(\pi_y + u\pi_p)/(n\pi_y + u^2\pi_p)$ ($u = 1 - r$). Whenever $(1 - r)/n < \eta_{\mathrm{spawn}}/\delta_y < 1$, SymPy verifies $T'(\pi_y) > 0$, strict concavity $T''(\pi_y) < 0$, and $0 < T'(\pi_y^*) < 1$, establishing global monotone convergence from every $\pi_{y,0} > 0$ to the unique interior steady state
 \begin{equation}\label{eq:19}
 \pi_y^* = \frac{(1 - r)\pi_p\big(\eta_{\mathrm{spawn}} n - \delta_y(1 - r)\big)}{n(\delta_y - \eta_{\mathrm{spawn}})} > 0,
 \end{equation}
-along which $\rho_t \to \rho^* = \ExtSpawnRhoStar$ rises endogenously even at $r = 0$ ($\pi_y^* = \ExtSpawnPiStar$ in Figure~\ref{fig:fig7}a).
+along which $\rho_t \to \rho^* = \ExtSpawnRhoStar$ rises endogenously ($\pi_y^* = \ExtSpawnPiStar$ in Figure~\ref{fig:fig7}a).
 \propend
 
 \prophead{D4}{Staged pilot-to-scale real options}
@@ -1301,8 +1374,8 @@ satisfying $\partial P_{\mathrm{abandon}}/\partial K_{\mathrm{scale}} = \Phi((K_
 \label{fig:fig7}
 \end{figure}
 
-\jsubsec{C}{Generalized Co-Investment Topologies, Shapley Attribution, and Empirical Uncertainty}
-Figure~\ref{fig:fig8} and Tables~\ref{tab:topologies}--\ref{tab:shapley} extend Section~VI to multi-community VC cliques \citep{BubnaDasPrabhala2020}, scale-free graphs \citep{BarabasiAlbert1999}, and strategic cloud hub-and-spoke networks \citep{FTC2025}, comparing exact $2^{12}$ Shapley values $\psi_i^{\mathrm{Shapley}}$ against marginal losses $\Delta_i$ and tracking category-bias fragility (where preserving $50\%$ peripheral syndicate participation raises winner discovery at $F=\$1\text{bn}$ from \ExtCatBiasedOneBn\% to \ExtCatOutsiderOneBn\%). Figure~\ref{fig:fig9} and Table~\ref{tab:nvca_boot} report 2015--2026 NVCA bootstrap confidence intervals: frontier $\alpha$ spans $[\ExtAlphaCILo, \ExtAlphaCIHi]$ (95\% CI), placing $F^*$ at \$\ExtFStarPointM m (95\% CI: [\$\ExtFStarCILoM m, \$\ExtFStarCIHiM m]) across \ExtDealsCount{} pre-product rounds (median valuation-to-round multiple $\ExtDealsMedianMult\times$).
+\jsubsec{C}{Generalized Co-Investment Topologies, Shapley Attribution, and Empirical Calibration}
+Figure~\ref{fig:fig8} and Tables~\ref{tab:topologies}--\ref{tab:shapley} extend Section~VI to multi-community VC cliques \citep{BubnaDasPrabhala2020}, scale-free graphs \citep{BarabasiAlbert1999}, and strategic cloud hub-and-spoke networks \citep{FTC2025}, comparing exact $2^{12}$ Shapley values $\psi_i^{\mathrm{Shapley}}$ against marginal losses $\Delta_i$ (and benchmarking the border-Schur permutation solver to \ExtShapleyPermErrTwelve\% max relative error at $n=12$ and \ExtShapleyPermErrThirteen\% at $n=13$) while tracking category-bias fragility (where preserving $50\%$ peripheral syndicate participation raises winner discovery at $F=\$1\text{bn}$ from \ExtCatBiasedOneBn\% to \ExtCatOutsiderOneBn\%). Figure~\ref{fig:fig9} and Table~\ref{tab:nvca_boot} visually and statistically separate observed published NVCA/PitchBook moments (with unshifted finite-sample median-unbiased 95\% bootstrap confidence intervals) from synthetic calibrated historical benchmarks, while evaluating the frontier calibration sensitivity range $\alpha \in [\ExtAlphaSensLo, \ExtAlphaSensHi]$ around $F^* = \$\ExtFStarPointM\text{m}$ (sensitivity range $[\$\ExtFStarSensLoM\text{m}, \$\ExtFStarSensHiM\text{m}]$) across \ExtDealsCount{} pre-product rounds (median valuation-to-round multiple $\ExtDealsMedianMult\times$).
 
 \begin{figure}[htbp]
 \centering
@@ -1317,7 +1390,7 @@ Figure~\ref{fig:fig8} and Tables~\ref{tab:topologies}--\ref{tab:shapley} extend 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.96\textwidth]{../figure9_empirical_nvca_and_deals.pdf}
-\caption{Secular Venture Tail-Fattening (2015--2026) and Observed Frontier AI Pre-Product Rounds}
+\caption{Observed NVCA Moments vs.\ Calibrated Historical Benchmarks and Frontier AI Pre-Product Rounds}
 \label{fig:fig9}
 \end{figure}
 
@@ -1327,20 +1400,28 @@ Figure~\ref{fig:fig8} and Tables~\ref{tab:topologies}--\ref{tab:shapley} extend 
 """
 
 
-def generate_fallback_matplotlib_pdf(res):
-    """Pure-Python Matplotlib PdfPages fallback if no LaTeX distribution is available."""
+def generate_fallback_matplotlib_pdf(res: dict) -> None:
+    """Pure-Python Matplotlib PdfPages fallback when pdflatex or bibtex is unavailable or fallback is forced."""
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
 
+    cfg = res["active_config"]
+    mode = res.get("mode", "replicate")
     with PdfPages(FINAL_PDF_PATH) as pdf:
         fig, ax = plt.subplots(figsize=(8.5, 11))
         ax.axis("off")
         p3 = res["prop3_and_cor1"]
         p4 = res["prop4_and_sec4"]
         p8 = res["prop8_peeling"]
+        bnd = res["formalized_extensions"]["frontier_sensitivity_bands"]
         summary_text = (
-            "Kingmaking Replication Report (Pure-Python Fallback)\n\n"
-            f"Baseline Threshold F*: ${p3['F_star_baseline_millions']:,.2f}m\n"
+            f"Kingmaking Replication Report (Pure-Python Fallback | Mode: {mode.upper()})\n\n"
+            f"Active Config: alpha={cfg['alpha']}, rho={cfg['rho']}, phi={cfg['phi']}, "
+            f"n_ref={cfg['n_ref']}, pi_y={cfg['pi_y']}, pi_p={cfg['pi_p']}, "
+            f"r_risk={cfg['r_risk']}, pilot_boost={cfg['pilot_boost']}\n\n"
+            f"Active Threshold F*: ${p3['F_star_active_millions']:,.2f}m "
+            f"(Sensitivity Range: ${bnd['F_star_sensitivity_range_m'][0]:,.0f}m - "
+            f"${bnd['F_star_sensitivity_range_m'][1]:,.0f}m)\n"
             f"Winner Unfunded (r=0 / Eff / r=0.5): "
             f"{p4['winner_unfunded_exact_pct']['r=0.0_avg_val']:.2f}% / "
             f"{p4['winner_unfunded_exact_pct']['efficient_pool']:.2f}% / "
@@ -1348,11 +1429,15 @@ def generate_fallback_matplotlib_pdf(res):
             f"Network n_eff at Core Threshold (${p8['F_core_only_millions']:.2f}m): "
             f"{p8['neff_at_Fcore_network']:.2f} vs {p8['neff_at_Fcore_homog']:.2f} homogeneous\n"
         )
-        ax.text(0.08, 0.92, summary_text, va="top", ha="left", fontsize=11, family="serif")
+        ax.text(0.07, 0.92, summary_text, va="top", ha="left", fontsize=10.5, family="serif")
         pdf.savefig(fig)
         plt.close(fig)
         for fig_idx in range(1, 10):
-            matches = [fn for fn in sorted(os.listdir(OUTPUT_DIR)) if fn.startswith(f"figure{fig_idx}_") and fn.endswith(".png")]
+            matches = [
+                fn
+                for fn in sorted(os.listdir(OUTPUT_DIR))
+                if fn.startswith(f"figure{fig_idx}_") and fn.endswith(".png")
+            ]
             for fn in matches:
                 img = plt.imread(os.path.join(OUTPUT_DIR, fn))
                 f_page, ax_img = plt.subplots(figsize=(11, 8.5))
@@ -1364,19 +1449,27 @@ def generate_fallback_matplotlib_pdf(res):
 
 
 def build_simulator_html(res: dict, template_path: str) -> str:
-    """Injects live replication_results.json data into simulator_template.html."""
+    """Injects HTML-safe JSON manifest into simulator_template.html, requiring exact single marker match."""
     with open(template_path, "r", encoding="utf-8") as tf:
         tpl = tf.read()
-    ext = res.get("formalized_extensions", {})
-    net_top = ext.get("network_topologies", {})
-    sf_curve = []
-    if net_top:
-        fg = net_top.get("F_grid", [])
-        sfc = net_top.get("curves", {}).get("Scale-Free Graph (Barabasi-Albert)", [])
-        sf_curve = [[round(float(x), 2), round(float(y), 4)] for x, y in zip(fg[::2], sfc[::2])]
+
+    marker_pattern = r"/\*__MANIFEST_START__\*/[\s\S]*?/\*__MANIFEST_END__\*/"
+    matches = re.findall(marker_pattern, tpl)
+    require(
+        len(matches) == 1,
+        f"Expected exactly 1 /*__MANIFEST_START__*/.../*__MANIFEST_END__*/ block in {template_path}, found {len(matches)}.",
+    )
+
+    ext = res["formalized_extensions"]
+    net_top = ext["network_topologies"]
+    fg = net_top["F_grid"]
+    sfc = net_top["curves"]["Scale-Free Graph (Barabasi-Albert)"]
+    sf_curve = [[round(float(x), 2), round(float(y), 4)] for x, y in zip(fg[::2], sfc[::2])]
 
     compact = {
-        "sympy_version": res.get("symbolic_proofs", {}).get("sympy_version", "1.14"),
+        "mode": res.get("mode", "replicate"),
+        "active_config": res["active_config"],
+        "sympy_version": res["symbolic_proofs"]["sympy_version"],
         "pareto_and_prop1": res["pareto_and_prop1"],
         "lemma1_and_rules": res["lemma1_and_rules"],
         "prop2_and_wtm": res["prop2_and_wtm"],
@@ -1387,42 +1480,28 @@ def build_simulator_html(res: dict, template_path: str) -> str:
         "prop7_network": res["prop7_network"],
         "prop8_peeling": res["prop8_peeling"],
         "section6_remark": res["section6_remark"],
-        "shapley_attribution": ext.get("shapley_attribution", {}),
-        "topology_summary": net_top.get("summary_records", []),
+        "shapley_attribution": ext["shapley_attribution"],
+        "topology_summary": net_top["summary_records"],
         "scale_free_curve": sf_curve,
-        "nvca_bootstrap_records": ext.get("nvca_bootstrap_records", []),
-        "empirical_deals_records": ext.get("empirical_deals_records", []),
-        "frontier_uncertainty_bands": {
-            "alpha_frontier_ci95": ext.get("frontier_uncertainty_bands", {}).get("alpha_frontier_ci95", [1.11, 1.48]),
-            "F_star_rho02_point_m": ext.get("frontier_uncertainty_bands", {}).get("F_star_rho02_point_m", 1098.56),
-            "F_star_rho02_ci95_m": ext.get("frontier_uncertainty_bands", {}).get("F_star_rho02_ci95_m", [603.0, 1608.0]),
-        },
+        "nvca_bootstrap_records": ext["nvca_bootstrap_records"],
+        "empirical_deals_records": ext["empirical_deals_records"],
+        "frontier_sensitivity_bands": ext["frontier_sensitivity_bands"],
     }
-    json_blob = json.dumps(compact, separators=(",", ":"))
+    json_blob = html_safe_json_dumps(compact)
     replacement = f"/*__MANIFEST_START__*/{json_blob}/*__MANIFEST_END__*/"
-    return re.sub(
-        r"/\*__MANIFEST_START__\*/[\s\S]*?/\*__MANIFEST_END__\*/",
-        lambda _: replacement,
-        tpl,
-        count=1,
-    )
+    return re.sub(marker_pattern, lambda _: replacement, tpl, count=1)
 
 
-def main():
-    if not os.path.isfile(RESULTS_JSON_PATH):
-        raise FileNotFoundError(
-            f"Missing {RESULTS_JSON_PATH}. Run script0, script1, and script3 before script4_generate_pdf.py."
-        )
-    with open(RESULTS_JSON_PATH, "r", encoding="utf-8") as f:
-        res = json.load(f)
+def main() -> None:
+    res = load_results_manifest(RESULTS_JSON_PATH)
 
     os.makedirs(LATEX_DIR, exist_ok=True)
     export_all_readme_diagrams(os.path.join(OUTPUT_DIR, "diagrams"))
     sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
-    if os.path.isfile(sim_tpl):
-        rendered_sim = build_simulator_html(res, sim_tpl)
-        with open(os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"), "w", encoding="utf-8") as sf:
-            sf.write(rendered_sim)
+    require(os.path.isfile(sim_tpl), f"Simulator template missing at {sim_tpl}.")
+    rendered_sim = build_simulator_html(res, sim_tpl)
+    with open(os.path.join(OUTPUT_DIR, "kingmaking_simulator.html"), "w", encoding="utf-8") as sf:
+        sf.write(rendered_sim)
 
     artifacts = {
         "references.bib": build_references_bib(),
@@ -1445,32 +1524,33 @@ def main():
 
     pdflatex_bin = find_pdflatex()
     bibtex_bin = find_bibtex()
-    if pdflatex_bin:
+    force_fallback = os.environ.get("KINGMAKING_FORCE_PDF_FALLBACK", "").strip() == "1"
+
+    # Require BOTH pdflatex and bibtex (and no forced fallback) for native LaTeX compilation
+    if pdflatex_bin and bibtex_bin and not force_fallback:
         cmd_latex = [
             pdflatex_bin,
             "-interaction=nonstopmode",
             "-halt-on-error",
             "Kingmaking_Replication_Report.tex",
         ]
-        # Pass 1: pdflatex generates .aux with \citation{*}
         proc1 = subprocess.run(cmd_latex, cwd=LATEX_DIR, capture_output=True, text=True)
         if proc1.returncode != 0:
             print(proc1.stdout[-3000:])
             print(proc1.stderr[-1500:])
             raise RuntimeError(f"pdflatex failed on pass 1 (exit {proc1.returncode})")
 
-        # BibTeX pass: compiles references.bib -> Kingmaking_Replication_Report.bbl
-        if bibtex_bin:
-            proc_bib = subprocess.run(
-                [bibtex_bin, "Kingmaking_Replication_Report"],
-                cwd=LATEX_DIR, capture_output=True, text=True,
-            )
-            if proc_bib.returncode != 0:
-                print(proc_bib.stdout)
-                print(proc_bib.stderr)
-                raise RuntimeError(f"bibtex failed (exit {proc_bib.returncode})")
+        proc_bib = subprocess.run(
+            [bibtex_bin, "Kingmaking_Replication_Report"],
+            cwd=LATEX_DIR,
+            capture_output=True,
+            text=True,
+        )
+        if proc_bib.returncode != 0:
+            print(proc_bib.stdout)
+            print(proc_bib.stderr)
+            raise RuntimeError(f"bibtex failed (exit {proc_bib.returncode})")
 
-        # Passes 2 & 3: resolve bibliography citations and cross-references
         for pass_num in (2, 3):
             proc = subprocess.run(cmd_latex, cwd=LATEX_DIR, capture_output=True, text=True)
             if proc.returncode != 0:
@@ -1480,10 +1560,26 @@ def main():
 
         compiled_pdf = os.path.join(LATEX_DIR, "Kingmaking_Replication_Report.pdf")
         shutil.copy2(compiled_pdf, FINAL_PDF_PATH)
+        pdf_build_mode = "latex"
         print(f"Compiled complete journal-formatted LaTeX + BibTeX PDF -> {FINAL_PDF_PATH}")
     else:
         generate_fallback_matplotlib_pdf(res)
-        print(f"pdflatex not found; generated fallback PDF -> {FINAL_PDF_PATH}")
+        pdf_build_mode = "fallback"
+        reason = (
+            "KINGMAKING_FORCE_PDF_FALLBACK=1"
+            if force_fallback
+            else f"pdflatex={bool(pdflatex_bin)}, bibtex={bool(bibtex_bin)}"
+        )
+        print(f"Using pure-Python Matplotlib fallback PDF ({reason}) -> {FINAL_PDF_PATH}")
+
+    save_results_manifest({
+        "build_metadata": {
+            "pdf_build_mode": pdf_build_mode,
+            "pdflatex_available": bool(pdflatex_bin),
+            "bibtex_available": bool(bibtex_bin),
+            "force_pdf_fallback": force_fallback,
+        }
+    })
 
 
 if __name__ == "__main__":

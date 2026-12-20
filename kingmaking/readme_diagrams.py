@@ -150,13 +150,13 @@ def build_pipeline_process_flow_svg() -> str:
     p.append(_card(
         34, 98, 318, 80, "#0f172a", "#f8fafc",
         "ENTRY POINT", "python3 main.py  (or run_all.py)",
-        ["Parses CLI flags (--alpha, --rho, --phi, --r-risk, ...)", "Single-command 7-stage master pipeline (~67s)"],
+        ["Modes: --mode replicate | --mode scenario", "Single-command 7-stage master pipeline (~70s)"],
         title_mono=True,
     ))
     p.append(_card(
         391, 98, 318, 80, "#4338ca", "#eef2ff",
-        "CLEAN BUILD PREP", "prepare_clean_build() & Config",
-        ["Purges stale JSON, .aux/.bbl/.log & old PDF/HTML", "Exports KINGMAKING_CONFIG_JSON to all stages"],
+        "CLEAN BUILD PREP", "Config Validation & Clean Build",
+        ["Validates bounds/mode before purging old outputs", "Exports KINGMAKING_CONFIG_JSON to all stages"],
         title_mono=False,
     ))
     p.append(_card(
@@ -182,7 +182,7 @@ def build_pipeline_process_flow_svg() -> str:
     p.append(_card(
         748, 214, 318, 94, "#0284c7", "#f0f9ff",
         "STAGE 3 · CORE FIGURES", "script2_figures_1_to_4.py",
-        ["Renders vector Type-42 PDF & PNG Figures 1-4", "Overlays frontier AI deals & 95% bootstrap CIs"],
+        ["Renders vector Type-42 PDF & PNG Figures 1-4", "Overlays frontier AI deals & sensitivity bands"],
         title_mono=True,
     ))
 
@@ -199,13 +199,13 @@ def build_pipeline_process_flow_svg() -> str:
     p.append(_card(
         394, 350, 312, 90, "#d97706", "#fffbeb",
         "SHARED STATE BUS", "outputs/replication_results.json",
-        ["Atomic JSON merge via save_results_manifest()", "Single source of truth for PDF macros & HTML"],
+        ["Lock-safe atomic os.replace JSON manifest bus", "Single source of truth for PDF macros & HTML"],
         title_mono=True,
     ))
     p.append(_card(
         748, 348, 318, 94, "#9333ea", "#faf5ff",
         "STAGE 5 · EXTENSIONS & SHAPLEY", "script5_extensions_networks_empirical.py",
-        ["Props D1-D4, 4 network graphs & exact 2^12 Shapley", "B=2,000 NVCA bootstrap, Figures 6-9 & Table D CSVs"],
+        ["Props D1-D4, 4 network graphs & exact/perm Shapley", "Finite-sample NVCA CIs, Figures 6-9 & Table D CSVs"],
         title_mono=True,
     ))
 
@@ -234,8 +234,8 @@ def build_pipeline_process_flow_svg() -> str:
         130, 626, 840, 94, "#008B65", "#ecfdf5",
         "STAGE 7 · AUTOMATED VERIFICATION & FRESHNESS AUDIT", "test_replication.py  +  verify_final_artifacts()",
         [
-            "8 unittest suites: re-verifies SymPy proofs, Table I/BI cell parity, 2,500 randomized property-based parameter draws, SPD matrices & Shapley sum",
-            "Inspects compiled 31-page PDF via PyMuPDF (zero '??' citations, Eqs. 1-20, Figs. 1-9) and confirms fresh build mtime across all 21 deliverables",
+            "12 unittest suites: SymPy proofs, AST zero-assert check, 2,500 property draws, forced Shapley & finite-sample CIs",
+            "Inspects compiled PDF via PyMuPDF (zero '??' citations, Eqs. 1-20, Figs. 1-9) & verifies PDF+PNG freshness",
         ],
         title_mono=True,
     ))
@@ -296,7 +296,7 @@ def build_architecture_tiers_svg() -> str:
         "Backward-compatible CLI alias forwarding to main.py",
     ], title_mono=True))
     p.append(_card(748, 100, 312, 70, "#008B65", "#ffffff", "", "test_replication.py", [
-        "8 unittest suites + 2,500-draw property-based tests",
+        "12 unittest suites + python -O & property grid",
     ], title_mono=True))
     p.append(_poly_arrow([(394, 135), (353, 135)], "#4338ca"))
 
@@ -314,7 +314,7 @@ def build_architecture_tiers_svg() -> str:
     t2_cards = [
         ("script0_symbolic", "SymPy Proofs (Eqs 1-20)", "#7c3aed"),
         ("script1_props_cal", "Props 1-6, Quad & Tables", "#0072B2"),
-        ("script2_figs_1_4", "Vector Figures 1-4 & CIs", "#0284c7"),
+        ("script2_figs_1_4", "Vector Figures 1-4 & Bands", "#0284c7"),
         ("script3_net_fig5", "Props 7-8 & Figure 5", "#0d9488"),
         ("script5_extensions", "D1-D4, Shapley, Figs 6-9", "#9333ea"),
         ("script4_gen_pdf", "BibTeX PDF & Simulator", "#D55E00"),
@@ -342,7 +342,7 @@ def build_architecture_tiers_svg() -> str:
         ("kingmaking/extensions.py", "Auctions, Race, Spawn, Put", "#9333ea"),
     ]
     row_b = [
-        ("kingmaking/empirical.py", "Deal Audit & 2k Bootstrap", "#059669"),
+        ("kingmaking/empirical.py", "Deal Audit & FS Pareto CIs", "#059669"),
         ("kingmaking/plotting.py", "STIX Math & Type-42 PDF", "#0369a1"),
         ("kingmaking/bibtex_db.py", "52-Entry BibTeX Builder", "#b45309"),
         ("simulator_template.html", "17-Chart / 11-Table UI", "#D55E00"),
@@ -413,7 +413,7 @@ def build_code_to_pdf_sequence_svg() -> str:
     # Sequence messages: (step_num, x1, x2, y, color_key, label, dashed)
     msgs = [
         (1, 104, 282, 174, "violet", "Execute SymPy proofs, quadrature, network & bootstrap solvers", False),
-        (2, 282, 638, 207, "amber", "save_results_manifest(partial_dict)  [atomic read-merge-write]", False),
+        (2, 282, 638, 207, "amber", "save_results_manifest(partial_dict)  [flock + atomic os.replace]", False),
         (3, 104, 460, 240, "teal", "Render publication Figures 1-9 with STIX math & deal overlays", False),
         (4, 460, 816, 272, "teal", "Write Type-42 vector PDFs & PNGs  (outputs/figure1..9.pdf)", True),
 

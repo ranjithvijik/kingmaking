@@ -10,7 +10,8 @@ __pycache__/
 venv/
 .env
 
-# LaTeX build scratch files (keep .tex, .bib, .bbl, and top-level outputs/*.pdf)
+# LaTeX build scratch files & advisory lockfiles (keep .tex, .bib, .bbl, and top-level outputs/*.pdf)
+outputs/*.lock
 outputs/latex/*.aux
 outputs/latex/*.log
 outputs/latex/*.out

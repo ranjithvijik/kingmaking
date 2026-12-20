@@ -39,9 +39,9 @@ Once $F$ crosses the critical threshold $F^*(\alpha, \rho)$, every 1% rise in co
    - **Dynamic Entrepreneurial Spawning (`Proposition D3`):** Multi-cohort pedigree recursion $\pi_{y,t+1}$ converging to closed-form steady state $\pi_y^*$ alongside $+1\sigma_q$ compute-boost self-fulfilling effects.
    - **Staged Pilot-to-Scale Real Options (`Proposition D4`):** Exact Bachelier abandonment put option decomposition comparing staged $\psi F + (1-\psi)F$ financing against upfront $F$ commitment.
 3. **Generalized Co-Investment Topologies, Shapley Attribution & Category Bias (`Figure 8`, `Tables DI–DII`):**
-   - Evaluates 100-allocator peeling across **Core-Periphery**, **Bubna–Das–Prabhala Multi-Community Cliques**, **Barabási–Albert Scale-Free Graphs**, and **FTC Strategic Cloud Hub-and-Spoke Networks**, comparing exact $2^{12}$ / incremental-Schur permutation **Shapley values** $\psi_i^{\mathrm{Shapley}}$ against marginal removal loss $\Delta_i = g_i^2/[R^{-1}]_{ii}$ (`Equation 16`).
-4. **Empirical Calibration & Bootstrap Uncertainty (`Figure 9`, `Table DIII`):**
-   - Overlays 16 landmark 2023–2025 frontier pre-product AI rounds ([data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv)) onto model curves and propagates 2015–2026 NVCA fund-concentration estimates ([data/nvca_concentration_2015_2026.csv](data/nvca_concentration_2015_2026.csv)) through $B = 2,000$ parametric Pareto bootstrap resamples.
+   - Evaluates 100-allocator peeling across **Core-Periphery**, **Bubna–Das–Prabhala Multi-Community Cliques**, **Barabási–Albert Scale-Free Graphs**, and **FTC Strategic Cloud Hub-and-Spoke Networks**, comparing exact $2^{n}$ and benchmarked incremental-Schur permutation **Shapley values** $\psi_i^{\mathrm{Shapley}}$ against marginal removal loss $\Delta_i = g_i^2/[R^{-1}]_{ii}$ (`Equation 16`).
+4. **Empirical Calibration, Finite-Sample Estimation & Sensitivity Bands (`Figure 9`, `Table DIII`):**
+   - Overlays 16 source-verified 2023–2025 frontier pre-product AI rounds ([data/frontier_ai_rounds.csv](data/frontier_ai_rounds.csv)) onto model curves, reports both continuum Lorenz ($\hat{\alpha}_{\mathrm{Lorenz}}$) and finite-sample median-unbiased ($\tilde{\alpha}_{\mathrm{FS}}$) Pareto tail estimators with unshifted $B = 2,000$ parametric bootstrap 95% CIs strictly on observed NVCA/PitchBook vintages ([data/nvca_concentration_2015_2026.csv](data/nvca_concentration_2015_2026.csv)), harmonizes Q1 2026 firm-to-fund counting units, and evaluates the deterministic **Frontier Calibration Sensitivity Band** ($\alpha \in [1.10, 1.40] \implies F^* \in [\$850\text{m}, \$1,525\text{m}]$ at $\rho=0.20$).
 5. **Automated Native BibTeX Code-to-PDF Pipeline & Standalone Interactive Simulator:**
    - Compiles the 31-page journal-formatted [outputs/Kingmaking_Replication_Report.pdf](outputs/Kingmaking_Replication_Report.pdf) dynamically from live JSON outputs + 52-entry [outputs/latex/references.bib](outputs/latex/references.bib) without touching the reference [Kingmaking.pdf](Kingmaking.pdf), and exports the zero-dependency browser simulator [outputs/kingmaking_simulator.html](outputs/kingmaking_simulator.html).
 
@@ -59,26 +59,32 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-- **Python:** `3.10+` (`numpy`, `scipy`, `pandas`, `matplotlib`, `sympy`, `PyMuPDF`).
-- **LaTeX (Optional, Auto-Detected):** TeX Live / MacTeX (`pdflatex` and `bibtex`) compiles the native 31-page journal PDF. If TeX is unavailable on `PATH`, `script4_generate_pdf.py` automatically falls back to a pure-Python multi-page Matplotlib PDF renderer so execution never breaks.
+- **Python:** `3.10+` with exact pinned dependencies in [requirements.txt](requirements.txt) (`numpy==1.26.4`, `scipy==1.16.1`, `pandas==2.3.3`, `matplotlib==3.10.6`, `sympy==1.14.0`, `PyMuPDF==1.26.4`). `PyMuPDF` (`fitz`) is explicitly required so PDF page, equation, and citation verification never skips silently.
+- **LaTeX (Auto-Detected Dual Build Contract):** When **both** `pdflatex` and `bibtex` are available on `PATH`, `script4_generate_pdf.py` compiles the native journal PDF (`build_metadata.pdf_build_mode = "latex"`). If either binary is absent—or `--force-pdf-fallback` is passed—it records `pdf_build_mode = "fallback"` and renders a pure-Python multi-page Matplotlib PDF verified against mode-appropriate test assertions.
 
 ### Run Everything with One Command
 
 ```bash
-# Default baseline calibration (alpha=1.25, rho=0.20, phi=0.30, n_ref=100, B=2000)
+# 1. Immutable paper replication mode (default: enforces Zava 2026 baseline parameters)
 python3 main.py
 
-# Equivalent backward-compatible alias
-python3 run_all.py
+# Equivalent backward-compatible alias (also python -O safe: zero bare asserts)
+python3 -O run_all.py
+
+# 2. Custom counterfactual scenario mode (propagates CLI parameters across ALL stages 1-6)
+python3 main.py --mode scenario --alpha 1.35 --rho 0.25 --r-risk 0.30 --pilot-boost 0.60
 
 # Open the generated standalone interactive simulator in your default browser (no server required)
 open outputs/kingmaking_simulator.html        # macOS (use xdg-open on Linux, start on Windows)
 ```
 
-### Parameterized CLI Options
+### Replication vs. Custom Scenario CLI Options
+
+`main.py` separates **immutable paper replication** (`--mode replicate`, default—which rejects non-baseline model flags up front before touching `outputs/`) from **custom scenario exploration** (`--mode scenario`, which validates all parameter bounds and cross-field constraints such as $\alpha > 1$ and $\rho + \phi < 1$ before propagating `KingmakingConfig` uniformly through Stages 1–6):
 
 ```bash
 python3 main.py \
+  --mode scenario \
   --alpha 1.25 \
   --rho 0.20 \
   --phi 0.30 \
@@ -93,23 +99,25 @@ python3 main.py \
 
 | CLI Flag | Default | Mathematical Symbol & Economic Meaning |
 | :--- | :---: | :--- |
-| `--alpha` | `1.25` | Pareto fund-size tail exponent $\alpha > 1$ (`Equation 1`) |
-| `--rho` | `0.20` | Baseline pairwise correlation of pre-product judgments $\rho_0 \in (0, 1)$ (`Equation 2`) |
-| `--phi` | `0.30` | Excess correlation inside the core VC block $\phi$ (`Proposition 8`, $\rho_{\mathrm{core}} = \rho_0 + \phi$) |
-| `--n-ref` | `100.0` | Reference headcount $n(F_{\mathrm{ref}})$ able to anchor $F_{\mathrm{ref}} = \$100\text{m}$ |
-| `--pi-y` | `0.25` | Public founder background / pedigree signal precision $\pi_y$ (`Section IV`) |
-| `--pi-p` | `1.00` | Private investor due-diligence signal precision $\pi_p$ (`Section IV`) |
+| `--mode` | `replicate` | `replicate` enforces immutable paper baseline; `scenario` propagates custom flags across all stages |
+| `--alpha` | `1.25` | Pareto fund-size tail exponent $\alpha > 1$ (`Equation 1`; requires `--mode scenario` if $\ne 1.25$) |
+| `--rho` | `0.20` | Baseline pairwise correlation $\rho_0 \in (0, 1)$ (`Equation 2`; requires $\rho_0 + \phi < 1$) |
+| `--phi` | `0.30` | Excess correlation inside the core VC block $\phi \in [0, 1)$ (`Proposition 8`, $\rho_{\mathrm{core}} = \rho_0 + \phi < 1$) |
+| `--n-ref` | `100.0` | Reference headcount $n(F_{\mathrm{ref}}) > 0$ able to anchor $F_{\mathrm{ref}} = \$100\text{m}$ |
+| `--pi-y` | `0.25` | Public founder background / pedigree signal precision $\pi_y > 0$ (`Section IV`) |
+| `--pi-p` | `1.00` | Private investor due-diligence signal precision $\pi_p > 0$ (`Section IV`) |
 | `--r-risk` | `0.00` | Weight on next-round beauty-contest valuation $r \in [0, 1)$ (`Equation 10`) |
-| `--pilot-boost` | `0.50` | Fractional private precision gain $\Delta / \pi_p$ from cheap technical pilots (`Section V`) |
-| `--bootstrap-draws` | `2000` | Parametric Pareto bootstrap draws $B$ for 95% confidence bands (`Figure 2`, `Figure 9`) |
+| `--pilot-boost` | `0.50` | Fractional private precision gain $\Delta / \pi_p > 0$ from cheap technical pilots (`Section V`) |
+| `--bootstrap-draws` | `2000` | Parametric Pareto bootstrap draws $B \ge 50$ for observed-vintage finite-sample 95% CIs |
 | `--seed` | `2026` | Deterministic pseudo-random seed across Monte Carlo, Shapley, and bootstrap routines |
+| `--force-pdf-fallback` | `False` | Force pure-Python Matplotlib `PdfPages` build (`pdf_build_mode = "fallback"`) even if TeX is installed |
 | `--skip-tests` | `False` | Omit Stage 7 (`test_replication.py`) for faster exploratory sweeps |
 
 ---
 
 ## 3. End-to-End Execution Process Flow
 
-When you run `python3 main.py` (or `python3 run_all.py`), the orchestrator first runs `prepare_clean_build()` (purging any prior `replication_results.json`, stale LaTeX `.aux`/`.bbl`/`.blg`/`.log`/`.out` intermediates, and old PDF/HTML targets so every run builds the final paper fresh from scratch), serializes `KingmakingConfig` into the subprocess environment (`KINGMAKING_CONFIG_JSON`), executes Stages 1 through 7 in strict topological dependency order, and runs `verify_final_artifacts()` to verify fresh build timestamps (`mtime`) and clean PDF citation resolution across all 21 core deliverables:
+When you run `python3 main.py` (or `python3 run_all.py`), the orchestrator first validates `KingmakingConfig` (bounds, finiteness, $\rho + \phi < 1$, and `--mode` compatibility) **before** running `prepare_clean_build()` (purging any prior `replication_results.json`, stale LaTeX `.aux`/`.bbl`/`.blg`/`.log`/`.out` intermediates, and old PDF/HTML targets so every run builds fresh from scratch), serializes `KingmakingConfig` into the subprocess environment (`KINGMAKING_CONFIG_JSON`), executes Stages 1 through 7 in strict topological dependency order (preserving `-O` if invoked under optimized Python), and runs `verify_final_artifacts()` across all vector PDFs, raster PNGs, CSVs, JSON provenance, and compiled PDF pages:
 
 ![End-to-End 7-Stage Execution & Verification Pipeline](outputs/diagrams/pipeline_process_flow.svg)
 
@@ -126,7 +134,7 @@ flowchart TD
     S2 --> BUS
     S2 --> CSV1["outputs/table1_calibration.csv & table_BI_thresholds.csv"]
 
-    DATA1[("data/frontier_ai_rounds.csv")] --> S3["Stage 3: script2_figures_1_to_4.py (Figures 1-4 + 95% CIs)"]
+    DATA1[("data/frontier_ai_rounds.csv")] --> S3["Stage 3: script2_figures_1_to_4.py (Figures 1-4 + Sensitivity Band)"]
     DATA2[("data/nvca_concentration_2015_2026.csv")] --> S3
     S2 --> S3
     S3 --> FIGS14["outputs/figure1..4 (PDF & PNG)"]
@@ -146,10 +154,10 @@ flowchart TD
     FIGS14 --> S6
     FIG5 --> S6
     FIGS69 --> S6
-    S6 --> PDF["outputs/Kingmaking_Replication_Report.pdf (31-page Journal PDF)"]
+    S6 --> PDF["outputs/Kingmaking_Replication_Report.pdf (Journal PDF)"]
     S6 --> HTML["outputs/kingmaking_simulator.html (Interactive Simulator)"]
 
-    PDF --> S7["Stage 7: test_replication.py (8 Unit Suites + 2,500-Draw Property Grid)"]
+    PDF --> S7["Stage 7: test_replication.py (12 Unit Suites + 2,500-Draw Property Grid)"]
     HTML --> S7
     BUS --> S7
 
@@ -180,7 +188,7 @@ flowchart TD
 
 ### Why the Stage Order Matters
 
-1. **`script0` -> `script1` -> `script3` -> `script5`** incrementally populate distinct top-level namespaces inside `outputs/replication_results.json` (`symbolic_proofs`, `pareto_and_prop1`, `prop2_and_wtm`, `prop7_network`, `prop8_peeling`, `formalized_extensions`, etc.) via atomic read-merge-write calls to `kingmaking.core.save_results_manifest()`.
+1. **`script0` -> `script1` -> `script3` -> `script5`** incrementally populate distinct top-level namespaces inside `outputs/replication_results.json` (`symbolic_proofs`, `pareto_and_prop1`, `prop2_and_wtm`, `prop7_network`, `prop8_peeling`, `formalized_extensions`, etc.) via lock-safe (`fcntl.flock`) + atomic (`tempfile.mkstemp` + `os.fsync` + `os.replace`) updates in `kingmaking.core.save_results_manifest()`.
 2. **`script2`, `script3`, and `script5`** render all nine vector PDF figures (`outputs/figure1..9.pdf`) with embedded Type-42 TrueType fonts and STIX math glyphs *before* LaTeX runs.
 3. **`script4_generate_pdf.py`** executes *after* all JSON keys and all 9 vector PDF figures exist, translating live numerical values into LaTeX `\newcommand` macros (`generated_macros.tex`) and `booktabs` fragments (`table_*.tex`), writing `references.bib`, and running the 4-pass `pdflatex -> bibtex -> pdflatex -> pdflatex` build.
 4. **`test_replication.py`** runs last so it can verify mathematical properties, symbolic proof certificates, CSV schemas, BibTeX resolution (zero `??` references in the compiled PDF), and every generated artifact simultaneously.
@@ -302,7 +310,7 @@ Level 1 (Depends only on Level 0):
 
 Level 2 (Depends on Level 0 & Level 1):
   ├── kingmaking/extensions.py    -> Imports core.py & quadrature.py; implements Section VII Propositions D1-D4 (Equations 17-20)
-  └── kingmaking/empirical.py     -> Imports core.py & reads data/*.csv; implements schema audit & B=2,000 Pareto bootstrap CIs
+  └── kingmaking/empirical.py     -> Imports core.py & reads data/*.csv; finite-sample Pareto CIs & sensitivity bands
 ```
 
 ---
@@ -330,7 +338,7 @@ sequenceDiagram
     rect rgb(239, 246, 255)
         Note over Main,Bus: Phase 1 - Symbolic, Numerical and Figure Computation
         Main->>Stages: Execute SymPy proofs, quadrature, network and bootstrap solvers
-        Stages->>Bus: save_results_manifest(partial_dict) atomic JSON merge
+        Stages->>Bus: save_results_manifest(partial_dict) flock + atomic os.replace
         Main->>Figs: Render Figures 1-9 with STIX math and empirical overlays
         Figs-->>PDFGen: Write vector PDFs outputs/figure1..9.pdf
     end
@@ -365,17 +373,17 @@ sequenceDiagram
 | [run_all.py](run_all.py) | Backward-compatible CLI entry-point forwarding directly to `main.main()` | `main.main` | Identical to `python3 main.py` |
 | [script0_symbolic_proofs.py](script0_symbolic_proofs.py) | `SymPy` algebraic derivation & zero-residual verification of Equations `(1)–(20)`, all 12 Appendix A proofs, and Propositions `D1–D4` | `sympy`, `kingmaking.core.save_results_manifest` | Merges `symbolic_proofs` certificate dictionary into `outputs/replication_results.json` |
 | [script1_propositions_and_calibration.py](script1_propositions_and_calibration.py) | Numerical verification of Propositions `1–6`, Lemma `1`, Corollaries `1–2`, quadrature vs. Monte Carlo checks, and baseline calibration tables | `kingmaking.core`, `kingmaking.quadrature` | Writes `outputs/table1_calibration.csv`, `outputs/table_BI_thresholds.csv`; merges 9 result blocks into `outputs/replication_results.json` |
-| [script2_figures_1_to_4.py](script2_figures_1_to_4.py) | Generates publication-grade **Figures 1–4** with landmark 2023–2025 AI deal markers and 95% bootstrap confidence bands | `kingmaking.{KingmakingConfig, core, empirical, plotting}`, `data/*.csv` | Writes `outputs/figure1..4.{png,pdf}` |
+| [script2_figures_1_to_4.py](script2_figures_1_to_4.py) | Generates publication-grade **Figures 1–4** with source-verified 2023–2025 AI deal markers and Frontier Sensitivity Bands | `kingmaking.{KingmakingConfig, core, empirical, plotting}`, `data/*.csv` | Writes `outputs/figure1..4.{png,pdf}` |
 | [script3_network_and_figure5.py](script3_network_and_figure5.py) | Verifies Section VI core-periphery GLS weights (`Proposition 7`), network peeling (`Proposition 8`), neighbor-coordination `Remark`, and renders **Figure 5** | `kingmaking.{core, networks, empirical, plotting}`, `data/frontier_ai_rounds.csv` | Writes `outputs/figure5_kingmakers_in_network.{png,pdf}`; merges `prop7_network`, `prop8_peeling`, `section6_remark` into `replication_results.json` |
 | [script5_extensions_networks_empirical.py](script5_extensions_networks_empirical.py) | Solves formalized Section VII extensions (`D1–D4`), 4 network topologies, exact/permutation Shapley attribution, category bias, and renders **Figures 6–9** | `kingmaking.{KingmakingConfig, core, networks, extensions, empirical, plotting}`, `data/*.csv` | Writes `outputs/figure6..9.{png,pdf}`, `outputs/table_D_*.csv` (4 CSVs); merges `formalized_extensions` into `replication_results.json` |
 | [script4_generate_pdf.py](script4_generate_pdf.py) | Dynamic LaTeX/BibTeX code-to-PDF compiler + standalone HTML simulator exporter (with Matplotlib fallback if TeX is absent) | `kingmaking.bibtex_db`, `kingmaking/simulator_template.html`, `outputs/replication_results.json`, `outputs/figure1..9.pdf` | Writes `outputs/latex/{references.bib, generated_macros.tex, table_*.tex, *.tex, *.bbl}`, `outputs/Kingmaking_Replication_Report.pdf`, `outputs/kingmaking_simulator.html` |
-| [test_replication.py](test_replication.py) | Automated `unittest` suite: symbolic proof audit, 2,500-draw randomized property-based tests, quadrature/Shapley/bootstrap tests, and PDF text/equation inspection | `kingmaking.*`, `script0`, `script1`, `script3`, `main`, `PyMuPDF (fitz)` | Validates 8 comprehensive test methods across all code modules and compiled artifacts |
+| [test_replication.py](test_replication.py) | Automated `unittest` suite: AST zero-assert check, symbolic proof audit, 2,500-draw randomized property tests, quadrature/Shapley/finite-sample CI tests, and dual-mode PDF inspection | `kingmaking.*`, `script0`, `script1`, `script3`, `script4`, `main`, `PyMuPDF (fitz)` | Validates 12 comprehensive test methods (including under `python3 -O`) across all modules and compiled artifacts |
 
 ### Modular `kingmaking/` Domain Package & `data/` Inputs
 
 | Module / Dataset | Key Functions & Classes | Consumed By |
 | :--- | :--- | :--- |
-| [kingmaking/__init__.py](kingmaking/__init__.py) | `KingmakingConfig` dataclass (`to_dict()`, `from_env_or_defaults()`) | `main.py`, `script2`, `script5` |
+| [kingmaking/__init__.py](kingmaking/__init__.py) | `KingmakingConfig`, `ValidationError`, `require()` (`validate()`, `to_dict()`, `from_env_or_defaults()`) | `main.py`, `script0..5`, `kingmaking/*`, `test_replication.py` |
 | [kingmaking/core.py](kingmaking/core.py) | `pareto_alpha_from_top_share()`, `kingmakers_n()`, `effective_judgments()`, `threshold_F_star()`, `equilibrium_rho()`, `precision_valuation()`, `background_hurts_threshold()`, `required_pilot_delta_closed_form()`, `compute_table_1()`, `compute_table_BI()`, `save_results_manifest()` | `script0`, `script1`, `script2`, `script3`, `script5`, `extensions.py`, `empirical.py`, `test_replication.py` |
 | [kingmaking/quadrature.py](kingmaking/quadrature.py) | `exact_lambda_mM()` ($\Lambda_{5,100} = 2.018205$), `exact_prob_winner_funded()`, `exact_expected_max_funded_quality()` | `core.py`, `extensions.py`, `script1`, `test_replication.py` |
 | [kingmaking/networks.py](kingmaking/networks.py) | `gls_weights()`, `neff_from_matrix()`, `marginal_info_loss_eq16()`, `build_core_periphery_R()`, `build_multi_community_R()`, `build_scale_free_R()`, `build_strategic_cloud_hub_spoke_R()`, `exact_shapley_neff()`, `permutation_shapley_neff()`, `simulate_category_bias_across_peeling()` | `script3`, `script5`, `test_replication.py` |
@@ -403,8 +411,8 @@ sequenceDiagram
 | **Sec. VII / App. D2** (`Speed vs. Evidence`) | `Eq. (18)` · `Prop. D2` | `kingmaking/extensions.py` | Critical pilot duration $\tau^*(\Delta=+50\%) = 1.90\text{ mos}$ ($r=0$) and $3.49\text{ mos}$ ($r=0.5$), collapsing to $0$ as $r \to 1$ (`Figure 6b`) |
 | **Sec. VII / App. D3** (`Dynamic Spawning`) | `Eq. (19)` · `Prop. D3` | `kingmaking/extensions.py` | Closed-form pedigree steady state $\pi_y^* = 1.045$ ($\rho^* = 0.511$ at $r=0$), amplifying endogenous consensus lock-in (`Figure 7a`) |
 | **Sec. VII / App. D4** (`Staged Real Options`) | `Eq. (20)` · `Prop. D4` | `kingmaking/extensions.py` | At $F=\$1\text{bn}$ ($\psi=0.12$), staged financing yields $\$107.1\text{m}$ selection gain + $\$60.3\text{m}$ Bachelier abandonment put value (`Figure 7b`) |
-| **App. D5** (`Topologies, Shapley & Bias`) | `Tables DI–DII` · `Figure 8` | `kingmaking/networks.py` | Exact $2^{12}$ & permutation Shapley attribution across 4 graphs; preserving $50\%$ peripheral syndicates raises $F=\$1\text{bn}$ wrong-consensus winner survival from $46.8\%$ to $71.8\%$ |
-| **App. D6** (`Empirical Bootstrap CIs`) | `Table DIII` · `Figure 9` | `kingmaking/empirical.py` | 2015–2026 NVCA bootstrap yields $F^* = \$1,099\text{m}$ with 95% CI `[$603m, $1,608m]` at $\rho=0.20$ |
+| **App. D5** (`Topologies, Shapley & Bias`) | `Tables DI–DII` · `Figure 8` | `kingmaking/networks.py` | Exact $2^{n}$ & benchmarked permutation Shapley attribution across 4 graphs; preserving $50\%$ peripheral syndicates raises $F=\$1\text{bn}$ wrong-consensus winner survival from $46.9\%$ to $72.2\%$ |
+| **App. D6** (`Empirical Estimation & Bands`) | `Table DIII` · `Figure 9` | `kingmaking/empirical.py` | Observed NVCA vintages report both Lorenz ($\hat{\alpha}_{\mathrm{Lorenz}}$) & finite-sample median-unbiased ($\tilde{\alpha}_{\mathrm{FS}}$ + 95% CIs); Frontier Calibration Sensitivity Band ($\alpha \in [1.10, 1.40]$) spans $F^* \in [\$850\text{m}, \$1,525\text{m}]$ around $\$1,099\text{m}$ at $\rho=0.20$ |
 
 ---
 
@@ -470,21 +478,26 @@ Whenever you modify datasets in `data/` or run `python3 main.py` (or `python3 sc
 
 ### Automated Unit & Property-Based Verification ([test_replication.py](test_replication.py))
 
-Run the test suite standalone at any time:
+Run the test suite standalone (including under Python bytecode optimization `-O`) at any time:
 
 ```bash
 python3 -m unittest test_replication.py -v
+python3 -O -m unittest test_replication.py -v
 ```
 
-The 8 test suites validate:
-1. **`test_symbolic_proofs_equations_1_to_20_and_D1_to_D4`:** Re-runs `SymPy` symbolic derivations for Equations `(1)–(20)`, Appendix A, and Propositions `D1–D4`.
-2. **`test_property_based_randomized_parameter_grids`:** Draws **2,500 randomized parameter tuples** $(\alpha, \rho, n, F, r, \pi_y, \pi_p, \Delta, \phi)$ to verify Proposition 1–8 bounds, elasticity sign flips at $F^*$, beauty-contest inefficiency $\Pi(n) < \bar{\Pi} < \pi_y + n\pi_p$, Equation `(13)` sign transitions, closed-form $\Delta^*(n)$, and $\Delta_p > \Delta_c$.
-3. **`test_appendix_b_pareto_calibration_and_tables`:** Cell-by-cell regression tests against published **Table I** and **Table BI**.
-4. **`test_exact_quadrature_and_propositions_4_to_8`:** Monotonicity of Gaussian quadrature integrals, Section V pilot benchmarks (`29%` and `8%`), and Section VI network peeling (`1.8` vs. `3.5`).
-5. **`test_formalized_section7_extensions_D1_to_D4`:** Closed-form $n=2$ Milgrom–Weber identity, non-negative pivotal winner's-curse shading $\mathrm{WC}_{\mathrm{piv}}(F) \ge 0$, monotone rising public-background pass-through (`2.4% -> 11.1%`), preemption threshold $\tau^*$ collapse as $r \to 1$, 10-decimal fixed-point convergence to $\pi_y^*$, and Bachelier put positivity.
-6. **`test_generalized_networks_and_shapley_attribution`:** Symmetry, unit diagonal, and strict positive-definiteness (`eigvalsh > 0`) of all four 100-node topologies, exact efficiency $\sum_i \psi_i^{\mathrm{Shapley}} = n_{\mathrm{eff}}(R)$ to $10^{-11}$, and strict headcount conservation in the category-bias outsider-syndicate counterfactual.
-7. **`test_empirical_datasets_and_bootstrap_confidence_intervals`:** Schema, non-null round amounts, and strict 95% bootstrap CI ordering across all 12 NVCA vintages.
-8. **`test_bibtex_pdf_compilation_figures_1_to_9_and_simulator`:** Confirms `main.py` CLI wiring, presence of all deliverables, `.bib`/`.bbl` compilation, **zero** BibTeX `.blg` warnings, **zero** LaTeX `Overfull \hbox` warnings, zero unresolved `??` citations, and presence of Equations `(1)–(20)` and Figures `1–9` inside `outputs/Kingmaking_Replication_Report.pdf`.
+The 12 test suites validate:
+1. **`test_zero_removable_assert_statements_and_require_under_O`:** Parses the AST of every module and stage script to enforce zero `ast.Assert` nodes and verifies `require()` raises `ValidationError` even under `python3 -O`.
+2. **`test_config_validation_mode_separation_and_scenario_propagation`:** Tests finiteness, domain bounds, cross-field constraints ($\rho + \phi < 1$), `--mode replicate` rejection of non-baseline flags, and custom `--mode scenario` propagation.
+3. **`test_atomic_manifest_and_corrupt_json_rejection`:** Confirms lock-safe atomic `save_results_manifest()` preserves existing keys and raises `ValidationError` on corrupt JSON rather than silently resetting state.
+4. **`test_mixed_scalar_and_array_broadcasting`:** Verifies mixed scalar/array NumPy broadcasting across all public analytical functions in `core.py` without `TypeError`.
+5. **`test_symbolic_proofs_equations_1_to_20_and_D1_to_D4`:** Re-runs `SymPy` symbolic derivations for Equations `(1)–(20)`, Appendix A, and Propositions `D1–D4` (including global monotone concavity stability of $\pi_y^*$).
+6. **`test_property_based_randomized_parameter_grids`:** Draws **2,500 randomized parameter tuples** $(\alpha, \rho, n, F, r, \pi_y, \pi_p, \Delta, \phi)$ to verify Proposition 1–8 bounds, elasticity sign flips at $F^*$, beauty-contest inefficiency $\Pi(n) < \bar{\Pi} < \pi_y + n\pi_p$, Equation `(13)` sign transitions, closed-form $\Delta^*(n)$, and $\Delta_p > \Delta_c$.
+7. **`test_appendix_b_pareto_calibration_and_tables`:** Cell-by-cell regression tests against published **Table I** and **Table BI**.
+8. **`test_quadrature_convergence_and_propositions_4_to_8`:** Audits multi-order quadrature, composite-grid, and tail-cutoff convergence across $M \in \{20, 100, 500\}$ and $\Pi \in \{0.05, 1.0, 4.5, 50.0\}$, plus Section IV–VI benchmarks (`29%`, `8%`, `1.8` vs. `3.5`).
+9. **`test_formalized_section7_extensions_D1_to_D4`:** Closed-form $n=2$ Milgrom–Weber pivotal tie identity, non-negative $n \ge 3$ winner's-curse shading $\mathrm{WC}_{\mathrm{piv}}(F) \ge 0$, monotone rising public-background pass-through (`2.4% -> 11.1%`), preemption threshold $\tau^*$ collapse as $r \to 1$, 10-decimal fixed-point convergence to $\pi_y^*$, and Bachelier put positivity.
+10. **`test_networks_matrix_validation_forced_shapley_and_odd_M`:** Matrix boundary validation (`ValidationError` on invalid/singular correlation matrices), SPD checks across all four 100-node topologies, forced permutation-Shapley accuracy against exact $2^{10}$ and $2^{13}$ Shapley values, odd-`M` handling, and exact $F=\$1\text{bn}$ outsider-syndicate counterfactuals.
+11. **`test_empirical_finite_sample_unbiased_pareto_and_sensitivity_separation`:** Verified `https://` `source_url` provenance on all 16 AI deals, exact finite-sample median recovery $\mathrm{Median}[S_{k,N}(\tilde{\alpha}_{\mathrm{FS}})] = S_{\mathrm{obs}}$ on observed NVCA vintages, absence of synthetic sampling CIs on calibrated benchmark rows, and Q1 2026 firm-to-fund harmonization monotonicity.
+12. **`test_html_safe_script_serialization_and_dual_pdf_build_contract`:** Confirms HTML `<script>` injection escaping (`html_safe_json_dumps`), pure-Python Matplotlib `fallback` PDF build contract, native `latex` `.bib`/`.bbl` compilation, **zero** BibTeX `.blg` warnings, **zero** LaTeX `Overfull \hbox` warnings, zero unresolved `??` citations, and presence of all PDF/PNG figures and Equations `(1)–(20)` inside `outputs/Kingmaking_Replication_Report.pdf`.
 
 ---
 
@@ -523,20 +536,20 @@ kingmaking/
     ├── kingmaking_simulator.html                     # Standalone interactive HTML explorer
     ├── replication_results.json                      # Master computational & symbolic verification manifest
     ├── figure1_kingmaker_set.{pdf,png}               # Fig 1: Pareto kingmaker headcount n(F) + AI deals
-    ├── figure2_what_kingmakers_know.{pdf,png}        # Fig 2: Effective judgments n_eff(F), |eps(F)| & 95% CIs
+    ├── figure2_what_kingmakers_know.{pdf,png}        # Fig 2: Effective judgments n_eff(F), |eps(F)| & sensitivity band
     ├── figure3_why_kingmakers_think_alike.{pdf,png}  # Fig 3: Beauty-contest correlation rho(r) & unused info
     ├── figure4_evidence_vs_headcount.{pdf,png}       # Fig 4: Technical pilot boost vs. adding allocators
     ├── figure5_kingmakers_in_network.{pdf,png}       # Fig 5: Core-periphery network peeling + deal overlays
     ├── figure6_prices_and_speed_race.{pdf,png}       # Fig 6: Common-value auction prices & preemption tau*
     ├── figure7_spawning_and_real_options.{pdf,png}   # Fig 7: Dynamic pedigree spawning & Bachelier real options
     ├── figure8_topologies_and_category_bias.{pdf,png}# Fig 8: 4 network topologies & wrong-consensus survival
-    ├── figure9_empirical_nvca_and_deals.{pdf,png}    # Fig 9: 2015-2026 NVCA alpha_t trajectory & F* bootstrap
+    ├── figure9_empirical_nvca_and_deals.{pdf,png}    # Fig 9: Observed vs. benchmark NVCA alpha_t & F* bands
     ├── table1_calibration.csv                        # Table I: Calibrated n(F), n_eff(F), F* across alpha, rho
     ├── table_BI_thresholds.csv                       # Table BI: Critical cost threshold F* ($m) grid
-    ├── table_D_frontier_deals_annotated.csv          # 16 frontier AI deals annotated with model metrics
+    ├── table_D_frontier_deals_annotated.csv          # 16 frontier AI deals annotated with model metrics & URLs
     ├── table_D_network_topologies.csv                # Peeling comparison across 4 co-investment topologies
     ├── table_D_shapley_attribution.csv               # Exact Shapley vs. marginal removal loss Delta_i
-    ├── table_D_nvca_bootstrap_2015_2026.csv          # Historical alpha_hat_t & F* 95% bootstrap intervals
+    ├── table_D_nvca_bootstrap_2015_2026.csv          # Lorenz & finite-sample alpha_t + observed 95% CIs
     ├── diagrams/                                     # Multicolor vector SVG architecture & flow diagrams
     │   ├── pipeline_process_flow.svg                 # End-to-end 7-stage execution & verification flow
     │   ├── architecture_tiers.svg                    # Three-tier modular codebase dependency graph

@@ -1,17 +1,17 @@
-deal_id,company,round_type,date,amount_usd_millions,valuation_usd_millions,category,pre_product,cited_in_paper,lead_or_key_backers,overlay_featured,data_provenance
-1,Mistral AI,Seed,2023-06,113.0,260.0,Foundation LLM,True,True,"Lightspeed, Bpifrance, Eric Schmidt",True,paper_and_public_press
-2,Poolside,Seed,2023-08,126.0,500.0,Code Foundation Model,True,False,"Felicis, Redpoint, Bpifrance",False,public_press_verified
-3,Essential AI,Series A,2023-12,56.5,,Enterprise LLM,True,False,"March Capital, AMD, Google, Nvidia",False,public_press_verified
-4,Magic,Series B,2024-02,117.0,500.0,Long-Context Code Model,True,False,"NFDG (Nat Friedman & Daniel Gross), CapitalG",False,public_press_verified
-5,Physical Intelligence,Seed,2024-03,70.0,400.0,Robotics Foundation Model,True,False,"Thrive Capital, Khosla, Lux, Sequoia",False,public_press_verified
-6,H Company,Seed,2024-05,220.0,370.0,Agentic Action Model,True,False,"Accel, UiPath, Amazon, Eric Schmidt",False,public_press_verified
-7,Magic,Strategic,2024-08,320.0,1500.0,Long-Context Code Model,True,False,"Eric Schmidt, Jane Street, Sequoia, Atlassian",False,public_press_verified
-8,Sakana AI,Series A,2024-09,214.0,1500.0,Evolutionary Model Merging,True,False,"New Enterprise Associates, Khosla, Lux, Nvidia",False,public_press_verified
-9,World Labs,Seed/Series A,2024-09,230.0,1000.0,Spatial / World Model,True,False,"Andreessen Horowitz, NEA, Radical Ventures, Nvidia",True,public_press_verified
-10,Safe Superintelligence (SSI),Seed,2024-09,1000.0,5000.0,Alignment / Superintelligence,True,True,"Andreessen Horowitz, Sequoia, DST Global, NFDG",True,paper_and_public_press
-11,Poolside,Series B,2024-10,500.0,3000.0,Code Foundation Model,True,False,"Bain Capital Ventures, Nvidia, DST Global",True,public_press_verified
-12,Physical Intelligence,Series A,2024-11,400.0,2400.0,Robotics Foundation Model,True,False,"Jeff Bezos, Thrive Capital, Lux Capital",False,public_press_verified
-13,Reflection AI,Seed/Series A,2025-03,130.0,555.0,Autonomous Coding Agents,True,False,"Lightspeed, CRV, Sequoia, Nvidia",False,public_press_verified
-14,Safe Superintelligence (SSI),Series B,2025-04,2000.0,32000.0,Alignment / Superintelligence,True,True,"Greenoaks, Lightspeed, Andreessen Horowitz",True,paper_and_public_press
-15,Thinking Machines Lab,Seed,2025-07,2000.0,12000.0,Multimodal / Frontier AI,True,True,"Andreessen Horowitz, Nvidia, Accel, Conviction",True,paper_and_public_press
-16,Periodic Labs,Seed,2025-09,300.0,1000.0,Autonomous Physical Science AI,True,False,"Andreessen Horowitz, Felicis, Nvidia, Jeff Bezos, Eric Schmidt",False,public_press_verified
+deal_id,company,round_type,date,amount_usd_millions,valuation_usd_millions,category,pre_product,cited_in_paper,lead_or_key_backers,overlay_featured,data_provenance,source_url
+1,Mistral AI,Seed,2023-06,113.0,260.0,Foundation LLM,True,True,"Lightspeed, Bpifrance, Eric Schmidt",True,paper_and_public_press,https://techcrunch.com/2023/06/13/frances-mistral-ai-blows-in-with-a-113m-seed-round-at-a-260m-valuation-to-take-on-openai/
+2,Poolside,Seed,2023-08,126.0,500.0,Code Foundation Model,True,False,"Felicis, Redpoint, Bpifrance",False,public_press_verified,https://techcrunch.com/2023/08/28/ai-coding-startup-poolside-raises-126m/
+3,Essential AI,Series A,2023-12,56.5,,Enterprise LLM,True,False,"March Capital, AMD, Google, Nvidia",False,public_press_verified,https://www.reuters.com/technology/ai-startup-essential-ai-raises-565-million-series-a-funding-2023-12-12/
+4,Magic,Series B,2024-02,117.0,500.0,Long-Context Code Model,True,False,"NFDG (Nat Friedman & Daniel Gross), CapitalG",False,public_press_verified,https://magic.dev/blog/series-b
+5,Physical Intelligence,Seed,2024-03,70.0,400.0,Robotics Foundation Model,True,False,"Thrive Capital, Khosla, Lux, Sequoia",False,public_press_verified,https://www.bloomberg.com/news/articles/2024-03-12/robotics-ai-startup-backed-by-bezos-openai-raises-70-million
+6,H Company,Seed,2024-05,220.0,370.0,Agentic Action Model,True,False,"Accel, UiPath, Amazon, Eric Schmidt",False,public_press_verified,https://techcrunch.com/2024/05/21/french-ai-startup-h-raises-220-million-seed-round/
+7,Magic,Strategic,2024-08,320.0,1500.0,Long-Context Code Model,True,False,"Eric Schmidt, Jane Street, Sequoia, Atlassian",False,public_press_verified,https://www.reuters.com/technology/artificial-intelligence/eric-schmidt-backed-ai-coding-startup-magic-raises-320-mln-new-funding-2024-08-29/
+8,Sakana AI,Series A,2024-09,214.0,1500.0,Evolutionary Model Merging,True,False,"New Enterprise Associates, Khosla, Lux, Nvidia",False,public_press_verified,https://sakana.ai/series-a/
+9,World Labs,Seed/Series A,2024-09,230.0,1000.0,Spatial / World Model,True,False,"Andreessen Horowitz, NEA, Radical Ventures, Nvidia",True,public_press_verified,https://www.reuters.com/technology/artificial-intelligence/ai-godmother-fei-fei-li-raises-230-million-launch-ai-startup-2024-09-13/
+10,Safe Superintelligence (SSI),Seed,2024-09,1000.0,5000.0,Alignment / Superintelligence,True,True,"Andreessen Horowitz, Sequoia, DST Global, NFDG",True,paper_and_public_press,https://www.reuters.com/technology/artificial-intelligence/openai-co-founder-sutskevers-new-safety-focused-ai-startup-ssi-raises-1-billion-2024-09-04/
+11,Poolside,Series B,2024-10,500.0,3000.0,Code Foundation Model,True,False,"Bain Capital Ventures, Nvidia, DST Global",True,public_press_verified,https://poolside.ai/blog/announcing-our-500m-series-b
+12,Physical Intelligence,Series A,2024-11,400.0,2400.0,Robotics Foundation Model,True,False,"Jeff Bezos, Thrive Capital, Lux Capital",False,public_press_verified,https://www.reuters.com/technology/artificial-intelligence/jeff-bezos-openai-back-robotics-startup-physical-intelligence-24-bln-valuation-2024-11-04/
+13,Reflection AI,Seed/Series A,2025-03,130.0,555.0,Autonomous Coding Agents,True,False,"Lightspeed, CRV, Sequoia, Nvidia",False,public_press_verified,https://techcrunch.com/2025/03/07/ex-deepmind-researchers-raise-130m-for-reflection-ai-to-build-superintelligent-autonomous-coding-systems/
+14,Safe Superintelligence (SSI),Series B,2025-04,2000.0,32000.0,Alignment / Superintelligence,True,True,"Greenoaks, Lightspeed, Andreessen Horowitz",True,paper_and_public_press,https://www.ft.com/content/59592681-44fd-42f5-8284-3c66c8bb8c30
+15,Thinking Machines Lab,Seed,2025-07,2000.0,12000.0,Multimodal / Frontier AI,True,True,"Andreessen Horowitz, Nvidia, Accel, Conviction",True,paper_and_public_press,https://techcrunch.com/2025/07/15/mira-muratis-thinking-machines-lab-is-worth-12b-in-seed-round/
+16,Periodic Labs,Seed,2025-09,300.0,1000.0,Autonomous Physical Science AI,True,False,"Andreessen Horowitz, Felicis, Nvidia, Jeff Bezos, Eric Schmidt",False,public_press_verified,https://techcrunch.com/2025/09/30/former-openai-and-deepmind-researchers-raise-whopping-300m-seed-to-automate-science/
