@@ -1,5 +1,5 @@
 {
-  "run_id": "d63b221e4980",
+  "run_id": "63b788ce8d3c",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,9 +38,9 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "d63b221e4980",
+    "run_id": "63b788ce8d3c",
     "config_fingerprint": "9b627e2f73851d60",
-    "git_revision": "53cd52b5ddd1",
+    "git_revision": "6fea057231e6",
     "git_dirty": true,
     "python_version": "3.12.8",
     "packages": {
@@ -4140,9 +4140,19 @@
     "shapley_attribution": {
       "neff_12_stratified": 3.2777577592236824,
       "permutation_benchmark": {
+        "adaptive_perm_schedule": [
+          5000,
+          10000,
+          20000,
+          40000,
+          80000
+        ],
+        "target_max_rel_error": 0.05,
         "n12_forced_max_rel_error": 0.02548140731194381,
         "n13_natural_max_rel_error": 0.03320499902839758,
         "n_perms_requested": 5000,
+        "n12_n_perms_requested": 5000,
+        "n13_n_perms_requested": 5000,
         "n12_actual_perms": 5000,
         "n13_actual_perms": 5000,
         "n_perms_tested": 5000
@@ -5595,6 +5605,7 @@
         },
         "historical_2015_2024_validation": {
           "evaluation_type": "retrospective_2015_2024_observed_nvca_yearbook_moments",
+          "mean_denominator_basis": "total_funds",
           "uses_synthetic_concentration_benchmarks": false,
           "n_historical_vintages": 10,
           "n_total_moment_comparisons": 40,
@@ -5881,6 +5892,325 @@
               }
             }
           ]
+        },
+        "disclosed_fund_denominator_sensitivity": {
+          "total_2025_funds": 585,
+          "disclosed_2025_funds": 526,
+          "undisclosed_2025_funds": 59,
+          "disclosure_coverage_pct": 89.91452991452991,
+          "top10_fraction_disclosed": 0.019011406844106463,
+          "aggregate_over_disclosed_mean_usd_m": 127.3764258555133,
+          "alpha_lorenz_disclosed": 1.3899299469742783,
+          "sigma_lognormal_disclosed": 1.6319325713968884,
+          "mu_log_m_disclosed": 3.5155447268423634,
+          "historical_2015_2024_disclosed_basis": {
+            "evaluation_type": "retrospective_2015_2024_observed_nvca_yearbook_moments",
+            "mean_denominator_basis": "disclosed_size_fund_count",
+            "uses_synthetic_concentration_benchmarks": false,
+            "n_historical_vintages": 10,
+            "n_total_moment_comparisons": 40,
+            "pareto_median_mae_usd_m": 31.08342104529019,
+            "lognormal_median_mae_usd_m": 7.666884471628646,
+            "median_mae_reduction_pct": 75.33448953235363,
+            "pareto_better_median_count": 0,
+            "lognormal_better_median_count": 10,
+            "pareto_capital_share_mae_pp": 14.823217304310058,
+            "lognormal_capital_share_mae_pp": 5.063841645338332,
+            "capital_share_mae_reduction_pct": 65.83844423662366,
+            "pareto_better_capital_share_count": 4,
+            "lognormal_better_capital_share_count": 26,
+            "lognormal_better_total_count": 36,
+            "vintages": [
+              {
+                "year": 2015,
+                "total_funds": 593,
+                "total_commitments_usd_bn": 45.52,
+                "disclosed_size_fund_count": 469,
+                "aggregate_mean_usd_m": 97.05756929637526,
+                "observed_median_usd_m": 19.0,
+                "pareto_pred_median_usd_m": 44.833469278276475,
+                "lognormal_pred_median_usd_m": 25.62843152236456,
+                "brackets": {
+                  "ge_250m": {
+                    "observed_pct": 62.390158172231985,
+                    "pareto_pred_pct": 42.12402449479706,
+                    "lognormal_pred_pct": 59.33571873415012
+                  },
+                  "ge_500m": {
+                    "observed_pct": 39.32337434094902,
+                    "pareto_pred_pct": 32.14765110927,
+                    "lognormal_pred_pct": 42.52225331388338
+                  },
+                  "ge_1000m": {
+                    "observed_pct": 26.581722319859402,
+                    "pareto_pred_pct": 24.534015546662637,
+                    "lognormal_pred_pct": 26.984208076002158
+                  }
+                }
+              },
+              {
+                "year": 2016,
+                "total_funds": 636,
+                "total_commitments_usd_bn": 50.42,
+                "disclosed_size_fund_count": 496,
+                "aggregate_mean_usd_m": 101.65322580645162,
+                "observed_median_usd_m": 23.4,
+                "pareto_pred_median_usd_m": 46.956325089025846,
+                "lognormal_pred_median_usd_m": 26.841932633330458,
+                "brackets": {
+                  "ge_250m": {
+                    "observed_pct": 63.466878222927406,
+                    "pareto_pred_pct": 42.89080854199526,
+                    "lognormal_pred_pct": 60.43173383959195
+                  },
+                  "ge_500m": {
+                    "observed_pct": 40.65846886156287,
+                    "pareto_pred_pct": 32.7328351300543,
+                    "lognormal_pred_pct": 43.6360976066433
+                  },
+                  "ge_1000m": {
+                    "observed_pct": 16.0650535501785,
+                    "pareto_pred_pct": 24.98060848170418,
+                    "lognormal_pred_pct": 27.929332860861045
+                  }
+                }
+              },
+              {
+                "year": 2017,
+                "total_funds": 694,
+                "total_commitments_usd_bn": 49.54,
+                "disclosed_size_fund_count": 521,
+                "aggregate_mean_usd_m": 95.08637236084454,
+                "observed_median_usd_m": 25.7,
+                "pareto_pred_median_usd_m": 43.922921055286416,
+                "lognormal_pred_median_usd_m": 25.1079292468019,
+                "brackets": {
+                  "ge_250m": {
+                    "observed_pct": 57.32741219216795,
+                    "pareto_pred_pct": 41.78834191889646,
+                    "lognormal_pred_pct": 58.84720553047094
+                  },
+                  "ge_500m": {
+                    "observed_pct": 38.15098909971739,
+                    "pareto_pred_pct": 31.891469358762127,
+                    "lognormal_pred_pct": 42.03008866785852
+                  },
+                  "ge_1000m": {
+                    "observed_pct": 18.167137666532096,
+                    "pareto_pred_pct": 24.338506175593245,
+                    "lognormal_pred_pct": 26.57021123238346
+                  }
+                }
+              },
+              {
+                "year": 2018,
+                "total_funds": 806,
+                "total_commitments_usd_bn": 78.7,
+                "disclosed_size_fund_count": 598,
+                "aggregate_mean_usd_m": 131.60535117056855,
+                "observed_median_usd_m": 26.0,
+                "pareto_pred_median_usd_m": 60.79200737600615,
+                "lognormal_pred_median_usd_m": 34.75090871225455,
+                "brackets": {
+                  "ge_250m": {
+                    "observed_pct": 69.25031766200762,
+                    "pareto_pred_pct": 47.43466155353791,
+                    "lognormal_pred_pct": 66.37721696015697
+                  },
+                  "ge_500m": {
+                    "observed_pct": 50.31766200762389,
+                    "pareto_pred_pct": 36.200552259620615,
+                    "lognormal_pred_pct": 49.92181050846
+                  },
+                  "ge_1000m": {
+                    "observed_pct": 38.37357052096569,
+                    "pareto_pred_pct": 27.627054583754724,
+                    "lognormal_pred_pct": 33.47989227087436
+                  }
+                }
+              },
+              {
+                "year": 2019,
+                "total_funds": 802,
+                "total_commitments_usd_bn": 69.89,
+                "disclosed_size_fund_count": 641,
+                "aggregate_mean_usd_m": 109.03276131045241,
+                "observed_median_usd_m": 32.5,
+                "pareto_pred_median_usd_m": 50.365128551806635,
+                "lognormal_pred_median_usd_m": 28.79052790212013,
+                "brackets": {
+                  "ge_250m": {
+                    "observed_pct": 59.0928602088997,
+                    "pareto_pred_pct": 44.07903530197801,
+                    "lognormal_pred_pct": 62.07616340786919
+                  },
+                  "ge_500m": {
+                    "observed_pct": 42.638431821433684,
+                    "pareto_pred_pct": 33.63965017863404,
+                    "lognormal_pred_pct": 45.33276598615324
+                  },
+                  "ge_1000m": {
+                    "observed_pct": 22.606953784518527,
+                    "pareto_pred_pct": 25.67265949420841,
+                    "lognormal_pred_pct": 29.390978758379514
+                  }
+                }
+              },
+              {
+                "year": 2020,
+                "total_funds": 944,
+                "total_commitments_usd_bn": 92.91,
+                "disclosed_size_fund_count": 733,
+                "aggregate_mean_usd_m": 126.7530695770805,
+                "observed_median_usd_m": 25.0,
+                "pareto_pred_median_usd_m": 58.55060962281392,
+                "lognormal_pred_median_usd_m": 33.46964474235022,
+                "brackets": {
+                  "ge_250m": {
+                    "observed_pct": 70.39070067807558,
+                    "pareto_pred_pct": 46.744882731800885,
+                    "lognormal_pred_pct": 65.53334734889366
+                  },
+                  "ge_500m": {
+                    "observed_pct": 53.815520396082235,
+                    "pareto_pred_pct": 35.67413605960857,
+                    "lognormal_pred_pct": 49.003555487498296
+                  },
+                  "ge_1000m": {
+                    "observed_pct": 29.49090517705306,
+                    "pareto_pred_pct": 27.225311290249017,
+                    "lognormal_pred_pct": 32.645623066336135
+                  }
+                }
+              },
+              {
+                "year": 2021,
+                "total_funds": 1621,
+                "total_commitments_usd_bn": 170.02,
+                "disclosed_size_fund_count": 1262,
+                "aggregate_mean_usd_m": 134.72266244057053,
+                "observed_median_usd_m": 30.0,
+                "pareto_pred_median_usd_m": 62.231976252907316,
+                "lognormal_pred_median_usd_m": 35.57404696923256,
+                "brackets": {
+                  "ge_250m": {
+                    "observed_pct": 70.81519821197506,
+                    "pareto_pred_pct": 47.869651564968656,
+                    "lognormal_pred_pct": 66.89898353222719
+                  },
+                  "ge_500m": {
+                    "observed_pct": 53.1113986589813,
+                    "pareto_pred_pct": 36.53252213408549,
+                    "lognormal_pred_pct": 50.49409421416714
+                  },
+                  "ge_1000m": {
+                    "observed_pct": 32.40795200564639,
+                    "pareto_pred_pct": 27.880402924305685,
+                    "lognormal_pred_pct": 34.00397437540234
+                  }
+                }
+              },
+              {
+                "year": 2022,
+                "total_funds": 1782,
+                "total_commitments_usd_bn": 222.71,
+                "disclosed_size_fund_count": 1264,
+                "aggregate_mean_usd_m": 176.19462025316454,
+                "observed_median_usd_m": 29.3,
+                "pareto_pred_median_usd_m": 81.38897513491364,
+                "lognormal_pred_median_usd_m": 46.52487995015033,
+                "brackets": {
+                  "ge_250m": {
+                    "observed_pct": 79.38574828251987,
+                    "pareto_pred_pct": 53.150502700930836,
+                    "lognormal_pred_pct": 72.62715414753049
+                  },
+                  "ge_500m": {
+                    "observed_pct": 67.03785191504647,
+                    "pareto_pred_pct": 40.56269166121301,
+                    "lognormal_pred_pct": 57.018106086445144
+                  },
+                  "ge_1000m": {
+                    "observed_pct": 52.759193570113595,
+                    "pareto_pred_pct": 30.956093944410128,
+                    "lognormal_pred_pct": 40.21039804735048
+                  }
+                }
+              },
+              {
+                "year": 2023,
+                "total_funds": 1370,
+                "total_commitments_usd_bn": 107.43,
+                "disclosed_size_fund_count": 913,
+                "aggregate_mean_usd_m": 117.6670317634173,
+                "observed_median_usd_m": 25.0,
+                "pareto_pred_median_usd_m": 54.35352741548792,
+                "lognormal_pred_median_usd_m": 31.070440851244957,
+                "brackets": {
+                  "ge_250m": {
+                    "observed_pct": 65.99646281299451,
+                    "pareto_pred_pct": 45.40857775601792,
+                    "lognormal_pred_pct": 63.83984714312587
+                  },
+                  "ge_500m": {
+                    "observed_pct": 49.799869682584,
+                    "pareto_pred_pct": 34.654312653553006,
+                    "lognormal_pred_pct": 47.18744349776857
+                  },
+                  "ge_1000m": {
+                    "observed_pct": 28.85599925532905,
+                    "pareto_pred_pct": 26.447016066937877,
+                    "lognormal_pred_pct": 31.019456463900653
+                  }
+                }
+              },
+              {
+                "year": 2024,
+                "total_funds": 1019,
+                "total_commitments_usd_bn": 101.88,
+                "disclosed_size_fund_count": 743,
+                "aggregate_mean_usd_m": 137.11978465679678,
+                "observed_median_usd_m": 20.0,
+                "pareto_pred_median_usd_m": 63.33927067637756,
+                "lognormal_pred_median_usd_m": 36.207016484280864,
+                "brackets": {
+                  "ge_250m": {
+                    "observed_pct": 76.56065959952886,
+                    "pareto_pred_pct": 48.19998702739619,
+                    "lognormal_pred_pct": 67.2899107749364
+                  },
+                  "ge_500m": {
+                    "observed_pct": 63.60424028268552,
+                    "pareto_pred_pct": 36.7846231458597,
+                    "lognormal_pred_pct": 50.92516757467161
+                  },
+                  "ge_1000m": {
+                    "observed_pct": 48.19395367098547,
+                    "pareto_pred_pct": 28.072798011622474,
+                    "lognormal_pred_pct": 34.40085388162705
+                  }
+                }
+              }
+            ]
+          },
+          "threshold_comparison_by_kappa": {
+            "kappa_1.00": {
+              "F_star_total_funds_585_m": 1288.433262835899,
+              "F_star_disclosed_funds_526_m": 1297.146522980509,
+              "rel_diff_pct": 0.6762678670241495
+            },
+            "kappa_0.50": {
+              "F_star_total_funds_585_m": 942.2972368012914,
+              "F_star_disclosed_funds_526_m": 938.0422521953021,
+              "rel_diff_pct": -0.4515543970428304
+            },
+            "kappa_0.25": {
+              "F_star_total_funds_585_m": 725.3073387583187,
+              "F_star_disclosed_funds_526_m": 715.9939601924928,
+              "rel_diff_pct": -1.2840596073065869
+            }
+          },
+          "max_abs_threshold_rel_diff_pct": 1.2840596073065869
         },
         "upper_tail_bucket_slopes_2025": {
           "is_formal_distribution_fit": false,
@@ -6538,6 +6868,56 @@
           "poisson_conditional_neff_ge1": 1.8477448094332705,
           "jensen_reduction_pct": 9.87667408056695,
           "conditional_reduction_pct": 0.5250313740161383
+        }
+      },
+      "negative_binomial_overdispersed_availability": {
+        "$300m": {
+          "mean_n": 25.327856188386416,
+          "dispersion_r": 2.0,
+          "variance_n": 346.0780057381785,
+          "variance_to_mean_ratio": 13.663928094193208,
+          "prob_zero_allocators": 0.0053561023109844124,
+          "prob_zero_allocators_pct": 0.5356102310984412,
+          "plugin_neff": 4.318054484735239,
+          "negbin_expected_neff": 3.968818171291544,
+          "negbin_conditional_neff_ge1": 3.9901900373719785,
+          "jensen_reduction_pct": 8.087816276480087
+        },
+        "$1bn": {
+          "mean_n": 5.623413251903491,
+          "dispersion_r": 2.0,
+          "variance_n": 21.43480155274539,
+          "variance_to_mean_ratio": 3.8117066259517456,
+          "prob_zero_allocators": 0.06882735272780867,
+          "prob_zero_allocators_pct": 6.882735272780867,
+          "plugin_neff": 2.921735305709329,
+          "negbin_expected_neff": 2.4668665992667345,
+          "negbin_conditional_neff_ge1": 2.6492043194065644,
+          "jensen_reduction_pct": 15.568443368355133
+        },
+        "$2bn": {
+          "mean_n": 2.3643540225079396,
+          "dispersion_r": 2.0,
+          "variance_n": 5.159438994382677,
+          "variance_to_mean_ratio": 2.1821770112539696,
+          "prob_zero_allocators": 0.21000036397819277,
+          "prob_zero_allocators_pct": 21.000036397819276,
+          "plugin_neff": 1.8574972527818632,
+          "negbin_expected_neff": 1.5167349276409168,
+          "negbin_conditional_neff_ge1": 1.919918514492896,
+          "jensen_reduction_pct": 18.345239791370183
+        },
+        "lognormal_kappa025_at_2bn": {
+          "mean_n": 0.6583471775429626,
+          "dispersion_r": 2.0,
+          "variance_n": 0.8750576806323551,
+          "variance_to_mean_ratio": 1.3291735887714813,
+          "prob_zero_allocators": 0.5660262778471467,
+          "prob_zero_allocators_pct": 56.60262778471466,
+          "plugin_neff": 0.7066317219943734,
+          "negbin_expected_neff": 0.5669292036758815,
+          "negbin_conditional_neff_ge1": 1.3063675857226185,
+          "jensen_reduction_pct": 19.770201926995334
         }
       },
       "threshold_identification_and_syndication": {

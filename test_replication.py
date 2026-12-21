@@ -2246,6 +2246,143 @@ process.stdout.write(JSON.stringify({{ lnP, fStars, fStarsPop, noCrossRef, noCro
                 self.assertIn("35/40 Historical Moments Favor Lognormal", r11["divHtml"])
                 self.assertIn("51.8%", r11["divHtml"])
 
+    def test_round12_adaptive_shapley_reversed_rankings_and_historical_csv_guards(self):
+        """Covers 6fea057 re-audit: adaptive Shapley (alpha=1.10, rho=0.40 & multi-seed), conditional LN-vs-Pareto rankings, historical CSV guards, 526-fund denom, and NegBin."""
+        import copy
+
+        # 1. Adaptive permutation Shapley convergence under high correlation (rho=0.40) across multiple seeds
+        R_13_hi = networks.build_strategic_cloud_hub_spoke_R(
+            n_total=13,
+            n_hyperscalers=2,
+            n_core_vcs=5,
+            rho0=0.40,
+            phi=0.30,
+            phi_cloud=0.38,
+            phi_core=0.30,
+            phi_partnership=0.14,
+        )
+        exact_13 = networks.exact_shapley_neff(R_13_hi)
+        schedule = (5000, 10000, 20000, 40000, 80000)
+        for base_seed in (2026, 7, 101):
+            converged_err = 1.0
+            used_p = schedule[0]
+            for used_p in schedule:
+                est_13, d13 = networks.permutation_shapley_neff(
+                    R_13_hi, n_perms=used_p, seed=base_seed + 13, return_diagnostics=True
+                )
+                converged_err = float(np.max(np.abs(est_13 - exact_13) / exact_13))
+                if converged_err < 0.05:
+                    break
+            self.assertLess(converged_err, 0.05)
+            self.assertGreaterEqual(d13["actual_n_perms"], 5000)
+
+        # 2. Conditional Pareto vs. Lognormal directional interpretation across all ranking regimes
+        # (a) Baseline (alpha=1.25, rho=0.20): Lognormal higher on both n_eff($1bn) and F*
+        cmp_base = s4.format_pareto_vs_lognormal_comparison_tex(
+            neff_ln_1bn=3.2415, neff_par_1bn=2.9204, fstar_ln_k1_m=1288.43, fstar_par_m=1098.56
+        )
+        self.assertEqual(cmp_base["neff_direction"], "higher")
+        self.assertEqual(cmp_base["fstar_direction"], "higher")
+        self.assertIn("higher effective judgments at \\$1bn", cmp_base["latex_clause"])
+        self.assertIn("a higher critical threshold", cmp_base["latex_clause"])
+
+        # (b) Heavy-tail high-correlation stress (alpha=1.10, rho=0.40): Lognormal LOWER on both (2.08 vs 2.10, $1,968m vs $2,860m)
+        diag_110_040 = empirical.run_independent_empirical_diagnostics(
+            alpha_baseline=1.10, rho=0.40, n_ref=100.0, n_pred_sims=40, seed=2026
+        )
+        ln_110 = diag_110_040["lognormal_eligibility_robustness"]["kappa_1.00"]
+        neff_par_110 = float(core.effective_judgments(core.kingmakers_n(1000.0, alpha=1.10, n_ref=100.0), 0.40))
+        fstar_par_110 = float(core.threshold_F_star(1.10, 0.40, n_ref=100.0))
+        cmp_rev = s4.format_pareto_vs_lognormal_comparison_tex(
+            neff_ln_1bn=ln_110["by_round_size"]["$1bn"]["n_eff_floored_ge1"],
+            neff_par_1bn=neff_par_110,
+            fstar_ln_k1_m=ln_110["F_star_solo_millions"],
+            fstar_par_m=fstar_par_110,
+        )
+        self.assertEqual(cmp_rev["neff_direction"], "lower")
+        self.assertEqual(cmp_rev["fstar_direction"], "lower")
+        self.assertIn("lower effective judgments at \\$1bn", cmp_rev["latex_clause"])
+        self.assertIn("a lower critical threshold", cmp_rev["latex_clause"])
+
+        # Verify full build_macros_tex under (alpha=1.10, rho=0.40) emits lower-on-both prose
+        rev_manifest = copy.deepcopy(core.load_results_manifest())
+        rev_manifest["mode"] = "scenario"
+        rev_manifest["active_config"] = KingmakingConfig(mode="scenario", alpha=1.10, rho=0.40).to_dict()
+        rev_manifest["prop3_and_cor1"]["F_star_active_millions"] = fstar_par_110
+        rev_manifest["formalized_extensions"]["independent_empirical_diagnostics"] = diag_110_040
+        rev_macros = s4.build_macros_tex(rev_manifest)
+        self.assertIn("lower effective judgments at \\$1bn", rev_macros)
+        self.assertIn("a lower critical threshold", rev_macros)
+        self.assertNotIn("higher effective judgments at \\$1bn", rev_macros)
+
+        # (c) Mixed ranking (higher n_eff at $1bn, lower F*) & (d) Nonexistent threshold (None)
+        cmp_mix = s4.format_pareto_vs_lognormal_comparison_tex(3.10, 2.95, 1050.0, 1200.0)
+        self.assertEqual((cmp_mix["neff_direction"], cmp_mix["fstar_direction"]), ("higher", "lower"))
+        self.assertIn("higher effective judgments", cmp_mix["latex_clause"])
+        self.assertIn("a lower critical threshold", cmp_mix["latex_clause"])
+        cmp_none = s4.format_pareto_vs_lognormal_comparison_tex(1.00, 1.00, None, 250.0)
+        self.assertEqual((cmp_none["neff_direction"], cmp_none["fstar_direction"]), ("equal", "not comparable"))
+        self.assertIn("no positive threshold crossing", cmp_none["latex_clause"])
+
+        # 3. Historical NVCA CSV economic & accounting consistency guards (all 4 corruption types rejected)
+        raw_hist = pd.read_csv(empirical.NVCA_HISTORICAL_BRACKETS_CSV_PATH)
+        with tempfile.TemporaryDirectory() as tmp_d:
+            # (a) Duplicate 2016 replacing 2015
+            bad_dup = raw_hist.copy()
+            bad_dup.loc[bad_dup["year"] == 2015, "year"] = 2016
+            p_dup = os.path.join(tmp_d, "dup_yr.csv")
+            bad_dup.to_csv(p_dup, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_validate_historical_nvca_brackets(p_dup)
+
+            # (b) 99,999 disclosed funds among 593 total funds
+            bad_disc = raw_hist.copy()
+            bad_disc.loc[bad_disc["year"] == 2015, "disclosed_size_fund_count"] = 99999
+            p_disc = os.path.join(tmp_d, "bad_disc.csv")
+            bad_disc.to_csv(p_disc, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_validate_historical_nvca_brackets(p_disc)
+
+            # (c) Negative fundraising (-$5bn)
+            bad_neg = raw_hist.copy()
+            bad_neg.loc[bad_neg["year"] == 2018, "cap_lt_50m_usd_bn"] = -5.0
+            p_neg = os.path.join(tmp_d, "bad_neg.csv")
+            bad_neg.to_csv(p_neg, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_validate_historical_nvca_brackets(p_neg)
+
+            # (d) $999bn fundraising bracket against $45.52bn total
+            bad_br = raw_hist.copy()
+            bad_br.loc[bad_br["year"] == 2015, "cap_ge_1bn_usd_bn"] = 999.0
+            p_br = os.path.join(tmp_d, "bad_br.csv")
+            bad_br.to_csv(p_br, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_validate_historical_nvca_brackets(p_br)
+
+        # 4. Disclosed-fund denominator (N_2025 = 526) robustness & overdispersed Negative-Binomial availability
+        diag_base = empirical.run_independent_empirical_diagnostics(n_pred_sims=40, seed=2026)
+        disc_s = diag_base["distribution_comparison_2025"]["disclosed_fund_denominator_sensitivity"]
+        self.assertEqual(disc_s["disclosed_2025_funds"], 526)
+        self.assertAlmostEqual(disc_s["alpha_lorenz_disclosed"], 1.38993, places=4)
+        self.assertAlmostEqual(disc_s["sigma_lognormal_disclosed"], 1.63193, places=4)
+        h_disc = disc_s["historical_2015_2024_disclosed_basis"]
+        self.assertEqual(h_disc["lognormal_better_median_count"], 10)
+        self.assertEqual(h_disc["lognormal_better_capital_share_count"], 26)
+        self.assertEqual(h_disc["lognormal_better_total_count"], 36)
+        self.assertAlmostEqual(h_disc["pareto_median_mae_usd_m"], 31.08, places=1)
+        self.assertAlmostEqual(h_disc["lognormal_median_mae_usd_m"], 7.67, places=1)
+        self.assertAlmostEqual(h_disc["pareto_capital_share_mae_pp"], 14.82, places=1)
+        self.assertAlmostEqual(h_disc["lognormal_capital_share_mae_pp"], 5.06, places=1)
+        self.assertLess(disc_s["max_abs_threshold_rel_diff_pct"], 1.30)
+
+        nb_2b = diag_base["negative_binomial_overdispersed_availability"]["$2bn"]
+        pois_2b = diag_base["poisson_stochastic_availability"]["$2bn"]
+        self.assertGreater(nb_2b["prob_zero_allocators_pct"], pois_2b["prob_zero_allocators_pct"] + 5.0)
+        self.assertLess(nb_2b["negbin_expected_neff"], pois_2b["poisson_expected_neff"])
+        # As dispersion_r -> infinity, NegBin converges smoothly to Poisson
+        nb_inf = core.negative_binomial_stochastic_neff(2.364354, 0.20, dispersion_r=1e7)
+        self.assertAlmostEqual(nb_inf["negbin_expected_neff"], pois_2b["poisson_expected_neff"], places=5)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -498,6 +498,68 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
     }
 
 
+def negative_binomial_stochastic_neff(
+    mean_n: float,
+    rho: float,
+    dispersion_r: float = 2.0,
+) -> dict:
+    """
+    Evaluates overdispersed expected effective judgments E_{N ~ NegBin(r_disp, p)}[n_eff(N, rho)]
+    with mean E[N] = mean_n and variance Var(N) = mean_n + mean_n^2 / r_disp > mean_n
+    (representing correlated investor liquidity / synchronized fundraising cycles), where
+    Pr(N = 0) = (r_disp / (r_disp + mean_n))^r_disp > exp(-mean_n).
+    """
+    lam = float(_as_finite_float_array(mean_n, "mean_n"))
+    rv = float(_as_finite_float_array(rho, "rho"))
+    r_disp = float(_as_finite_float_array(dispersion_r, "dispersion_r"))
+    require(lam > 0.0, f"mean_n must be > 0, got {lam}.")
+    require(0.0 <= rv <= 1.0, f"rho must lie in [0, 1], got {rv}.")
+    require(r_disp > 0.0, f"dispersion_r must be > 0, got {r_disp}.")
+
+    plugin = float(effective_judgments(lam, rv))
+    log_p0 = -r_disp * math.log1p(lam / r_disp)
+    prob_zero = float(math.exp(log_p0))
+    prob_ge1 = float(-math.expm1(log_p0))
+    q_fail = lam / (r_disp + lam)
+
+    # Exact recurrence Pr(N=1) = r_disp * q * Pr(N=0), Pr(N=k+1) = Pr(N=k) * ((k + r_disp)/(k + 1)) * q
+    var_nb = lam + (lam * lam) / r_disp
+    k_cap = max(96, min(200000, int(math.ceil(lam + 22.0 * math.sqrt(var_nb) + 60.0))))
+    exp_neff = 0.0
+    cum_pos = 0.0
+    p_cur = r_disp * q_fail * prob_zero
+    for k_int in range(1, k_cap + 1):
+        kf = float(k_int)
+        neff_k = kf / (1.0 + (kf - 1.0) * rv)
+        exp_neff += p_cur * neff_k
+        cum_pos += p_cur
+        if k_int >= max(16, int(math.ceil(lam))) and (prob_ge1 - cum_pos) <= prob_ge1 * 1e-15:
+            break
+        p_cur = p_cur * ((kf + r_disp) / (kf + 1.0)) * q_fail
+
+    cond_neff_ge1 = float(exp_neff / prob_ge1) if prob_ge1 > 0.0 else 1.0
+    require(
+        cond_neff_ge1 >= 1.0 - 1e-11,
+        f"NegBin conditional expectation E[n_eff | N>=1]={cond_neff_ge1} cannot be below 1.0.",
+    )
+    require(
+        exp_neff <= plugin + 1e-11,
+        f"Jensen inequality violated in negative_binomial_stochastic_neff: {exp_neff} > {plugin}.",
+    )
+    return {
+        "mean_n": lam,
+        "dispersion_r": r_disp,
+        "variance_n": var_nb,
+        "variance_to_mean_ratio": 1.0 + lam / r_disp,
+        "prob_zero_allocators": prob_zero,
+        "prob_zero_allocators_pct": prob_zero * 100.0,
+        "plugin_neff": plugin,
+        "negbin_expected_neff": float(exp_neff),
+        "negbin_conditional_neff_ge1": cond_neff_ge1,
+        "jensen_reduction_pct": (1.0 - float(exp_neff) / max(plugin, 1e-15)) * 100.0,
+    }
+
+
 def required_precision_ratio_few_vs_many(n_C, n_D, rho):
     """Corollary 1, Equation (8): Minimum ratio pi_C / pi_D for n_C to beat n_D."""
     nC_arr = _as_finite_float_array(n_C, "n_C")
