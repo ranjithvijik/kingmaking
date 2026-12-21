@@ -1,5 +1,5 @@
 {
-  "run_id": "339c4dfcdd86",
+  "run_id": "c2560ff8b7c5",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,10 +38,10 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "339c4dfcdd86",
+    "run_id": "c2560ff8b7c5",
     "config_fingerprint": "9b627e2f73851d60",
     "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
-    "git_revision": "f5f0c73ec335",
+    "git_revision": "9f987251920d",
     "git_dirty": true,
     "source_git_dirty": false,
     "python_version": "3.12.8",
@@ -59,8 +59,8 @@
       "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920",
       "nvca_historical_brackets_2015_2025.csv": "645a8c1ed5b68fa5d34248e421857856541bad88dfdc79bfb582660e2c5e2f84"
     },
-    "source_tree_sha256": "f28761933bb49d1ff583beeb05332b0cf47c461f2d9daf27edf8d66d794498c4",
-    "simulator_template_code_sha256": "c19bd999a283b4d1c4ab3c768096d79edbb55b7065cd53ba74232ad13b402201",
+    "source_tree_sha256": "493f10a8c2016eaefd0c06c75052e05d3a195fae3698afa0cf115b7dc554e755",
+    "simulator_template_code_sha256": "eda2b8ef9bfc0f51d0c83d072104f866a712c399e1e44216743512d8940d47d0",
     "source_file_sha256": {
       "kingmaking/__init__.py": "f895f43de4525cc08c8f53f78f76ca4fb1a7b53c0a853fba206adb4085370a20",
       "kingmaking/bibtex_db.py": "5adb070ecc9108bd79f065ebd73fea7835251793c6a9864e95f5127089698c02",
@@ -70,7 +70,7 @@
       "kingmaking/networks.py": "18176e2378657912eb691729f5a0165035fbcd53562a9d7e4373c780bc7d5e3d",
       "kingmaking/plotting.py": "b7d9ca8eb8cafe1e4142b52b5243b4d7b9292bf6851a42df4b1b2a953a17dddd",
       "kingmaking/quadrature.py": "46f706662cb5fc82d626f663a487a725c4cd4dd8c37d67117801149796737768",
-      "kingmaking/readme_diagrams.py": "fbcb00e0e7b02eb196f07a6478acdd605e5881f5cb215639aa8aa3b7b5c7d54d",
+      "kingmaking/readme_diagrams.py": "a4a80c1043a47c2bf05887269957952325c98b3d988143e50385b74e99ed7a96",
       "main.py": "39735addb285998cd86334beceac9c4b4f55cc6a94ef94cf0ec249ee4752f1e8",
       "requirements.txt": "139b707e957862b60a84ead351a1701f2be7535385a2194d7e046b590638f07f",
       "run_all.py": "b9ac5db78c89c3b94921b27963cb0cc1178bff122c568f9e3941b1c30a829829",
