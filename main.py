@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -151,6 +152,21 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def get_git_provenance() -> dict:
     rev = "unknown"
     dirty = False
+    source_dirty = False
+    tracked_source_paths = [
+        "requirements.txt",
+        "main.py",
+        "run_all.py",
+        "script0_symbolic_proofs.py",
+        "script1_propositions_and_calibration.py",
+        "script2_figures_1_to_4.py",
+        "script3_network_and_figure5.py",
+        "script4_generate_pdf.py",
+        "script5_extensions_networks_empirical.py",
+        "test_replication.py",
+        "kingmaking",
+        "data",
+    ]
     try:
         out = subprocess.check_output(
             ["git", "rev-parse", "--short=12", "HEAD"],
@@ -167,9 +183,21 @@ def get_git_provenance() -> dict:
             text=True,
         ).strip()
         dirty = bool(status)
+        src_status = subprocess.check_output(
+            ["git", "status", "--porcelain", "--", *tracked_source_paths],
+            cwd=BASE_DIR,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        source_dirty = bool(src_status)
     except Exception:
         pass
-    return {"git_revision": rev, "git_dirty": dirty}
+    return {
+        "git_revision": rev,
+        "git_dirty": dirty,
+        "source_git_dirty": source_dirty,
+        "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
+    }
 
 
 def _sha256_file(path: str) -> str:
@@ -178,6 +206,79 @@ def _sha256_file(path: str) -> str:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _sha256_normalized_text_file(path: str) -> str:
+    """Computes UTF-8 LF-normalized SHA-256 so cross-OS checkouts share an identical source digest."""
+    with open(path, "rb") as f:
+        raw = f.read().replace(b"\r\n", b"\n")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def compute_source_code_provenance() -> dict:
+    """
+    Computes a deterministic archival digest of all repository source files (independent of
+    generated ``outputs/`` and invariant to embedded JSON manifest updates in ``simulator_template.html``),
+    so published artifacts carry verifiable code provenance even when built prior to ``git commit``.
+    """
+    rel_paths = [
+        "requirements.txt",
+        "main.py",
+        "run_all.py",
+        "script0_symbolic_proofs.py",
+        "script1_propositions_and_calibration.py",
+        "script2_figures_1_to_4.py",
+        "script3_network_and_figure5.py",
+        "script4_generate_pdf.py",
+        "script5_extensions_networks_empirical.py",
+        "test_replication.py",
+    ]
+    pkg_dir = os.path.join(BASE_DIR, "kingmaking")
+    for fn in sorted(os.listdir(pkg_dir)):
+        if fn.endswith(".py"):
+            rel_paths.append(os.path.join("kingmaking", fn).replace("\\", "/"))
+    rel_paths = sorted(rel_paths)
+
+    per_file: Dict[str, str] = {}
+    tree_hasher = hashlib.sha256()
+    for rp in rel_paths:
+        full_p = os.path.join(BASE_DIR, rp)
+        if os.path.isfile(full_p):
+            digest = _sha256_normalized_text_file(full_p)
+            per_file[rp] = digest
+            tree_hasher.update(f"{rp}:{digest}\n".encode("utf-8"))
+
+    tpl_path = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+    tpl_code_sha = "missing"
+    if os.path.isfile(tpl_path):
+        with open(tpl_path, "r", encoding="utf-8") as tf:
+            tpl_txt = tf.read().replace("\r\n", "\n")
+        # Normalize both embedded JSON manifest and synced default slider attributes so template code digest
+        # reflects pure UI/JS logic and stays invariant across baseline/scenario builds.
+        tpl_norm = re.sub(
+            r"/\*__MANIFEST_START__\*/[\s\S]*?/\*__MANIFEST_END__\*/",
+            "/*__MANIFEST_START__*//*__MANIFEST_END__*/",
+            tpl_txt,
+            count=1,
+        )
+        tpl_norm = re.sub(
+            r'(<input\s+id="sl-[^"]+"\s+type="range"\s+)min="[^"]*"\s+max="[^"]*"\s+step="[^"]*"\s+value="[^"]*"',
+            r'\1min="" max="" step="" value=""',
+            tpl_norm,
+        )
+        tpl_norm = re.sub(
+            r'(<span\s+id="val-[^"]+"\s+class="slider-readout">)[^<]*(</span>)',
+            r"\1\2",
+            tpl_norm,
+        )
+        tpl_code_sha = hashlib.sha256(tpl_norm.encode("utf-8")).hexdigest()
+        tree_hasher.update(f"kingmaking/simulator_template.html(code):{tpl_code_sha}\n".encode("utf-8"))
+
+    return {
+        "source_tree_sha256": tree_hasher.hexdigest(),
+        "simulator_template_code_sha256": tpl_code_sha,
+        "source_file_sha256": per_file,
+    }
 
 
 def get_environment_provenance() -> dict:
@@ -193,6 +294,7 @@ def get_environment_provenance() -> dict:
     except ImportError:
         pymupdf_ver = "missing"
 
+    src_prov = compute_source_code_provenance()
     return {
         "python_version": platform.python_version(),
         "packages": {
@@ -209,7 +311,13 @@ def get_environment_provenance() -> dict:
             "nvca_synthetic_benchmarks.csv": _sha256_file(
                 os.path.join(BASE_DIR, "data", "nvca_synthetic_benchmarks.csv")
             ),
+            "nvca_historical_brackets_2015_2025.csv": _sha256_file(
+                os.path.join(BASE_DIR, "data", "nvca_historical_brackets_2015_2025.csv")
+            ),
         },
+        "source_tree_sha256": src_prov["source_tree_sha256"],
+        "simulator_template_code_sha256": src_prov["simulator_template_code_sha256"],
+        "source_file_sha256": src_prov["source_file_sha256"],
     }
 
 
@@ -293,11 +401,16 @@ def prepare_clean_build(cfg: KingmakingConfig, run_id: str, force_pdf_fallback: 
             "provenance": {
                 "run_id": run_id,
                 "config_fingerprint": cfg.fingerprint,
+                "provenance_scheme": git_info["provenance_scheme"],
                 "git_revision": git_info["git_revision"],
                 "git_dirty": git_info["git_dirty"],
+                "source_git_dirty": git_info["source_git_dirty"],
                 "python_version": env_info["python_version"],
                 "packages": env_info["packages"],
                 "dataset_sha256": env_info["dataset_sha256"],
+                "source_tree_sha256": env_info["source_tree_sha256"],
+                "simulator_template_code_sha256": env_info["simulator_template_code_sha256"],
+                "source_file_sha256": env_info["source_file_sha256"],
                 "optimized_bytecode": not __debug__,
                 "force_pdf_fallback": bool(force_pdf_fallback),
             },
@@ -306,6 +419,38 @@ def prepare_clean_build(cfg: KingmakingConfig, run_id: str, force_pdf_fallback: 
         allow_config_replace=True,
     )
     return min_mtime
+
+
+def verify_artifact_provenance_integrity(manifest: dict) -> dict:
+    """
+    Verifies that every SHA-256 source-code and dataset digest recorded in ``manifest['provenance']``
+    matches the live repository source files and CSV datasets byte-for-byte, guaranteeing self-verifying
+    archival provenance independent of whether artifacts were built prior to ``git commit``.
+    """
+    prov = manifest.get("provenance", {})
+    live_env = get_environment_provenance()
+    require(
+        prov.get("source_tree_sha256") == live_env["source_tree_sha256"],
+        f"Source-tree SHA-256 drift detected: manifest={prov.get('source_tree_sha256')} vs live={live_env['source_tree_sha256']}.",
+    )
+    require(
+        prov.get("simulator_template_code_sha256") == live_env["simulator_template_code_sha256"],
+        "Simulator template code SHA-256 drift detected between manifest and kingmaking/simulator_template.html.",
+    )
+    require(
+        prov.get("source_file_sha256") == live_env["source_file_sha256"],
+        "Per-file source SHA-256 mismatch between manifest and repository Python files.",
+    )
+    require(
+        prov.get("dataset_sha256") == live_env["dataset_sha256"],
+        "Dataset SHA-256 mismatch between manifest and data/*.csv files.",
+    )
+    return {
+        "verified": True,
+        "source_tree_sha256": live_env["source_tree_sha256"],
+        "n_source_files_verified": len(live_env["source_file_sha256"]) + 1,
+        "n_datasets_verified": len(live_env["dataset_sha256"]),
+    }
 
 
 def verify_final_artifacts(min_mtime: float, cfg: KingmakingConfig, run_id: str) -> Tuple[List[Tuple[str, int]], int, str]:
@@ -325,6 +470,7 @@ def verify_final_artifacts(min_mtime: float, cfg: KingmakingConfig, run_id: str)
         sys.exit(1)
 
     manifest = load_results_manifest()
+    verify_artifact_provenance_integrity(manifest)
     require(
         manifest.get("active_config") == cfg.to_dict(),
         f"Manifest active_config {manifest.get('active_config')} does not match requested config {cfg.to_dict()}.",

@@ -2591,7 +2591,352 @@ process.stdout.write(JSON.stringify({{ base: runSim({json.dumps(hp_base)}), act:
                 self.assertIn(f"{act_p0_05:.2f}%", r13["act"]["dvHtml"])
                 self.assertIn(f"{act_p0_20:.2f}%", r13["act"]["dvHtml"])
 
+    def test_round14_nvca_cell_guards_discrete_envelope_exact24_shapley_and_economic_identification(self):
+        """Covers 0fda9bc Round-14 audit: NVCA cell/top10/float guards, tight discrete envelope B_d, exact 24-node Shapley, 1e12 Poisson, 4 availability models, constant-alpha jump, manager vs vehicle, and source SHA-256."""
+        import copy
+        import main as main_mod
 
+        # 1. All three Round-14 NVCA corruption probes MUST raise ValidationError (including standalone loader)
+        raw_hist = pd.read_csv(empirical.NVCA_HISTORICAL_BRACKETS_CSV_PATH)
+        raw_obs = pd.read_csv(empirical.NVCA_OBSERVED_CSV_PATH)
+        with tempfile.TemporaryDirectory() as td:
+            # Mutation A: Change 2025 median from $26m to $112m -> MUST REJECT
+            p_med = os.path.join(td, "mut_median_2025.csv")
+            bad_med = raw_hist.copy()
+            bad_med.loc[bad_med["year"] == 2025, "reported_median_fund_size_usd_m"] = 112.0
+            bad_med.to_csv(p_med, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_validate_historical_nvca_brackets(p_med)
+            with self.assertRaises(ValidationError):
+                empirical.run_independent_empirical_diagnostics(brackets_csv_path=p_med, n_pred_sims=200)
+
+            # Mutation B: Transfer $5bn between adjacent 2025 brackets ($23.1bn -> $18.1bn, $11.9bn -> $16.9bn)
+            # Rejected BOTH by structural top-10 >=$1bn coverage ($18.1bn < $22.06368bn) AND versioned cell check!
+            p_xfer = os.path.join(td, "mut_transfer_5bn.csv")
+            bad_xfer = raw_hist.copy()
+            bad_xfer.loc[bad_xfer["year"] == 2025, "cap_ge_1bn_usd_bn"] = 18.1
+            bad_xfer.loc[bad_xfer["year"] == 2025, "cap_500m_1bn_usd_bn"] = 16.9
+            bad_xfer.to_csv(p_xfer, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_validate_historical_nvca_brackets(
+                    p_xfer, enforce_versioned_source_reference=False
+                )
+            with self.assertRaises(ValidationError):
+                empirical.load_and_validate_historical_nvca_brackets(p_xfer)
+
+            # Mutation C: Change observed fund count from 585 to 585.9 -> MUST REJECT in standalone diagnostics & loader
+            p_flt = os.path.join(td, "mut_float_585p9.csv")
+            bad_flt = raw_obs.copy()
+            bad_flt["total_funds"] = bad_flt["total_funds"].astype(float)
+            bad_flt.loc[bad_flt["period"].astype(str) == "2025", "total_funds"] = 585.9
+            bad_flt.to_csv(p_flt, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.run_independent_empirical_diagnostics(observed_csv_path=p_flt, n_pred_sims=200)
+            with self.assertRaises(ValidationError):
+                empirical.validate_nvca_moments_dataframe(pd.read_csv(p_flt))
+
+        # 2. Tight discrete upper concave envelope B_d(lambda) vs. continuum plug-in bound & extreme 10^12 Poisson
+        lam_2b = float(core.kingmakers_n(2000.0, alpha=1.25, n_ref=100.0, F_ref=100.0))
+        bd_2b = core.discrete_concave_envelope_neff(lam_2b, 0.20)
+        nb_2b = core.negative_binomial_stochastic_neff(lam_2b, 0.20, dispersion_r=2.0)
+        self.assertAlmostEqual(bd_2b, 1.840169, places=6)
+        self.assertAlmostEqual(nb_2b["plugin_neff"], 1.857497, places=6)
+        self.assertAlmostEqual(nb_2b["discrete_jensen_reduction_pct"], 17.58, places=2)
+        self.assertAlmostEqual(nb_2b["jensen_reduction_pct"], 17.58, places=2)
+        self.assertAlmostEqual(nb_2b["plugin_upper_bound_reduction_pct"], 18.35, places=2)
+
+        pois_1e12 = core.poisson_stochastic_neff(1e12, 0.50)
+        self.assertAlmostEqual(pois_1e12["poisson_expected_neff"], 1.999999999998, places=12)
+
+        # 3. Exact 25,344-composition 24-node symmetry Shapley benchmark
+        R_12_chk = networks.build_strategic_cloud_hub_spoke_R(n_total=12, n_hyperscalers=2, n_core_vcs=4)
+        ex12_bit = networks.exact_shapley_neff(R_12_chk)
+        ex12_sym, d12_sym = networks.exact_symmetric_shapley_neff(R_12_chk, return_diagnostics=True)
+        self.assertLess(float(np.max(np.abs(ex12_bit - ex12_sym))), 1e-13)
+        self.assertEqual(d12_sym["n_distinct_compositions"], 320)
+
+        R_24_base = networks.build_strategic_cloud_hub_spoke_R(n_total=100)[:24, :24]
+        ex24_base, d24_sym = networks.exact_symmetric_shapley_neff(R_24_base, return_diagnostics=True)
+        self.assertEqual(d24_sym["n_distinct_compositions"], 25344)
+        self.assertAlmostEqual(float(np.sum(ex24_base)), 3.723889656, places=8)
+        unc24_base = networks.multi_seed_permutation_shapley_neff(
+            R_24_base, n_seeds=12, n_perms_per_seed=2000, base_seed=2050
+        )
+        max_rel_24 = float(np.max(np.abs(np.asarray(unc24_base["mean_shapley"]) - ex24_base) / ex24_base) * 100.0)
+        self.assertAlmostEqual(max_rel_24, 3.04, places=2)
+
+        # 4. Four moment-matched availability models, constant-alpha paired jump test, and vehicle-vs-manager thresholds
+        mm_2b = core.compare_moment_matched_availability_models(lam_2b, 0.20, dispersion_r=2.0)
+        self.assertAlmostEqual(mm_2b["variance_n"], 5.159439, places=5)
+        expected_mm = [
+            ("lognormal_mixed_poisson", 18.63, 1.5334),
+            ("negative_binomial", 21.00, 1.5167),
+            ("two_positive_states", 25.90, 1.4834),
+            ("shutdown_or_active_zip", 35.25, 1.4517),
+        ]
+        for mod_row, (ek, ep0, ene) in zip(mm_2b["models"], expected_mm):
+            self.assertEqual(mod_row["model_key"], ek)
+            self.assertAlmostEqual(mod_row["prob_zero_allocators_pct"], ep0, places=2)
+            self.assertAlmostEqual(mod_row["expected_neff"], ene, delta=2e-4)
+
+        diag14 = empirical.run_independent_empirical_diagnostics(alpha_baseline=1.25, rho=0.20, n_pred_sims=2000, seed=2026)
+        vm_5 = diag14["nvca_2025_top10_reconstruction"]["vehicles_vs_distinct_managers_thresholds"]
+        k05_row = next(x for x in vm_5["by_kappa"] if abs(x["kappa"] - 0.50) < 1e-9)
+        self.assertAlmostEqual(k05_row["five_vehicle_threshold_usd_m"], 1090.0, places=6)
+        self.assertAlmostEqual(k05_row["five_distinct_manager_threshold_usd_m"], 888.825, places=6)
+        self.assertTrue(k05_row["one_bn_switches_sides_vehicles_vs_managers"])
+
+        cj = diag14["constant_alpha_concentration_jump_test"]
+        self.assertEqual(cj["n_paired_simulations"], 30000)
+        probs_ca = [x["prob_jump_ge_observed_pct"] for x in cj["by_constant_alpha"]]
+        self.assertTrue(all(probs_ca[i] > probs_ca[i + 1] for i in range(len(probs_ca) - 1)))
+        self.assertGreater(probs_ca[0], 18.0)
+        self.assertGreater(probs_ca[-1], 5.0)
+
+        # 5. Archival source-code SHA-256 provenance & JS extreme-Poisson / Panel B parity
+        prov = main_mod.get_environment_provenance()
+        self.assertEqual(len(prov["source_tree_sha256"]), 64)
+        self.assertEqual(len(prov["simulator_template_code_sha256"]), 64)
+        self.assertIn("nvca_historical_brackets_2015_2025.csv", prov["dataset_sha256"])
+        self.assertIn("kingmaking/core.py", prov["source_file_sha256"])
+
+        raw_manifest = core.load_results_manifest(core.RESULTS_JSON_PATH)
+        rec_prov = raw_manifest["provenance"]
+        self.assertEqual(rec_prov["source_tree_sha256"], prov["source_tree_sha256"])
+        self.assertEqual(rec_prov["simulator_template_code_sha256"], prov["simulator_template_code_sha256"])
+        self.assertEqual(rec_prov["source_file_sha256"]["kingmaking/core.py"], prov["source_file_sha256"]["kingmaking/core.py"])
+
+        base_m = copy.deepcopy(raw_manifest)
+        base_m.update(mode="replicate", active_config=KingmakingConfig().to_dict())
+        node_bin = shutil.which("node")
+        if node_bin:
+            tpl_path = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+            sim_html = s4.build_simulator_html(base_m, tpl_path)
+            with tempfile.TemporaryDirectory() as td_js:
+                hp = os.path.join(td_js, "sim_r14.html")
+                with open(hp, "w", encoding="utf-8") as hf:
+                    hf.write(sim_html)
+                js_r14 = f"""
+const fs = require("fs");
+const vm = require("vm");
+const html = fs.readFileSync({json.dumps(hp)}, "utf8");
+const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)[1];
+const elements = new Map();
+function makeEl(id, initProps = {{}}) {{
+  const el = Object.assign({{
+    id, value: "1.25", min: "", max: "", step: "", innerHTML: "", textContent: "",
+    style: {{ setProperty(){{}} }}, dataset: {{}},
+    setAttribute(k, v){{ this[k] = String(v); }}, getAttribute(k){{ return this[k] || ""; }},
+    appendChild(){{}}, remove(){{}},
+    classList: {{ toggle(){{}}, add(){{}}, remove(){{}}, contains(){{ return false; }} }},
+    addEventListener(){{}}, querySelector(){{ return makeEl("child"); }}, querySelectorAll(){{ return []; }},
+    getBoundingClientRect(){{ return {{ width: 640, height: 320, left: 0, top: 0 }}; }}
+  }}, initProps);
+  elements.set(id, el);
+  return el;
+}}
+for (const [id, defVal] of [["sl-F","3.0"],["sl-alpha","1.25"],["sl-rho0","0.20"],["sl-phi","0.30"],["sl-r","0.00"],["sl-piy","0.25"],["sl-delta","0.50"],["sl-nref","100"]]) {{
+  makeEl(id, {{ min: "0.01", max: "250", step: "any", value: defVal }});
+}}
+const ctx = {{
+  console, HTMLElement: function(){{}}, Math, Number, String, Boolean, Array, Object, JSON,
+  RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+  window: {{ addEventListener(){{}}, innerWidth: 1440 }},
+  document: {{
+    createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelector: (s) => makeEl(s), querySelectorAll(){{ return []; }}, addEventListener(){{}}
+  }}
+}};
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+const p12 = ctx.stochasticNeffPGF(1e12, 0.50, null);
+const bd2 = ctx.discreteConcaveEnvelopeNeff({lam_2b}, 0.20);
+const mm = ctx.momentMatchedAvailabilityModels({lam_2b}, 0.20, 2.0);
+const dvHtml = elements.get("tbody-table-dv").innerHTML;
+process.stdout.write(JSON.stringify({{ p12, bd2, mm, dvHtml }}));
+"""
+                pr14 = subprocess.run([node_bin, "-e", js_r14], cwd=BASE_DIR, capture_output=True, text=True)
+                self.assertEqual(pr14.returncode, 0, f"Node Round-14 probe failed: {pr14.stderr}")
+                r14 = json.loads(pr14.stdout)
+                self.assertAlmostEqual(r14["p12"]["expNeff"], 1.999999999998, places=11)
+                self.assertAlmostEqual(r14["bd2"], 1.840169, places=6)
+                self.assertAlmostEqual(r14["mm"][0]["probZeroPct"], 18.63, places=2)
+                self.assertAlmostEqual(r14["mm"][3]["probZeroPct"], 35.25, places=2)
+                self.assertIn("17.58%", r14["dvHtml"])
+                self.assertIn("35.25%", r14["dvHtml"])
+
+    def test_round15_all_nine_path_to_100_improvements(self):
+        """
+        Verifies all 9 comprehensive improvements: zero duplicated constants in script1, observed-moments & SEC
+        Form D cell guards, 4-family KL + non-parametric [10,11]/5 bounds, pooled H0 test + 11-yr observed NVCA
+        trend, simultaneous 24/24 Sidak Shapley CIs, source_git_dirty + provenance verifier, 11-parameter
+        empirical calibration substantiation (Table DVI), 16-pt JS PGF (<1e-13 at 1e12), and Table DVI UI.
+        """
+        import ast
+        import copy
+        import shutil
+        import subprocess
+        import main as main_mod
+        import script4_generate_pdf as s4
+
+        # 1. Zero duplicated empirical constants in script1_propositions_and_calibration.py (AST literal check)
+        s1_path = os.path.join(BASE_DIR, "script1_propositions_and_calibration.py")
+        with open(s1_path, "r", encoding="utf-8") as sf:
+            s1_tree = ast.parse(sf.read(), filename=s1_path)
+        forbidden_literals = {0.329, 0.731, 1621, 1621.0, 585, 585.0, 172, 172.0}
+        found_dups = []
+        for node in ast.walk(s1_tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+                if node.value in forbidden_literals:
+                    found_dups.append(node.value)
+        self.assertEqual(found_dups, [], f"Duplicated empirical literals remained in script1: {found_dups}")
+
+        # 2. Cell-level mutation guards on nvca_observed_moments.csv and frontier_ai_rounds.csv
+        raw_obs = pd.read_csv(empirical.NVCA_OBSERVED_CSV_PATH)
+        raw_deals = pd.read_csv(empirical.DEALS_CSV_PATH)
+        with tempfile.TemporaryDirectory() as td:
+            # Mutate 2025 top_k_capital_share 0.329 -> 0.410 -> MUST REJECT across all loaders
+            p_obs_mut = os.path.join(td, "mut_obs_share.csv")
+            bad_obs = raw_obs.copy()
+            bad_obs.loc[bad_obs["period"].astype(str) == "2025", "top_k_capital_share"] = 0.410
+            bad_obs.to_csv(p_obs_mut, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_validate_nvca_observed_moments(p_obs_mut)
+            with self.assertRaises(ValidationError):
+                empirical.run_independent_empirical_diagnostics(observed_csv_path=p_obs_mut, n_pred_sims=100)
+
+            # Mutate SEC Form D sold amount on Essential AI ($36.50m -> $99.00m) -> MUST REJECT
+            p_sec_mut = os.path.join(td, "mut_sec_amt.csv")
+            bad_sec = raw_deals.copy()
+            bad_sec.loc[bad_sec["deal_id"] == 3, "sec_form_d_sold_usd_millions"] = 99.00
+            bad_sec.to_csv(p_sec_mut, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(p_sec_mut)
+
+            # Mutate post-money valuation equal to round amount (violating strict valuation > amount) -> MUST REJECT
+            p_val_mut = os.path.join(td, "mut_val_eq_amt.csv")
+            bad_val = raw_deals.copy()
+            bad_val.loc[bad_val["deal_id"] == 1, "valuation_usd_millions"] = 113.0
+            bad_val.to_csv(p_val_mut, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(p_val_mut)
+
+            # Duplicate (company, round_type, date) tuple -> MUST REJECT
+            p_dup_deal = os.path.join(td, "mut_dup_tuple.csv")
+            bad_dup = pd.concat([raw_deals, raw_deals.iloc[[0]].assign(deal_id=999)], ignore_index=True)
+            bad_dup.to_csv(p_dup_deal, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(p_dup_deal)
+
+        # 3. Clean provenance digest verification & source_git_dirty separation
+        raw_manifest = core.load_results_manifest(core.RESULTS_JSON_PATH)
+        prov_ver = main_mod.verify_artifact_provenance_integrity(raw_manifest)
+        self.assertTrue(prov_ver["verified"])
+        self.assertIn("source_git_dirty", raw_manifest["provenance"])
+        tampered_m = copy.deepcopy(raw_manifest)
+        tampered_m["provenance"]["source_tree_sha256"] = "0" * 64
+        with self.assertRaises(ValidationError):
+            main_mod.verify_artifact_provenance_integrity(tampered_m)
+
+        # 4. Alternative distributions (Truncated Pareto, Weibull), non-parametric bounds, pooled H0 test, 11-yr panel, & Table DVI substantiation
+        _, deals_aud = empirical.load_and_audit_frontier_deals()
+        sec_rec = deals_aud["sec_vs_announced_proceeds_sensitivity"]
+        self.assertTrue(sec_rec["subset_medians_invariant"])
+        self.assertTrue(sec_rec["essential_ai_statutory_reconciliation"]["reconciled_under_rule_503a3ii_and_reg_s"])
+        self.assertLess(sec_rec["essential_ai_statutory_reconciliation"]["excess_over_initial_reg_d_ceiling_pct"], 10.0)
+
+        idiag = raw_manifest["formalized_extensions"]["independent_empirical_diagnostics"]
+        alt_b = idiag["distribution_comparison_2025"]["alternative_parametric_and_nonparametric_benchmarks"]
+        fams = alt_b["families"]
+        self.assertLess(fams["weibull"]["disjoint_6bracket_kl_divergence"], fams["full_pareto"]["disjoint_6bracket_kl_divergence"])
+        self.assertLess(fams["lognormal"]["disjoint_6bracket_kl_divergence"], fams["full_pareto"]["disjoint_6bracket_kl_divergence"])
+        self.assertLess(fams["upper_truncated_pareto"]["disjoint_6bracket_kl_divergence"], fams["full_pareto"]["disjoint_6bracket_kl_divergence"])
+        np_b = alt_b["nonparametric_2025_single_vintage_bounds"]
+        self.assertEqual(np_b["exact_single_vintage_2025_funds_ge_1bn_range"], [10, 11])
+        self.assertEqual(np_b["exact_single_vintage_2025_funds_ge_2bn"], 5)
+        self.assertEqual(np_b["exact_single_vintage_2025_funds_for_2bn_at_kappa_0p50"], 1)
+        self.assertEqual(np_b["exact_single_vintage_2025_funds_for_2bn_at_kappa_0p25"], 0)
+
+        p_h0 = idiag["constant_alpha_concentration_jump_test"]["formal_pooled_null_hypothesis_test"]
+        self.assertFalse(p_h0["reject_constant_alpha_at_5pct"])
+        self.assertGreater(p_h0["p_value_one_sided_jump"], 0.05)
+        self.assertGreater(p_h0["mechanical_fund_contraction_effect_pp"], 4.0)
+
+        obs_pan = idiag["observed_nvca_concentration_panel_2015_2025"]
+        self.assertFalse(obs_pan["uses_synthetic_benchmarks"])
+        self.assertEqual(obs_pan["n_observed_years"], 11)
+        self.assertTrue(obs_pan["trends"]["mega_fund_ge_1bn_share_pct"]["significant_upward_trend_at_5pct"])
+        self.assertTrue(obs_pan["trends"]["upper_half_ge_500m_share_pct"]["significant_upward_trend_at_5pct"])
+        self.assertFalse(obs_pan["trends"]["mean_to_median_skewness_ratio"]["significant_upward_trend_at_5pct"])
+
+        # Simultaneous 24-node Sidak 95% Shapley coverage & parameter substantiation tornado
+        ex24 = raw_manifest["formalized_extensions"]["shapley_attribution"]["permutation_benchmark"]["n24_multi_seed_uncertainty"]["exact_symmetry_benchmark"]
+        self.assertGreaterEqual(ex24["exact_inside_simultaneous_sidak_ci95_count"], 23)
+        self.assertEqual(len(ex24["structural_neff_band_0p5x_to_1p5x_corr"]), 2)
+
+        csub = idiag["economic_calibration_substantiation"]
+        self.assertEqual(len(csub["parameter_substantiation_rows"]), 11)
+        dp_3yr = csub["multi_vintage_dry_powder_n_ref_reconstruction"]["three_year_active_2023_2025"]["by_lpa_cap"]["kappa_0.20"]["estimated_active_us_vc_vehicles"]
+        self.assertTrue(80.0 <= dp_3yr <= 120.0)
+        d6_tex = s4.build_table_D6_parameter_substantiation_tex(raw_manifest)
+        self.assertIn(r"\label{tab:param_substantiation}", d6_tex)
+        self.assertIn("230.503(a)(3)(ii)", d6_tex)
+
+        # 5. 16-pt JS PGF precision (<1e-13 at 1e12) & Table DVI DOM rendering
+        node_bin = shutil.which("node")
+        if node_bin:
+            base_m = copy.deepcopy(raw_manifest)
+            base_m.update(mode="replicate", active_config=KingmakingConfig().to_dict())
+            tpl_path = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+            sim_html = s4.build_simulator_html(base_m, tpl_path)
+            js_r15 = """
+const fs = require("fs");
+const vm = require("vm");
+const html = fs.readFileSync(0, "utf8");
+const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)[1];
+const elements = new Map();
+function makeEl(id, initProps = {}) {
+  const el = Object.assign({
+    id, value: "1.25", min: "", max: "", step: "", innerHTML: "", textContent: "",
+    style: { setProperty(){} }, dataset: {},
+    setAttribute(k, v){ this[k] = String(v); }, getAttribute(k){ return this[k] || ""; },
+    appendChild(){}, remove(){},
+    classList: { toggle(){}, add(){}, remove(){}, contains(){ return false; } },
+    addEventListener(){}, querySelector(){ return makeEl("child"); }, querySelectorAll(){ return []; },
+    getBoundingClientRect(){ return { width: 640, height: 320, left: 0, top: 0 }; }
+  }, initProps);
+  elements.set(id, el);
+  return el;
+}
+for (const [id, defVal] of [["sl-F","3.0"],["sl-alpha","1.25"],["sl-rho0","0.20"],["sl-phi","0.30"],["sl-r","0.00"],["sl-piy","0.25"],["sl-delta","0.50"],["sl-nref","100"]]) {
+  makeEl(id, { min: "0.01", max: "250", step: "any", value: defVal });
+}
+const ctx = {
+  console, HTMLElement: function(){}, Math, Number, String, Boolean, Array, Object, JSON,
+  RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+  window: { addEventListener(){}, innerWidth: 1440 },
+  document: {
+    createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelector: (s) => makeEl(s), querySelectorAll(){ return []; }, addEventListener(){}
+  }
+};
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+const p12 = ctx.stochasticNeffPGF(1e12, 0.50, null);
+const dviHtml = elements.get("tbody-table-dvi").innerHTML;
+const divHtml = elements.get("tbody-table-div").innerHTML;
+const cvHtml = elements.get("tbody-table-cv").innerHTML;
+process.stdout.write(JSON.stringify({ exp12: p12.expNeff, dviHtml, divHtml, cvHtml }));
+"""
+            pr15 = subprocess.run([node_bin, "-e", js_r15], input=sim_html, cwd=BASE_DIR, capture_output=True, text=True)
+            self.assertEqual(pr15.returncode, 0, f"Node Round-15 probe failed: {pr15.stderr}")
+            r15 = json.loads(pr15.stdout)
+            self.assertLess(abs(r15["exp12"] - 1.999999999998), 1e-13)
+            self.assertIn("230.503(a)(3)(ii)", r15["dviHtml"])
+            self.assertIn("Non-parametric 2025 NVCA", r15["divHtml"])
+            self.assertIn("Merkle Provenance", r15["cvHtml"])
 
 
 if __name__ == "__main__":

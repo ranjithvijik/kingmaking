@@ -1,0 +1,39 @@
+\begin{table}[!htbp]
+\centering
+\caption{Independent Substantiation of Economic Calibration Parameters \& Transaction Sample Scope}
+\label{tab:param_substantiation}
+{\scriptsize\setlength{\tabcolsep}{1.8pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccl@{}}
+\toprule
+\multicolumn{6}{@{}l}{\emph{Panel A: External Empirical Grounding, Plausible Range, and Local Outcome Elasticity}} \\
+\midrule
+Parameter & Active [Range] & Target Outcome & Base [Range Outcomes] & Elasticity & External Empirical Basis \\
+\midrule
+Tail exponent $\alpha$ & 1.25 [1.1, 1.56] & $F^*$ (\$m) & 1,099 [1,523, 682] & $-2.40$ & NVCA (2026); PitchBook (2026) \\
+\$100m pool $n_{\mathrm{ref}}$ & 100 [45, 150] & $F^*$ (\$m) & 1,099 [580, 1,519] & $+0.80$ & 2022--25 NVCA; Gompers (1996) \\
+Baseline corr.\ $\rho_0$ & 0.2 [0.1, 0.35] & $F^*$ (\$m) & 1,099 [631, 1,719] & $+0.80$ & Gompers et al.\ (2020); AI deals \\
+Core excess $\phi$ & 0.3 [0.15, 0.45] & Core $\rho_c$ & 0.50 [0.35, 0.65] & $+0.60$ & Hochberg (2007); Bubna (2020) \\
+Precision $\pi_y/\pi_p$ & 0.25 [0.1, 0.6] & Unfunded \$1bn (\%) & 14.78 [12.11, 16.51] & $+0.20$ & Gompers et al.\ (2010) \\
+Resale risk $r$ & 0 [0, 0.6] & Unfunded \$1bn (\%) & 14.78 [14.78, 32.77] & $+0.00$ & Nanda \& Rhodes-Kropf (2013) \\
+Selectivity $m/M$ & 0.05 [0.02, 0.1] & Unfunded \$1bn (\%) & 14.78 [36.49, 4.71] & $-0.85$ & Gompers et al.\ (2020, Tab.~3) \\
+Pilot share $\psi$ & 0.12 [0.05, 0.25] & Opt.\ gain (\$m) & 159 [178, 130] & $-0.19$ & Hoffmann (2022); Cottier (2024) \\
+Race hazard $\lambda_{\mathrm{race}}$ & 0.25 [0.15, 0.75] & $\tau^*$ (mos) & 1.90 [3.17, 0.63] & $-1.00$ & Gompers (2020); Fudenberg (1985) \\
+Spawning rate $\eta$ & 0.14 [0.05, 0.22] & Steady $\rho^*$ & 0.51 [0.11, 0.87] & $+1.22$ & Gompers et al.\ (2005) \\
+Payoff scale $\sigma_V$ (\$m) & 650 [400, 1200] & Sel.\ gain (\$m) & 95 [59, 176] & $+1.00$ & Disclosed AI valuation MAD/IQR \\
+\bottomrule
+\end{tabular*}
+\vspace{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccc@{}}
+\toprule
+\multicolumn{6}{@{}l}{\emph{Panel B: Pre-Product Transaction Sample Restrictions \& SEC Form~D Initial-Close Proceeds Sensitivity}} \\
+\midrule
+Transaction Sample Restriction & Rounds & Firms & Announced Median & SEC Initial-Close Median & Rounds $\ge F^*_{\mathrm{paper}}$ \\
+\midrule
+All verified single rounds & 15 & 11 & \$220.0m & \$220.0m & 2 \\
+Before public technical evidence & 10 & 8 & \$166.5m & \$166.5m & 2 \\
+Priced equity before technical evidence & 9 & 7 & \$113.0m & \$113.0m & 2 \\
+First listed single round per company & 11 & 11 & \$214.0m & \$214.0m & 1 \\
+\bottomrule
+\end{tabular*}}
+\tabnotes{Panel~A reports local log-elasticities $\partial \ln Y / \partial \ln \theta$ around the active configuration and evaluates each parameter across its empirical/literature range. Reconstructing active multi-vintage US VC dry powder from the 2022--2025 NVCA brackets yields 69.5 active funds able to write a \$100m check under a strict $\kappa=0.10$ LPA single-deal cap across a 4-year investment window (97.5 across a 3-year window at $\kappa=0.20$), plus $\approx 18$ active global corporate/sovereign/crossover AI balance sheets, grounding $n_{\mathrm{ref}}=100$; across the $15$ single-round deals, $13$ repeat core backers exhibit 21.4\% mean pairwise conditional co-investment overlap. Panel~B shows that substituting SEC Form~D initial-tranche amounts sold (\$36.50m for Essential~AI under 17~CFR~\S~230.503(a)(3)(ii), \$117.33m and \$320.75m for Magic) leaves every sample median and $F^*$-exceedance count invariant. Five quantities remain unobserved in public records: rejected/unfunded experiments, exact single-run technical experiment costs vs.\ multi-year proceeds, private diligence timing, true error correlation $\rho$, and counterfactual social welfare.}
+\end{table}

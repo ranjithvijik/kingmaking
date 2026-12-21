@@ -461,4 +461,31 @@ def build_references_bib() -> str:
   number      = {33483},
   year        = {2025}
 }
+
+@article{GompersKovnerLernerScharfstein2010,
+  author  = {Gompers, Paul and Kovner, Anna and Lerner, Josh and Scharfstein, David},
+  title   = {Performance Persistence in Entrepreneurship},
+  journal = {Journal of Financial Economics},
+  year    = {2010},
+  volume  = {96},
+  pages   = {18--32}
+}
+
+@article{MetrickYasuda2010,
+  author  = {Metrick, Andrew and Yasuda, Ayako},
+  title   = {The Economics of Private Equity Funds},
+  journal = {Review of Financial Studies},
+  year    = {2010},
+  volume  = {23},
+  pages   = {2303--2341}
+}
+
+@inproceedings{HoffmannEtAl2022,
+  author    = {Hoffmann, Jordan and Borgeaud, Sebastian and Mensch, Arthur and Buchatskaya, Elena and Cai, Trevor and Rutherford, Eliza and de Las Casas, Diego and Hendricks, Lisa Anne and Welbl, Johannes and Clark, Aidan and others},
+  title     = {Training Compute-Optimal Large Language Models},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {35},
+  pages     = {30016--30030},
+  year      = {2022}
+}
 """

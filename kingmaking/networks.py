@@ -563,6 +563,127 @@ def exact_shapley_neff(R: np.ndarray) -> np.ndarray:
     return shapley
 
 
+def exact_symmetric_shapley_neff(
+    R: np.ndarray,
+    tol: float = 1e-12,
+    max_compositions: int = 250000,
+    return_diagnostics: bool = False,
+):
+    """
+    Deterministic exact Shapley solver exploiting block/automorphism symmetry of ``R``.
+    Partitions ``0..n-1`` into equivalence classes C_1, ..., C_K such that transposing any
+    two members of C_g leaves R invariant within ``tol``, reducing 2^n subsets to
+    prod_{g=1}^K (|C_g| + 1) distinct coalition compositions (e.g., 25,344 compositions
+    instead of 2^24 = 16,777,216 for the 24-investor strategic cloud sub-network), and
+    evaluates exact GLS precision via the K x K sufficient class-mean covariance matrix.
+    """
+    arr = validate_correlation_matrix(R, allow_empty=True)
+    n = arr.shape[0]
+    if n == 0:
+        empty = np.array([], dtype=float)
+        return (empty, {"n_classes": 0, "class_sizes": [], "n_distinct_compositions": 1}) if return_diagnostics else empty
+    if n == 1:
+        single = np.array([1.0], dtype=float)
+        return (single, {"n_classes": 1, "class_sizes": [1], "n_distinct_compositions": 2}) if return_diagnostics else single
+
+    assigned = [False] * n
+    classes: list[list[int]] = []
+    for i in range(n):
+        if assigned[i]:
+            continue
+        cls = [i]
+        assigned[i] = True
+        for j in range(i + 1, n):
+            if assigned[j]:
+                continue
+            mask = np.ones(n, dtype=bool)
+            mask[i] = False
+            mask[j] = False
+            if bool(np.all(np.abs(arr[i, mask] - arr[j, mask]) <= tol)):
+                r_ij = arr[i, j]
+                if all(abs(float(arr[c_mem, j]) - float(r_ij)) <= tol for c_mem in cls):
+                    cls.append(j)
+                    assigned[j] = True
+        classes.append(cls)
+
+    k_cls = len(classes)
+    sizes = [len(c) for c in classes]
+    n_states = 1
+    for sz in sizes:
+        n_states *= (sz + 1)
+    require(
+        n_states <= int(max_compositions),
+        f"Symmetry-compressed coalition count {n_states} exceeds max_compositions={max_compositions} "
+        f"across {k_cls} equivalence classes {sizes}.",
+    )
+
+    reps = [c[0] for c in classes]
+    b_mat = arr[np.ix_(reps, reps)].copy()
+    r_intra = np.array([1.0 if len(c) == 1 else float(arr[c[0], c[1]]) for c in classes], dtype=float)
+
+    strides = [1] * k_cls
+    for g in range(k_cls - 2, -1, -1):
+        strides[g] = strides[g + 1] * (sizes[g + 1] + 1)
+
+    grids = np.meshgrid(*[np.arange(sz + 1, dtype=int) for sz in sizes], indexing="ij")
+    m_grid = np.stack([g_arr.ravel() for g_arr in grids], axis=1)
+
+    v_table = np.zeros(n_states, dtype=float)
+    batch_sz = 16384
+    for st in range(1, n_states, batch_sz):
+        ed = min(n_states, st + batch_sz)
+        m_sub = m_grid[st:ed]
+        bsz = ed - st
+        active = m_sub > 0
+        sigma = np.broadcast_to(b_mat[None, :, :], (bsz, k_cls, k_cls)).copy()
+        for g in range(k_cls):
+            act_g = active[:, g]
+            inact_g = ~act_g
+            sigma[inact_g, g, :] = 0.0
+            sigma[inact_g, :, g] = 0.0
+            sigma[inact_g, g, g] = 1.0
+            sigma[act_g, g, g] = r_intra[g] + (1.0 - r_intra[g]) / m_sub[act_g, g].astype(float)
+        rhs = active.astype(float)
+        sol = np.linalg.solve(sigma, rhs[:, :, None])[..., 0]
+        v_table[st:ed] = np.sum(rhs * sol, axis=1)
+
+    fact = [math.factorial(k) for k in range(n + 1)]
+    shapley_weights = np.array([fact[s] * fact[n - s - 1] / fact[n] for s in range(n)], dtype=float)
+    binom_full = [np.array([math.comb(sizes[g], m) for m in range(sizes[g] + 1)], dtype=float) for g in range(k_cls)]
+
+    full_mult = np.ones(n_states, dtype=float)
+    for g in range(k_cls):
+        full_mult *= binom_full[g][m_grid[:, g]]
+    s_totals = np.sum(m_grid, axis=1)
+
+    psi = np.zeros(n, dtype=float)
+    for g in range(k_cls):
+        idx_base = np.flatnonzero(m_grid[:, g] < sizes[g])
+        idx_plus = idx_base + strides[g]
+        mult_g = full_mult[idx_base] * ((sizes[g] - m_grid[idx_base, g]) / float(sizes[g]))
+        w_g = shapley_weights[s_totals[idx_base]]
+        psi_rep = float(np.sum(mult_g * w_g * (v_table[idx_plus] - v_table[idx_base])))
+        for node_idx in classes[g]:
+            psi[node_idx] = psi_rep
+
+    target_neff = neff_from_matrix(arr)
+    require(
+        bool(np.isclose(np.sum(psi), target_neff, rtol=1e-11)),
+        f"Exact symmetric Shapley sum {np.sum(psi)} != n_eff(R) {target_neff}.",
+    )
+    if return_diagnostics:
+        return psi, {
+            "n_nodes": int(n),
+            "n_classes": int(k_cls),
+            "class_sizes": sizes,
+            "n_distinct_compositions": int(n_states),
+            "full_coalition_count": int(1 << n),
+            "compression_ratio": float((1 << n) / float(n_states)),
+            "neff_exact": float(target_neff),
+        }
+    return psi
+
+
 def permutation_shapley_neff(
     R: np.ndarray,
     n_perms: int = 4000,
@@ -713,9 +834,15 @@ def multi_seed_permutation_shapley_neff(
     hw_95 = t_crit * se_psi
     ci_lo = mean_psi - hw_95
     ci_hi = mean_psi + hw_95
+    alpha_sidak_per_node = 1.0 - (0.95 ** (1.0 / float(n)))
+    t_crit_simul_95 = float(stats.t.ppf(1.0 - 0.5 * alpha_sidak_per_node, df=k_seeds - 1))
+    hw_simul_95 = t_crit_simul_95 * se_psi
+    simul_ci_lo = mean_psi - hw_simul_95
+    simul_ci_hi = mean_psi + hw_simul_95
     safe_psi = np.where(np.abs(mean_psi) > 1e-15, np.abs(mean_psi), 1.0)
     rel_se_pct = (se_psi / safe_psi) * 100.0
     rel_hw_pct = (hw_95 / safe_psi) * 100.0
+    rel_hw_simul_pct = (hw_simul_95 / safe_psi) * 100.0
 
     return {
         "n_nodes": int(n),
@@ -726,12 +853,16 @@ def multi_seed_permutation_shapley_neff(
         "n_perms_per_seed": int(actual_per_seed),
         "total_permutations": int(k_seeds * actual_per_seed),
         "t_critical_95": t_crit,
+        "t_critical_simultaneous_sidak_95": t_crit_simul_95,
         "mean_shapley": mean_psi.tolist(),
         "across_seed_se": se_psi.tolist(),
         "ci95_lo": ci_lo.tolist(),
         "ci95_hi": ci_hi.tolist(),
+        "simultaneous_ci95_lo": simul_ci_lo.tolist(),
+        "simultaneous_ci95_hi": simul_ci_hi.tolist(),
         "max_rel_se_pct": float(np.max(rel_se_pct)),
         "max_rel_ci95_half_width_pct": float(np.max(rel_hw_pct)),
+        "max_rel_simultaneous_ci95_half_width_pct": float(np.max(rel_hw_simul_pct)),
     }
 
 

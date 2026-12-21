@@ -1,21 +1,34 @@
 \begin{table}[!htbp]
 \centering
-\caption{Overdispersed Investor Availability Sensitivity at $F = \$2\text{bn}$ ($\alpha=1.25, \rho=0.20$)}
+\caption{Overdispersed Investor Availability: Dispersion \& Distributional Sensitivity at $F = \$2\text{bn}$ ($\alpha=1.25, \rho=0.20$)}
 \label{tab:disp_sens}
-{\footnotesize\setlength{\tabcolsep}{4.0pt}
+{\footnotesize\setlength{\tabcolsep}{2.2pt}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
 \toprule
- & \multicolumn{4}{c}{Active Pareto ($\lambda = 2.36$)} & \multicolumn{2}{c}{Lognormal $\kappa=0.25$ ($\lambda = 0.66$)} \\
-\cmidrule(lr){2-5}\cmidrule(lr){6-7}
-Dispersion $r_{\mathrm{disp}}$ & $\mathrm{Var}/\mathbb{E}[N]$ & $\Pr(N=0)$ & $\mathbb{E}[n_{\mathrm{eff}}]$ ($\mid N\ge 1$) & Jensen Gap & $\Pr(N=0)$ & $\mathbb{E}[n_{\mathrm{eff}}]$ \\
+\multicolumn{7}{@{}l}{\emph{Panel A: Negative-Binomial Dispersion Sensitivity ($\lambda_{\mathrm{Par}} = 2.36, B_d(\lambda) = 1.840$; $\lambda_{\mathrm{LN}} = 0.66$)}} \\
 \midrule
-$r_{\mathrm{disp}} = 0.5$ & $5.73\times$ & 41.78\% & 1.222 (2.099) & 34.2\% & 65.70\% & 0.508 \\
-$r_{\mathrm{disp}} = 1$ & $3.36\times$ & 29.72\% & 1.397 (1.988) & 24.8\% & 60.30\% & 0.545 \\
-$r_{\mathrm{disp}} = 2$ (baseline) & $2.18\times$ & 21.00\% & 1.517 (1.920) & 18.3\% & 56.60\% & 0.567 \\
-$r_{\mathrm{disp}} = 5$ & $1.47\times$ & 14.43\% & 1.605 (1.876) & 13.6\% & 53.88\% & 0.582 \\
-$r_{\mathrm{disp}} = 20$ & $1.12\times$ & 10.70\% & 1.656 (1.854) & 10.8\% & 52.32\% & 0.590 \\
-Poisson limit ($r_{\mathrm{disp}} \to \infty$) & $1.00\times$ & 9.40\% & 1.674 (1.848) & 9.9\% & 51.77\% & 0.592 \\
+Dispersion $r_{\mathrm{disp}}$ & $\mathrm{Var}/\mathbb{E}$ & Par.\ $\Pr(0)$ & Par.\ $\mathbb{E}[n_{\mathrm{eff}}]$ ($\mid\ge 1$) & Disc.\ Gap & LN $\Pr(0)$ & LN $\mathbb{E}[n_{\mathrm{eff}}]$ \\
+\midrule
+$r_{\mathrm{disp}} = 0.5$ & $5.73\times$ & 41.78\% & 1.222 (2.099) & 33.60\% & 65.70\% & 0.508 \\
+$r_{\mathrm{disp}} = 1$ & $3.36\times$ & 29.72\% & 1.397 (1.988) & 24.08\% & 60.30\% & 0.545 \\
+$r_{\mathrm{disp}} = 2$ (baseline) & $2.18\times$ & 21.00\% & 1.517 (1.920) & 17.58\% & 56.60\% & 0.567 \\
+$r_{\mathrm{disp}} = 5$ & $1.47\times$ & 14.43\% & 1.605 (1.876) & 12.77\% & 53.88\% & 0.582 \\
+$r_{\mathrm{disp}} = 20$ & $1.12\times$ & 10.70\% & 1.656 (1.854) & 10.01\% & 52.32\% & 0.590 \\
+Poisson limit ($r_{\mathrm{disp}} \to \infty$) & $1.00\times$ & 9.40\% & 1.674 (1.848) & 9.03\% & 51.77\% & 0.592 \\
+\bottomrule
+\end{tabular*}
+\vspace{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccc@{}}
+\toprule
+\multicolumn{6}{@{}l}{\emph{Panel B: Four Moment-Matched Availability Distributions ($\mathbb{E}[N]=2.364, \mathrm{Var}(N)=5.159, r_{\mathrm{disp}}=2$) }} \\
+\midrule
+Investor-Availability Model & $\mathbb{E}[N]$ & $\mathrm{Var}(N)$ & $\Pr(N=0)$ & $\mathbb{E}[n_{\mathrm{eff}}(N)]$ ($\mid N\ge 1$) & Discrete Gap \\
+\midrule
+Lognormal-mixed Poisson & 2.364 & 5.159 & 18.63\% & 1.5334 (1.884) & 16.67\% \\
+Negative binomial (Gamma-mixed) & 2.364 & 5.159 & 21.00\% & 1.5167 (1.920) & 17.58\% \\
+Two positive availability states & 2.364 & 5.159 & 25.90\% & 1.4834 (2.002) & 19.39\% \\
+Shutdown or active state (ZIP) & 2.364 & 5.159 & 35.25\% & 1.4517 (2.242) & 21.11\% \\
 \bottomrule
 \end{tabular*}}
-\tabnotes{Evaluates overdispersed solo-investor availability $N \sim \mathrm{NegBin}(r_{\mathrm{disp}}, p)$ with fixed mean $\mathbb{E}[N] = \lambda$, variance $\lambda + \lambda^2/r_{\mathrm{disp}}$, zero probability $\Pr(N=0) = [r_{\mathrm{disp}}/(r_{\mathrm{disp}}+\lambda)]^{r_{\mathrm{disp}}}$, and exact PGF expectation $\mathbb{E}[n_{\mathrm{eff}}(N)] = \int_0^1 G'(x^\rho)\,dx$ where $G(t) = [1 + (\lambda/r_{\mathrm{disp}})(1-t)]^{-r_{\mathrm{disp}}}$ (converging monotonically to $\mathrm{Poisson}(\lambda)$ as $r_{\mathrm{disp}}\to\infty$). Jensen Gap measures percentage reduction below the discrete upper-concave-envelope benchmark $\min\{ \lambda, n_{\mathrm{eff}}(\lambda,\rho)\}$. Modeled $\Pr(N=0)$ measures the probability that zero single funds can write a solo \$2bn check at dispersion $r_{\mathrm{disp}}$, not an empirical probability of financing failure when multi-fund syndication or strategic cloud co-investment is feasible.}
+\tabnotes{Panel~A evaluates $N \sim \mathrm{NegBin}(r_{\mathrm{disp}}, p)$ via exact PGF integration $\mathbb{E}[n_{\mathrm{eff}}(N)] = \int_0^1 G'(x^\rho)\,dx$. Discrete Gap measures percentage reduction below the tight discrete upper concave envelope $B_d(\lambda) = (1-q)f(\lfloor\lambda\rfloor) + qf(\lfloor\lambda\rfloor+1)$ ($B_d=1.8402$ vs.\ continuum plug-in bound $n_{\mathrm{eff}}(\lambda)=1.8575$, where the $r_{\mathrm{disp}}=2$ continuum plug-in gap is 18.35\%). Panel~B holds $\mathbb{E}[N]$ and $\mathrm{Var}(N)$ identical across four mixed-Poisson models, demonstrating distributional sensitivity beyond the first two moments. Modeled $\Pr(N=0)$ measures solo \$2bn check scarcity, not observed financing failure when syndication is feasible.}
 \end{table}

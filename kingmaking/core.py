@@ -443,13 +443,60 @@ def threshold_F_star(alpha, rho, n_ref=100.0, F_ref=100.0):
     return _scalar_or_array(Fref_arr * (nref_arr * rho_arr) ** (1.0 / a_arr))
 
 
+_GH64_X, _GH64_W = np.polynomial.hermite.hermgauss(64)
+_GH64_Z = math.sqrt(2.0) * _GH64_X
+_GH64_PROB = _GH64_W / math.sqrt(math.pi)
+
+
+def discrete_concave_envelope_neff(mean_n: float, rho: float) -> float:
+    """
+    Exact tight discrete upper concave envelope B_d(lambda, rho) = sup_{N in Z_{>=0}, E[N]=lambda} E[n_eff(N, rho)].
+    Since f(0) = 0 and f(k) = k / (1 + (k - 1)*rho) for integer k >= 1 has strictly decreasing increments
+    f(k + 1) - f(k), the tight discrete upper bound at mean lambda = j + q (j = floor(lambda), q in [0, 1))
+    is the adjacent-integer linear interpolant (1 - q)*f(j) + q*f(j + 1), attained by the two-point
+    distribution supported on {j, j + 1}.
+    """
+    lam = float(_as_finite_float_array(mean_n, "mean_n"))
+    rv = float(_as_finite_float_array(rho, "rho"))
+    require(lam >= 0.0, f"mean_n must be >= 0, got {lam}.")
+    require(0.0 <= rv <= 1.0, f"rho must lie in [0, 1], got {rv}.")
+    if lam == 0.0 or rv == 0.0:
+        return lam
+    if lam < 1.0:
+        return lam
+    if lam >= 1e15:
+        return float(effective_judgments(lam, rv))
+    j_f = math.floor(lam)
+    q_f = lam - j_f
+    fj = j_f / (1.0 + (j_f - 1.0) * rv)
+    fjp1 = (j_f + 1.0) / (1.0 + j_f * rv)
+    return float((1.0 - q_f) * fj + q_f * fjp1)
+
+
+def _geometric_pgf_s_edges(scales: tuple[float, ...], s_max: float = 80.0) -> list[float]:
+    """
+    Constructs a gap-free geometric quadrature mesh in s in [0, s_max] anchored at the smallest
+    characteristic decay scale of the scaled PGF integrand, preventing cross-decade precision loss
+    for extreme means (e.g. mean_n = 10^12).
+    """
+    pos_scales = [sc for sc in scales if sc > 0.0 and math.isfinite(sc)]
+    min_sc = min(pos_scales) if pos_scales else 1.0
+    pts_set: set[float] = {sc for sc in pos_scales if 0.0 < sc < s_max}
+    cur = max(1e-300, min(min_sc * 0.25, 1e-6))
+    while cur < s_max:
+        pts_set.add(cur)
+        cur *= 4.0
+    return [0.0] + sorted(pts_set) + [s_max]
+
+
 def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
     """
     Evaluates expected effective judgments E_{N ~ Poisson(mean_n)}[n_eff(N, rho)]
-    with n_eff(0, rho) = 0, quantifying the Jensen's-inequality concavity gap
-    relative to the discrete upper-concave-envelope plug-in benchmark
-    min(mean_n, n_eff(mean_n, rho)) (which equals n_eff(E[N], rho) for all E[N] >= 1
-    and E[N] for 0 < E[N] < 1), together with Pr(N = 0) = exp(-mean_n).
+    with n_eff(0, rho) = 0, quantifying both:
+      - the tight discrete Jensen gap relative to B_d(mean_n, rho) = (1 - q)*f(j) + q*f(j + 1)
+        (where j = floor(mean_n), q = mean_n - j), and
+      - the gap relative to the continuum plug-in upper bound min(mean_n, n_eff(mean_n, rho)),
+    together with Pr(N = 0) = exp(-mean_n).
     """
     lam = float(_as_finite_float_array(mean_n, "mean_n"))
     rv = float(_as_finite_float_array(rho, "rho"))
@@ -458,12 +505,14 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
 
     continuum_plugin = float(effective_judgments(lam, rv))
     plugin = lam if lam < 1.0 else continuum_plugin
+    disc_env = discrete_concave_envelope_neff(lam, rv)
     prob_zero = float(math.exp(-lam))
     prob_ge1 = float(-math.expm1(-lam))
 
     if rv == 0.0:
         exp_neff = lam
-        jensen_rel = 0.0
+        disc_jensen_rel = 0.0
+        plugin_jensen_rel = 0.0
         if lam < 1e-3:
             term = 1.0
             pge1_over_lam_exp = 1.0
@@ -488,10 +537,12 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
                 if ratio_k * kf < 1e-18 * max(deficit_over_lam, 1e-300):
                     break
             exp_neff = float(lam * pge1_over_lam)
-            jensen_rel = float(max(0.0, deficit_over_lam))
+            disc_jensen_rel = float(max(0.0, deficit_over_lam))
+            plugin_jensen_rel = disc_jensen_rel
         else:
             exp_neff = prob_ge1
-            jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
+            disc_jensen_rel = float(max(0.0, (disc_env - exp_neff) / disc_env))
+            plugin_jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
         cond_neff_ge1 = 1.0
     elif lam < 1e-3:
         # Exact underflow-free ratio series ratio_k = Pr(N=k) / lam down to lam ~ 1e-300
@@ -510,7 +561,8 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
                 break
         exp_neff = float(lam * neff_over_lam)
         cond_neff_ge1 = float(max(1.0, neff_over_lam / pge1_over_lam))
-        jensen_rel = float(max(0.0, deficit_over_lam))
+        disc_jensen_rel = float(max(0.0, deficit_over_lam))
+        plugin_jensen_rel = disc_jensen_rel
     elif lam <= 1500.0:
         k_max = max(64, int(math.ceil(lam + 16.0 * math.sqrt(lam) + 40.0)))
         ks = np.arange(1, k_max + 1, dtype=float)
@@ -518,7 +570,8 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
         neff_k = ks / (1.0 + (ks - 1.0) * rv)
         exp_neff = float(np.sum(pmf * neff_k))
         cond_neff_ge1 = float(exp_neff / prob_ge1) if prob_ge1 > 0.0 else 1.0
-        jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
+        disc_jensen_rel = float(max(0.0, (disc_env - exp_neff) / disc_env))
+        plugin_jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
     else:
         # Exact O(1)-memory PGF integral E[n_eff(N)] / lam = int_0^inf exp(-s + lam * expm1(-rho * s)) ds
         def _pois_integrand_scaled(s: float) -> float:
@@ -526,24 +579,23 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
             return math.exp(lv) if lv > -745.0 else 0.0
 
         s_scale = 1.0 / (1.0 + lam * rv)
-        s_max = 80.0
-        pts = sorted({p for p in (s_scale, 10.0 * s_scale, 1e-6, 1e-3, 1e-1, 1.0, 10.0) if 0.0 < p < s_max})
-        edges = [0.0] + pts + [s_max]
+        edges = _geometric_pgf_s_edges((s_scale,), s_max=80.0)
         val_scaled = sum(
             integrate.quad(_pois_integrand_scaled, a, b, epsabs=0.0, epsrel=1e-13, limit=200)[0]
             for a, b in zip(edges[:-1], edges[1:])
         )
         exp_neff = float(lam * val_scaled)
         cond_neff_ge1 = float(exp_neff / prob_ge1) if prob_ge1 > 0.0 else 1.0
-        jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
+        disc_jensen_rel = float(max(0.0, (disc_env - exp_neff) / disc_env))
+        plugin_jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
 
     require(
         cond_neff_ge1 >= 1.0 - 1e-12,
         f"Conditional expectation E[n_eff | N>=1]={cond_neff_ge1} cannot be below n_eff(1)=1.0.",
     )
     require(
-        exp_neff <= plugin * (1.0 + 1e-12) + 1e-300,
-        f"Jensen inequality violated in poisson_stochastic_neff: E[n_eff]={exp_neff} > plugin={plugin}.",
+        exp_neff <= disc_env * (1.0 + 1e-12) + 1e-300,
+        f"Discrete Jensen inequality violated in poisson_stochastic_neff: E[n_eff]={exp_neff} > B_d={disc_env}.",
     )
     require(
         exp_neff <= cond_neff_ge1 * (1.0 + 1e-12),
@@ -554,10 +606,13 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
         "prob_zero_allocators": prob_zero,
         "prob_zero_allocators_pct": prob_zero * 100.0,
         "plugin_neff": plugin,
+        "discrete_concave_envelope_neff": disc_env,
         "continuum_extrapolated_neff": continuum_plugin,
         "poisson_expected_neff": exp_neff,
         "poisson_conditional_neff_ge1": cond_neff_ge1,
-        "jensen_reduction_pct": jensen_rel * 100.0,
+        "jensen_reduction_pct": disc_jensen_rel * 100.0,
+        "discrete_jensen_reduction_pct": disc_jensen_rel * 100.0,
+        "plugin_upper_bound_reduction_pct": plugin_jensen_rel * 100.0,
         "conditional_reduction_pct": (
             float((1.0 - cond_neff_ge1 / plugin) * 100.0) if lam >= 1.0 else None
         ),
@@ -577,8 +632,9 @@ def negative_binomial_stochastic_neff(
 
     Uses exact boundary identities at rho in {0, 1}, an underflow-free normalized ratio series
     for tiny means, and an exact scaled probability-generating-function (PGF) integral
-    E[n_eff(N)] = int_0^1 G'(x^rho) dx (via x = exp(-s)) across all remaining (mean_n, rho, r_disp),
-    eliminating probability-mass truncation and Pr(N=0) underflow across extreme parameter domains.
+    E[n_eff(N)] = int_0^1 G'(x^rho) dx (via x = exp(-s) on a gap-free geometric s-mesh) across
+    all remaining (mean_n, rho, r_disp), reporting both the tight discrete Jensen gap against
+    B_d(mean_n, rho) = (1 - q)*f(j) + q*f(j + 1) and the continuum plug-in upper-bound gap.
     """
     lam = float(_as_finite_float_array(mean_n, "mean_n"))
     rv = float(_as_finite_float_array(rho, "rho"))
@@ -589,6 +645,7 @@ def negative_binomial_stochastic_neff(
 
     continuum_plugin = float(effective_judgments(lam, rv))
     plugin = lam if lam < 1.0 else continuum_plugin
+    disc_env = discrete_concave_envelope_neff(lam, rv)
 
     lam_over_r = lam / r_disp
     if lam_over_r > 1e8:
@@ -601,7 +658,8 @@ def negative_binomial_stochastic_neff(
 
     if rv == 0.0:
         exp_neff = lam
-        jensen_rel = 0.0
+        disc_jensen_rel = 0.0
+        plugin_jensen_rel = 0.0
         if lam < 1e-4 and lam_over_r < 1e-2:
             q_fail = lam / (r_disp + lam)
             ratio_k = math.exp(-(r_disp + 1.0) * math.log1p(lam_over_r))
@@ -629,10 +687,12 @@ def negative_binomial_stochastic_neff(
                 if ratio_k * kf < 1e-18 * max(deficit_over_lam, 1e-300):
                     break
             exp_neff = float(lam * pge1_over_lam)
-            jensen_rel = float(max(0.0, deficit_over_lam))
+            disc_jensen_rel = float(max(0.0, deficit_over_lam))
+            plugin_jensen_rel = disc_jensen_rel
         else:
             exp_neff = prob_ge1
-            jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
+            disc_jensen_rel = float(max(0.0, (disc_env - exp_neff) / disc_env))
+            plugin_jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
         cond_neff_ge1 = 1.0
     elif lam < 1e-3 and (lam * (1.0 + 1.0 / r_disp)) < 1e-2:
         q_fail = lam / (r_disp + lam)
@@ -651,7 +711,8 @@ def negative_binomial_stochastic_neff(
                 break
         exp_neff = float(lam * neff_over_lam)
         cond_neff_ge1 = float(max(1.0, neff_over_lam / pge1_over_lam))
-        jensen_rel = float(max(0.0, deficit_over_lam))
+        disc_jensen_rel = float(max(0.0, deficit_over_lam))
+        plugin_jensen_rel = disc_jensen_rel
     else:
         r_plus_1 = r_disp + 1.0
 
@@ -667,13 +728,7 @@ def negative_binomial_stochastic_neff(
 
         s_scale1 = 1.0 / (1.0 + lam * rv)
         s_scale2 = r_disp / max(lam * rv, 1e-300)
-        s_max = 80.0
-        pts = sorted({
-            p
-            for p in (s_scale1, 10.0 * s_scale1, s_scale2, 10.0 * s_scale2, 1e-9, 1e-6, 1e-3, 1e-1, 1.0, 10.0)
-            if 0.0 < p < s_max
-        })
-        edges = [0.0] + pts + [s_max]
+        edges = _geometric_pgf_s_edges((s_scale1, s_scale2), s_max=80.0)
         val_scaled = sum(
             integrate.quad(_nb_integrand_scaled, a, b, epsabs=0.0, epsrel=1e-13, limit=200)[0]
             for a, b in zip(edges[:-1], edges[1:])
@@ -681,17 +736,19 @@ def negative_binomial_stochastic_neff(
         exp_neff = float(lam * val_scaled)
         cond_neff_ge1 = float(exp_neff / prob_ge1) if prob_ge1 > 0.0 else 1.0
         if lam < 1.0:
-            jensen_rel = float(max(0.0, 1.0 - val_scaled))
+            disc_jensen_rel = float(max(0.0, 1.0 - val_scaled))
+            plugin_jensen_rel = disc_jensen_rel
         else:
-            jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
+            disc_jensen_rel = float(max(0.0, (disc_env - exp_neff) / disc_env))
+            plugin_jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
 
     require(
         cond_neff_ge1 >= 1.0 - 1e-11,
         f"NegBin conditional expectation E[n_eff | N>=1]={cond_neff_ge1} cannot be below 1.0.",
     )
     require(
-        exp_neff <= plugin * (1.0 + 1e-11) + 1e-300,
-        f"Jensen inequality violated in negative_binomial_stochastic_neff: {exp_neff} > {plugin}.",
+        exp_neff <= disc_env * (1.0 + 1e-11) + 1e-300,
+        f"Discrete Jensen inequality violated in negative_binomial_stochastic_neff: {exp_neff} > {disc_env}.",
     )
     return {
         "mean_n": lam,
@@ -701,10 +758,114 @@ def negative_binomial_stochastic_neff(
         "prob_zero_allocators": prob_zero,
         "prob_zero_allocators_pct": prob_zero * 100.0,
         "plugin_neff": plugin,
+        "discrete_concave_envelope_neff": disc_env,
         "continuum_extrapolated_neff": continuum_plugin,
         "negbin_expected_neff": float(exp_neff),
         "negbin_conditional_neff_ge1": cond_neff_ge1,
-        "jensen_reduction_pct": jensen_rel * 100.0,
+        "jensen_reduction_pct": disc_jensen_rel * 100.0,
+        "discrete_jensen_reduction_pct": disc_jensen_rel * 100.0,
+        "plugin_upper_bound_reduction_pct": plugin_jensen_rel * 100.0,
+    }
+
+
+def compare_moment_matched_availability_models(
+    mean_n: float,
+    rho: float,
+    dispersion_r: float = 2.0,
+) -> dict:
+    """
+    Evaluates four distinct mixed-Poisson overdispersed investor-availability distributions
+    sharing identical first and second moments E[N] = mean_n and Var(N) = mean_n + mean_n^2 / r_disp:
+      1. Lognormal-mixed Poisson: Lambda ~ Lognormal(mu_L, sigma_L^2), sigma_L^2 = ln(1 + 1/r_disp).
+      2. Negative binomial (Gamma-mixed Poisson): Lambda ~ Gamma(r_disp, mean_n / r_disp).
+      3. Two positive availability states: Lambda in {Lambda_L, Lambda_H} subset (0, inf).
+      4. Shutdown or active state (Zero-inflated Poisson): Lambda = 0 w.p. 1/(r_disp + 1),
+         Lambda = mean_n*(r_disp + 1)/r_disp w.p. r_disp/(r_disp + 1).
+    Quantifies distributional sensitivity of Pr(N = 0) and E[n_eff(N)] beyond the first two moments.
+    """
+    lam = float(_as_finite_float_array(mean_n, "mean_n"))
+    rv = float(_as_finite_float_array(rho, "rho"))
+    r_disp = float(_as_finite_float_array(dispersion_r, "dispersion_r"))
+    require(lam > 0.0, f"mean_n must be > 0, got {lam}.")
+    require(0.0 <= rv <= 1.0, f"rho must lie in [0, 1], got {rv}.")
+    require(r_disp > 0.0, f"dispersion_r must be > 0, got {r_disp}.")
+
+    target_var = lam * (1.0 + lam / r_disp)
+    disc_env = discrete_concave_envelope_neff(lam, rv)
+
+    # 1. Lognormal-mixed Poisson via 64-node Gauss-Hermite quadrature
+    sig2_ln = math.log1p(1.0 / r_disp)
+    sig_ln = math.sqrt(sig2_ln)
+    mu_ln = math.log(lam) - 0.5 * sig2_ln
+    lam_nodes = np.exp(mu_ln + sig_ln * _GH64_Z)
+    p0_ln = float(np.sum(_GH64_PROB * np.exp(-lam_nodes)))
+    neff_ln = float(
+        sum(
+            float(w_q) * poisson_stochastic_neff(float(l_q), rv)["poisson_expected_neff"]
+            for w_q, l_q in zip(_GH64_PROB, lam_nodes)
+        )
+    )
+    cond_ln = float(neff_ln / (1.0 - p0_ln)) if p0_ln < 1.0 else 1.0
+
+    # 2. Negative Binomial (Gamma-mixed Poisson)
+    nb_res = negative_binomial_stochastic_neff(lam, rv, dispersion_r=r_disp)
+    p0_nb = float(nb_res["prob_zero_allocators"])
+    neff_nb = float(nb_res["negbin_expected_neff"])
+    cond_nb = float(nb_res["negbin_conditional_neff_ge1"])
+
+    # 3. Two positive availability states (equal weights when r_disp > 1; positive asymmetric when r_disp <= 1)
+    if r_disp > 1.0:
+        p_low, p_high = 0.5, 0.5
+        lam_low = lam * (1.0 - 1.0 / math.sqrt(r_disp))
+        lam_high = lam * (1.0 + 1.0 / math.sqrt(r_disp))
+    else:
+        lam_low = 0.5 * lam
+        lam_high = lam * (1.0 + 2.0 / r_disp)
+        p_high = r_disp / (r_disp + 4.0)
+        p_low = 4.0 / (r_disp + 4.0)
+    pois_low = poisson_stochastic_neff(lam_low, rv)
+    pois_high = poisson_stochastic_neff(lam_high, rv)
+    p0_two_pos = float(p_low * pois_low["prob_zero_allocators"] + p_high * pois_high["prob_zero_allocators"])
+    neff_two_pos = float(p_low * pois_low["poisson_expected_neff"] + p_high * pois_high["poisson_expected_neff"])
+    cond_two_pos = float(neff_two_pos / (1.0 - p0_two_pos)) if p0_two_pos < 1.0 else 1.0
+
+    # 4. Shutdown or active state (Zero-inflated Poisson)
+    p_active = r_disp / (r_disp + 1.0)
+    lam_active = lam * (r_disp + 1.0) / r_disp
+    pois_act = poisson_stochastic_neff(lam_active, rv)
+    p0_zip = float((1.0 - p_active) + p_active * pois_act["prob_zero_allocators"])
+    neff_zip = float(p_active * pois_act["poisson_expected_neff"])
+    cond_zip = float(neff_zip / (1.0 - p0_zip)) if p0_zip < 1.0 else 1.0
+
+    models = []
+    for key_m, label_m, p0_m, ne_m, cn_m in (
+        ("lognormal_mixed_poisson", "Lognormal-mixed Poisson", p0_ln, neff_ln, cond_ln),
+        ("negative_binomial", "Negative binomial (Gamma-mixed)", p0_nb, neff_nb, cond_nb),
+        ("two_positive_states", "Two positive availability states", p0_two_pos, neff_two_pos, cond_two_pos),
+        ("shutdown_or_active_zip", "Shutdown or active state (ZIP)", p0_zip, neff_zip, cond_zip),
+    ):
+        models.append({
+            "model_key": key_m,
+            "model_label": label_m,
+            "mean_n": lam,
+            "variance_n": target_var,
+            "prob_zero_allocators_pct": p0_m * 100.0,
+            "expected_neff": ne_m,
+            "conditional_neff_ge1": cn_m,
+            "discrete_jensen_reduction_pct": float(max(0.0, (disc_env - ne_m) / disc_env) * 100.0) if disc_env > 0.0 else 0.0,
+        })
+
+    p0_vals = [m["prob_zero_allocators_pct"] for m in models]
+    ne_vals = [m["expected_neff"] for m in models]
+    return {
+        "mean_n": lam,
+        "variance_n": target_var,
+        "dispersion_r": r_disp,
+        "discrete_concave_envelope_neff": disc_env,
+        "models": models,
+        "prob_zero_range_pct": [float(min(p0_vals)), float(max(p0_vals))],
+        "prob_zero_spread_pp": float(max(p0_vals) - min(p0_vals)),
+        "expected_neff_range": [float(min(ne_vals)), float(max(ne_vals))],
     }
 
 

@@ -32,6 +32,7 @@ from kingmaking.empirical import (
     estimate_historical_nvca_trajectory,
     load_and_audit_frontier_deals,
     run_independent_empirical_diagnostics,
+    substantiate_economic_calibration_parameters,
 )
 from kingmaking.extensions import (
     analyze_speed_vs_evidence_race,
@@ -47,6 +48,7 @@ from kingmaking.networks import (
     build_strategic_cloud_hub_spoke_R,
     continuous_matrix_peeling_neff,
     exact_shapley_neff,
+    exact_symmetric_shapley_neff,
     marginal_info_loss_eq16,
     multi_seed_permutation_shapley_neff,
     neff_from_matrix,
@@ -310,8 +312,9 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         f"Permutation Shapley failed adaptive convergence (<5%) at n=13 up to {n_p13_req} perms: {max_rel_err_13:.4f}",
     )
 
-    # Validate incremental-Schur permutation Shapley engine on 24-node sub-network across 12 independent seeds
+    # Validate incremental-Schur permutation Shapley engine on 24-node sub-network against exact 25,344-composition symmetry solver
     R_24 = R_cloud[:24, :24]
+    exact_24, exact_24_diag = exact_symmetric_shapley_neff(R_24, return_diagnostics=True)
     n24_perms_per_seed = 2000
     for n24_perms_per_seed in (2000, 4000, 8000):
         n24_unc = multi_seed_permutation_shapley_neff(
@@ -320,7 +323,9 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
             n_perms_per_seed=n24_perms_per_seed,
             base_seed=cfg.seed + 24,
         )
-        if float(n24_unc["max_rel_ci95_half_width_pct"]) < 5.0:
+        mean_24_arr = np.asarray(n24_unc["mean_shapley"], dtype=float)
+        max_rel_err_24 = float(np.max(np.abs(mean_24_arr - exact_24) / exact_24) * 100.0)
+        if float(n24_unc["max_rel_ci95_half_width_pct"]) < 5.0 and max_rel_err_24 < 5.0:
             break
     perm_shapley_24 = np.asarray(n24_unc["mean_shapley"], dtype=float)
     require(
@@ -328,27 +333,71 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         "Permutation Shapley 24 pooled sum != neff.",
     )
     require(
-        float(n24_unc["max_rel_ci95_half_width_pct"]) < 5.0,
-        f"24-node multi-seed Shapley 95% CI half-width >= 5%: {n24_unc['max_rel_ci95_half_width_pct']:.3f}%",
+        float(n24_unc["max_rel_ci95_half_width_pct"]) < 5.0 and max_rel_err_24 < 5.0,
+        f"24-node multi-seed Shapley failed <5% precision/accuracy: CI hw={n24_unc['max_rel_ci95_half_width_pct']:.3f}%, "
+        f"exact rel err={max_rel_err_24:.3f}%",
     )
+    ci_lo_24 = np.asarray(n24_unc["ci95_lo"], dtype=float)
+    ci_hi_24 = np.asarray(n24_unc["ci95_hi"], dtype=float)
+    simul_lo_24 = np.asarray(n24_unc["simultaneous_ci95_lo"], dtype=float)
+    simul_hi_24 = np.asarray(n24_unc["simultaneous_ci95_hi"], dtype=float)
+    inside_ci_24 = int(np.sum((exact_24 >= ci_lo_24 - 1e-15) & (exact_24 <= ci_hi_24 + 1e-15)))
+    inside_simul_ci_24 = int(np.sum((exact_24 >= simul_lo_24 - 1e-15) & (exact_24 <= simul_hi_24 + 1e-15)))
+
+    # Structural correlation parameter sensitivity band on exact 24-node Shapley across (rho0, phi)
+    R_24_lo = build_strategic_cloud_hub_spoke_R(
+        24, n_hyperscalers=4, n_core_vcs=min(10, n_net_total - 6), rho0=max(0.05, 0.5 * cfg.rho), phi=0.5 * cfg.phi
+    )
+    R_24_hi = build_strategic_cloud_hub_spoke_R(
+        24, n_hyperscalers=4, n_core_vcs=min(10, n_net_total - 6), rho0=min(0.85, 1.5 * cfg.rho), phi=min(0.85, 1.5 * cfg.phi)
+    )
+    exact_24_lo = exact_symmetric_shapley_neff(R_24_lo)
+    exact_24_hi = exact_symmetric_shapley_neff(R_24_hi)
+
     n24_tier_cis = {
         "cloud_hub_node1": {
+            "exact": float(exact_24[0]),
             "mean": float(n24_unc["mean_shapley"][0]),
             "se": float(n24_unc["across_seed_se"][0]),
             "ci95": [float(n24_unc["ci95_lo"][0]), float(n24_unc["ci95_hi"][0])],
+            "simultaneous_ci95": [float(simul_lo_24[0]), float(simul_hi_24[0])],
+            "structural_param_band_0p5x_to_1p5x": sorted([float(exact_24_lo[0]), float(exact_24_hi[0])]),
         },
         "core_vc_node5": {
+            "exact": float(exact_24[4]),
             "mean": float(n24_unc["mean_shapley"][4]),
             "se": float(n24_unc["across_seed_se"][4]),
             "ci95": [float(n24_unc["ci95_lo"][4]), float(n24_unc["ci95_hi"][4])],
+            "simultaneous_ci95": [float(simul_lo_24[4]), float(simul_hi_24[4])],
+            "structural_param_band_0p5x_to_1p5x": sorted([float(exact_24_lo[4]), float(exact_24_hi[4])]),
         },
         "peripheral_spoke_node15": {
+            "exact": float(exact_24[14]),
             "mean": float(n24_unc["mean_shapley"][14]),
             "se": float(n24_unc["across_seed_se"][14]),
             "ci95": [float(n24_unc["ci95_lo"][14]), float(n24_unc["ci95_hi"][14])],
+            "simultaneous_ci95": [float(simul_lo_24[14]), float(simul_hi_24[14])],
+            "structural_param_band_0p5x_to_1p5x": sorted([float(exact_24_lo[14]), float(exact_24_hi[14])]),
         },
     }
     n24_unc["representative_tiers"] = n24_tier_cis
+    n24_unc["exact_symmetry_benchmark"] = {
+        "exact_shapley": exact_24.tolist(),
+        "n_equivalence_classes": int(exact_24_diag["n_classes"]),
+        "class_sizes": exact_24_diag["class_sizes"],
+        "n_distinct_compositions": int(exact_24_diag["n_distinct_compositions"]),
+        "full_coalition_count": int(exact_24_diag["full_coalition_count"]),
+        "max_rel_error_vs_exact_pct": max_rel_err_24,
+        "exact_inside_pointwise_ci95_count": inside_ci_24,
+        "exact_inside_simultaneous_sidak_ci95_count": inside_simul_ci_24,
+        "structural_neff_band_0p5x_to_1p5x_corr": sorted([float(np.sum(exact_24_lo)), float(np.sum(exact_24_hi))]),
+        "coverage_interpretation": (
+            "Pointwise Student-t 95% intervals across 12 independent permutation seeds measure per-node Monte Carlo "
+            "simulation uncertainty (expected 0.95*24 = 22.8 nodes), whereas Sidak-Bonferroni simultaneous 95% bands "
+            f"(t_crit = {n24_unc['t_critical_simultaneous_sidak_95']:.3f}) provide familywise coverage across all 24 "
+            "nodes simultaneously, and structural_param_band_0p5x_to_1p5x separates economic correlation sensitivity."
+        ),
+    }
 
     # 12-node stratified matrix [0..1: Cloud Hubs, 2..5: Core VCs, 6..8: Clique VCs, 9..11: Pure Outsiders]
     # Smoothly bounded by 0.88 * (1 - cfg.rho) so every 0 < cfg.rho < 1 remains strictly positive-definite
@@ -444,6 +493,8 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         n_pred_sims=20000,
         seed=cfg.seed,
     )
+    # Re-evaluate parameter substantiation using the full active KingmakingConfig (including pi_y, pi_p, r_risk, D2-D4 flags)
+    indep_diag["economic_calibration_substantiation"] = substantiate_economic_calibration_parameters(cfg=cfg)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     deals_annotated.to_csv(os.path.join(OUTPUT_DIR, "table_D_frontier_deals_annotated.csv"), index=False)

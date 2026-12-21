@@ -104,6 +104,11 @@ Fudenberg, D. and Tirole, J. (1985).
 \newblock Preemption and rent equalization in the adoption of new technology.
 \newblock {\em Review of Economic Studies}, 52:383--401.
 
+\bibitem[Gompers et~al., 2010]{GompersKovnerLernerScharfstein2010}
+Gompers, P., Kovner, A., Lerner, J., and Scharfstein, D. (2010).
+\newblock Performance persistence in entrepreneurship.
+\newblock {\em Journal of Financial Economics}, 96:18--32.
+
 \bibitem[Gompers and Lerner, 1996]{GompersLerner1996}
 Gompers, P. and Lerner, J. (1996).
 \newblock The use of covenants: An empirical analysis of venture partnership
@@ -137,6 +142,13 @@ Hochberg, Y.~V., Ljungqvist, A., and Lu, Y. (2007).
 \newblock Whom you know matters: Venture capital networks and investment
   performance.
 \newblock {\em Journal of Finance}, 62:251--301.
+
+\bibitem[Hoffmann et~al., 2022]{HoffmannEtAl2022}
+Hoffmann, J., Borgeaud, S., Mensch, A., Buchatskaya, E., Cai, T., Rutherford,
+  E., de~Las~Casas, D., Hendricks, L.~A., Welbl, J., Clark, A., et~al. (2022).
+\newblock Training compute-optimal large language models.
+\newblock In {\em Advances in Neural Information Processing Systems (NeurIPS)},
+  volume~35, pages 30016--30030.
 
 \bibitem[{Irish Times}, 2023]{IrishTimes2023}
 {Irish Times} (2023).
@@ -179,6 +191,11 @@ Maslej, N., Fattorini, L., Perrault, R., Parli, V., Reuel, A., Brynjolfsson,
 \newblock The {AI} index 2024 annual report.
 \newblock Technical report, AI Index Steering Committee, Institute for
   Human-Centered Artificial Intelligence, Stanford University, Stanford, CA.
+
+\bibitem[Metrick and Yasuda, 2010]{MetrickYasuda2010}
+Metrick, A. and Yasuda, A. (2010).
+\newblock The economics of private equity funds.
+\newblock {\em Review of Financial Studies}, 23:2303--2341.
 
 \bibitem[Milgrom and Weber, 1982]{MilgromWeber1982}
 Milgrom, P.~R. and Weber, R.~J. (1982).

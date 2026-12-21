@@ -1,5 +1,5 @@
 {
-  "run_id": "cdb1207be8f6",
+  "run_id": "226a31cc0b3d",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,10 +38,12 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "cdb1207be8f6",
+    "run_id": "226a31cc0b3d",
     "config_fingerprint": "9b627e2f73851d60",
-    "git_revision": "327516fd40c7",
+    "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
+    "git_revision": "0fda9bcdf667",
     "git_dirty": true,
+    "source_git_dirty": true,
     "python_version": "3.12.8",
     "packages": {
       "numpy": "1.26.4",
@@ -52,9 +54,33 @@
       "PyMuPDF": "1.26.4"
     },
     "dataset_sha256": {
-      "frontier_ai_rounds.csv": "9cb1b7c3945730583001d5743be0abde69eea43a559d79284b092639c289ec5f",
+      "frontier_ai_rounds.csv": "f646c3b464cb4a51652261ec9ddbabee2448d1953783c16ea9e1926434e6bc7d",
       "nvca_observed_moments.csv": "3be27d4a2ddf75ca3a77d89e05a016af32823bdf114c71c5e82726f65b64cad4",
-      "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920"
+      "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920",
+      "nvca_historical_brackets_2015_2025.csv": "645a8c1ed5b68fa5d34248e421857856541bad88dfdc79bfb582660e2c5e2f84"
+    },
+    "source_tree_sha256": "f28761933bb49d1ff583beeb05332b0cf47c461f2d9daf27edf8d66d794498c4",
+    "simulator_template_code_sha256": "c19bd999a283b4d1c4ab3c768096d79edbb55b7065cd53ba74232ad13b402201",
+    "source_file_sha256": {
+      "kingmaking/__init__.py": "f895f43de4525cc08c8f53f78f76ca4fb1a7b53c0a853fba206adb4085370a20",
+      "kingmaking/bibtex_db.py": "5adb070ecc9108bd79f065ebd73fea7835251793c6a9864e95f5127089698c02",
+      "kingmaking/core.py": "fd778a95e2b2d95df756a4c191a0801e1ac98fed977b50ac0e002f005ac2a8cd",
+      "kingmaking/empirical.py": "ad1450893d159b1154e832db154d9272168f11ec2569143530df251ba2a707d9",
+      "kingmaking/extensions.py": "6c074c0758f41e4baab24c4168b5c06728177c4bfa8276119ab9f7cf78613c6c",
+      "kingmaking/networks.py": "18176e2378657912eb691729f5a0165035fbcd53562a9d7e4373c780bc7d5e3d",
+      "kingmaking/plotting.py": "b7d9ca8eb8cafe1e4142b52b5243b4d7b9292bf6851a42df4b1b2a953a17dddd",
+      "kingmaking/quadrature.py": "46f706662cb5fc82d626f663a487a725c4cd4dd8c37d67117801149796737768",
+      "kingmaking/readme_diagrams.py": "fbcb00e0e7b02eb196f07a6478acdd605e5881f5cb215639aa8aa3b7b5c7d54d",
+      "main.py": "39735addb285998cd86334beceac9c4b4f55cc6a94ef94cf0ec249ee4752f1e8",
+      "requirements.txt": "139b707e957862b60a84ead351a1701f2be7535385a2194d7e046b590638f07f",
+      "run_all.py": "b9ac5db78c89c3b94921b27963cb0cc1178bff122c568f9e3941b1c30a829829",
+      "script0_symbolic_proofs.py": "8846d8de53bdbd06f66cfd996420a42cf59ce5483cbb6c096ed8081547279075",
+      "script1_propositions_and_calibration.py": "c5e9c941d49731be3ccfeb70148e4d64b353a599efca7073a85431b039d224ca",
+      "script2_figures_1_to_4.py": "db4317e76413beedd3faf8ac4259888a4415985fe2ae3a0b84d6accfa2a1f4e1",
+      "script3_network_and_figure5.py": "e9383988071ecb51b491ae9e72c2b2dffce7f59b11d9d99d6b5c8fdc5b58e7a2",
+      "script4_generate_pdf.py": "257ba14110614be57787ee5841b6b32abe191259e321298985d68f7ac516fe5d",
+      "script5_extensions_networks_empirical.py": "dee8bdd3f4423b62ec501a62bf6979489324adb9b5ca98da06a34325740f2e71",
+      "test_replication.py": "03ce2069e1c8eedf7e43511354aa5b1350b1e1cc4f81ee68c45ea97b9e0e5238"
     },
     "optimized_bytecode": true,
     "force_pdf_fallback": false
@@ -4178,6 +4204,7 @@
           "n_perms_per_seed": 2000,
           "total_permutations": 24000,
           "t_critical_95": 2.200985160082949,
+          "t_critical_simultaneous_sidak_95": 3.9864964740804845,
           "mean_shapley": [
             0.10674157598211788,
             0.10844280006111896,
@@ -4282,33 +4309,163 @@
             0.2240626672577289,
             0.22409778619608156
           ],
+          "simultaneous_ci95_lo": [
+            0.10024859543803755,
+            0.10354165571059319,
+            0.10616974954056782,
+            0.10623611911134494,
+            0.09856808395601913,
+            0.09449825119873169,
+            0.09754906459207012,
+            0.09474486127510565,
+            0.09945976654800402,
+            0.09833350676539955,
+            0.09636632004034998,
+            0.0953425978340895,
+            0.09695648548348214,
+            0.09817086420439877,
+            0.21917867897972204,
+            0.21650605624635366,
+            0.2265084743157902,
+            0.22779399469952277,
+            0.21786599308264754,
+            0.22035259411994518,
+            0.22831681938777515,
+            0.22973694657422328,
+            0.21851751713834602,
+            0.21841368276375997
+          ],
+          "simultaneous_ci95_hi": [
+            0.11323455652619821,
+            0.11334394441164473,
+            0.11872425319614918,
+            0.11365353167743612,
+            0.10870010473963385,
+            0.10403855820713422,
+            0.10704649750864302,
+            0.10722315414612099,
+            0.10941366182721239,
+            0.10445929975879152,
+            0.10674400197179629,
+            0.10726903842693025,
+            0.10690218767419853,
+            0.11101980942443118,
+            0.2269734383809741,
+            0.2280436358422948,
+            0.23511479950813785,
+            0.23622252028938256,
+            0.22743217119559583,
+            0.23071467447434368,
+            0.23674716387326694,
+            0.23398076906693716,
+            0.22566282203173357,
+            0.2257380384971641
+          ],
           "max_rel_se_pct": 1.5498197541608125,
           "max_rel_ci95_half_width_pct": 3.4111302797113523,
+          "max_rel_simultaneous_ci95_half_width_pct": 6.178350985422362,
           "representative_tiers": {
             "cloud_hub_node1": {
+              "exact": 0.10738188720041536,
               "mean": 0.10674157598211788,
               "se": 0.0016287435813117034,
               "ci95": [
                 0.10315673553007046,
                 0.1103264164341653
+              ],
+              "simultaneous_ci95": [
+                0.10024859543803755,
+                0.11323455652619821
+              ],
+              "structural_param_band_0p5x_to_1p5x": [
+                0.07842147424009455,
+                0.19688546356683612
               ]
             },
             "core_vc_node5": {
+              "exact": 0.10237761504570991,
               "mean": 0.10363409434782649,
               "se": 0.0012707926433011259,
               "ci95": [
                 0.10083709859837812,
                 0.10643109009727485
+              ],
+              "simultaneous_ci95": [
+                0.09856808395601913,
+                0.10870010473963385
+              ],
+              "structural_param_band_0p5x_to_1p5x": [
+                0.07343954521914633,
+                0.18773871228712852
               ]
             },
             "peripheral_spoke_node15": {
+              "exact": 0.22315737265133553,
               "mean": 0.22307605868034808,
               "se": 0.00097764533995355,
               "ci95": [
                 0.22092427579528606,
                 0.2252278415654101
+              ],
+              "simultaneous_ci95": [
+                0.21917867897972204,
+                0.2269734383809741
+              ],
+              "structural_param_band_0p5x_to_1p5x": [
+                0.1634960086344004,
+                0.3482144441276954
               ]
             }
+          },
+          "exact_symmetry_benchmark": {
+            "exact_shapley": [
+              0.10738188720041536,
+              0.10738188720041536,
+              0.11118417729514017,
+              0.11118417729514016,
+              0.10237761504570991,
+              0.10237761504570991,
+              0.10237761504570991,
+              0.10237761504570991,
+              0.10237761504570991,
+              0.10237761504570991,
+              0.10237761504570991,
+              0.10237761504570991,
+              0.10237761504570991,
+              0.10237761504570991,
+              0.22315737265133553,
+              0.22315737265133556,
+              0.23100928511874808,
+              0.2310092851187481,
+              0.22315737265133553,
+              0.22315737265133556,
+              0.23100928511874808,
+              0.2310092851187481,
+              0.22315737265133553,
+              0.22315737265133556
+            ],
+            "n_equivalence_classes": 9,
+            "class_sizes": [
+              1,
+              1,
+              1,
+              1,
+              10,
+              3,
+              3,
+              2,
+              2
+            ],
+            "n_distinct_compositions": 25344,
+            "full_coalition_count": 16777216,
+            "max_rel_error_vs_exact_pct": 3.0370021233535764,
+            "exact_inside_pointwise_ci95_count": 23,
+            "exact_inside_simultaneous_sidak_ci95_count": 24,
+            "structural_neff_band_0p5x_to_1p5x_corr": [
+              2.7133055026294435,
+              6.185618423299822
+            ],
+            "coverage_interpretation": "Pointwise Student-t 95% intervals across 12 independent permutation seeds measure per-node Monte Carlo simulation uncertainty (expected 0.95*24 = 22.8 nodes), whereas Sidak-Bonferroni simultaneous 95% bands (t_crit = 3.986) provide familywise coverage across all 24 nodes simultaneously, and structural_param_band_0p5x_to_1p5x separates economic correlation sensitivity."
           }
         }
       },
@@ -4645,6 +4802,93 @@
           "n_above_paper_F_star": 0
         }
       },
+      "sec_vs_announced_proceeds_sensitivity": {
+        "essential_ai_statutory_reconciliation": {
+          "announced_series_a_usd_m": 56.5,
+          "prior_seed_disaggregated_usd_m": 8.3,
+          "cumulative_funding_at_series_a_usd_m": 64.8,
+          "sec_form_d_filing_date": "2023-11-06",
+          "sec_form_d_first_sale_date": "2023-10-30",
+          "sec_form_d_initial_tranche_sold_usd_m": 36.5,
+          "sec_form_d_authorized_reg_d_offering_usd_m": 51.5,
+          "sec_form_d_remaining_authorized_usd_m": 15.0,
+          "excess_over_initial_reg_d_ceiling_pct": 9.708737864077666,
+          "rule_503a3ii_amendment_threshold_pct": 10.0,
+          "reconciled_under_rule_503a3ii_and_reg_s": true,
+          "regulatory_explanation": "Initial Form D (0001999940-23-000001, filed Nov 6, 2023 within 15 days of Oct 30 first sale and 36 days prior to Dec 12 Series A close announcement) reflects initial tranche ($36.50m of $51.50m authorized Reg D ceiling, $15.00m remaining). Under 17 CFR 230.503(a)(3)(ii), closing the $15.00m authorized balance plus an offering expansion <= 10% (+9.71% to $56.50m, alongside offshore Reg S participation such as Korea's KB Investment) requires no Form D/A amendment; Business Wire confirms the $56.50m Series A excludes the prior $8.30m Thrive-led seed."
+        },
+        "subset_medians_invariant": true,
+        "by_subset": {
+          "verified_single_rounds": {
+            "announced_proceeds": {
+              "median_usd_m": 220.0,
+              "mean_usd_m": 496.03333333333336,
+              "n_above_paper_F_star": 2
+            },
+            "sec_initial_tranche_sold": {
+              "median_usd_m": 220.0,
+              "mean_usd_m": 494.772,
+              "n_above_paper_F_star": 2
+            },
+            "sec_authorized_reg_d_ceiling": {
+              "median_usd_m": 220.0,
+              "mean_usd_m": 495.772,
+              "n_above_paper_F_star": 2
+            }
+          },
+          "strict_no_prior_technical_disclosure": {
+            "announced_proceeds": {
+              "median_usd_m": 166.5,
+              "mean_usd_m": 588.95,
+              "n_above_paper_F_star": 2
+            },
+            "sec_initial_tranche_sold": {
+              "median_usd_m": 166.5,
+              "mean_usd_m": 586.95,
+              "n_above_paper_F_star": 2
+            },
+            "sec_authorized_reg_d_ceiling": {
+              "median_usd_m": 166.5,
+              "mean_usd_m": 588.45,
+              "n_above_paper_F_star": 2
+            }
+          },
+          "priced_equity_no_prior_disclosure": {
+            "announced_proceeds": {
+              "median_usd_m": 113.0,
+              "mean_usd_m": 629.9444444444445,
+              "n_above_paper_F_star": 2
+            },
+            "sec_initial_tranche_sold": {
+              "median_usd_m": 113.0,
+              "mean_usd_m": 627.7222222222222,
+              "n_above_paper_F_star": 2
+            },
+            "sec_authorized_reg_d_ceiling": {
+              "median_usd_m": 113.0,
+              "mean_usd_m": 629.3888888888889,
+              "n_above_paper_F_star": 2
+            }
+          },
+          "first_listed_single_round_per_company": {
+            "announced_proceeds": {
+              "median_usd_m": 214.0,
+              "mean_usd_m": 419.59090909090907,
+              "n_above_paper_F_star": 1
+            },
+            "sec_initial_tranche_sold": {
+              "median_usd_m": 214.0,
+              "mean_usd_m": 417.8027272727273,
+              "n_above_paper_F_star": 1
+            },
+            "sec_authorized_reg_d_ceiling": {
+              "median_usd_m": 214.0,
+              "mean_usd_m": 419.16636363636366,
+              "n_above_paper_F_star": 1
+            }
+          }
+        }
+      },
       "pre_product_classification_rule": "Records pre-commercial frontier AI financings with mandatory single_round, instrument_type, date_precision, SEC Form D first-sale / amount-sold fields, prior technical disclosure dates, and 4-level technical_evidence_status; combined multi-tranche announcements (single_round=False) are quarantined from single-round summary estimates.",
       "measurement_caveat_round_vs_experiment_cost": "Cash proceeds from a single round bound first-experiment cash spending from that financing only under the maintained assumption that the round self-finances the entire experiment: multi-year payroll and follow-on training runs push proceeds above F, whereas prior cash reserves, compute subsidies, noncash infrastructure contributions, and investment-linked cloud commitments (FTC 2025) can allow total economic experiment cost to exceed cash round proceeds.",
       "null_counts_by_column": {
@@ -4772,8 +5016,8 @@
         "lead_or_key_backers": "March Capital, AMD, Google, Nvidia",
         "overlay_featured": false,
         "data_provenance": "public_press_and_sec_form_d",
-        "source_url": "https://www.reuters.com/technology/ai-startup-essential-ai-raises-565-million-series-a-funding-2023-12-12/",
-        "audit_note": "Dec 12, 2023 announcement reports $56.5m Series A; Nov 2023 SEC Form D (first sale 2023-10-30) records $36.50m sold of $51.50m offered ($15.00m remaining)\u2014both amounts retained pending offering reconciliation; valuation undisclosed.",
+        "source_url": "https://www.thesaasnews.com/news/essential-ai-raises-56-5-million-in-series-a/",
+        "audit_note": "Dec 12, 2023 Business Wire/Reuters release reports $56.5m Series A (explicitly separate from prior $8.3m Thrive-led seed, ~$64.8m cumulative); Nov 6, 2023 initial SEC Form D (first sale 2023-10-30) records $36.50m closed of $51.50m authorized Reg D ceiling ($15.00m remaining)\u2014closing the $15.00m balance plus +9.71% (<10% Rule 503(a)(3)(ii) amendment-exempt tolerance / Reg S offshore participation by Korea's KB Investment) reconciles $56.50m without requiring Form D/A.",
         "valuation_missing": 1,
         "valuation_to_round_multiple": null,
         "implied_n_kingmakers": 204.1453256344611,
@@ -4838,8 +5082,8 @@
         "lead_or_key_backers": "Thrive Capital, Khosla, Lux, Sequoia",
         "overlay_featured": false,
         "data_provenance": "public_press_verified",
-        "source_url": "https://news.crunchbase.com/ai/robot-brain-startup-unicorn-physical-intelligence-bezos/",
-        "audit_note": "Initial March 2024 seed round prior to October 2024 pi_0 technical release.",
+        "source_url": "https://www.maginative.com/article/physical-intelligence-raises-70m-to-build-ai-powered-robots-for-any-application/",
+        "audit_note": "Initial March 2024 $70m seed round ($400m post-money valuation corroborated by Bloomberg and Crunchbase News) closed prior to October 2024 pi_0 technical release.",
         "valuation_missing": 0,
         "valuation_to_round_multiple": 5.714285714285714,
         "implied_n_kingmakers": 156.18073056129907,
@@ -5003,8 +5247,8 @@
         "lead_or_key_backers": "Andreessen Horowitz, Sequoia, DST Global, NFDG",
         "overlay_featured": true,
         "data_provenance": "paper_and_public_press",
-        "source_url": "https://www.reuters.com/technology/artificial-intelligence/openai-co-founder-sutskevers-new-safety-focused-ai-startup-ssi-raises-1-billion-2024-09-04/",
-        "audit_note": "Raised 3 months post-incorporation with zero product or public technical demo; $5bn valuation reported by Reuters.",
+        "source_url": "https://techcrunch.com/2024/09/04/ilya-sutskevers-startup-safe-super-intelligence-raises-1b/",
+        "audit_note": "Raised 3 months post-incorporation with zero product or public technical demo; $1bn cash raise and $5bn post-money valuation corroborated by TechCrunch and Reuters (Sep 4, 2024).",
         "valuation_missing": 0,
         "valuation_to_round_multiple": 5.0,
         "implied_n_kingmakers": 5.623413251903491,
@@ -5069,8 +5313,8 @@
         "lead_or_key_backers": "Jeff Bezos, Thrive Capital, Lux Capital",
         "overlay_featured": false,
         "data_provenance": "public_press_verified",
-        "source_url": "https://www.cnbc.com/2024/11/04/jeff-bezos-and-openai-invest-in-robot-startup-physical-intelligence.html",
-        "audit_note": "Pre-commercial product, but public pi_0 foundation model technical release (Oct 31, 2024) preceded Nov 4 announcement.",
+        "source_url": "https://siliconangle.com/2024/11/04/ai-startup-physical-intelligence-raises-400m-create-brain-robot/",
+        "audit_note": "Pre-commercial product ($400m Series A at $2.4bn post-money valuation corroborated by SiliconANGLE, NYT, and CNBC), but public pi_0 foundation model technical release (Oct 31, 2024) preceded Nov 4 announcement.",
         "valuation_missing": 0,
         "valuation_to_round_multiple": 6.0,
         "implied_n_kingmakers": 17.67766952966369,
@@ -5168,8 +5412,8 @@
         "lead_or_key_backers": "Greenoaks, Lightspeed, Andreessen Horowitz",
         "overlay_featured": true,
         "data_provenance": "paper_and_public_press",
-        "source_url": "https://www.reuters.com/technology/artificial-intelligence/alphabet-nvidia-invest-openai-co-founder-sutskevers-ssi-source-says-2025-04-12/",
-        "audit_note": "Follow-on pre-product round at $32bn valuation; company still had no released product or public benchmark.",
+        "source_url": "https://techcrunch.com/2025/04/12/openai-co-founder-ilya-sutskevers-safe-superintelligence-reportedly-valued-at-32b/",
+        "audit_note": "Follow-on $2bn pre-product round led by Greenoaks at $32bn valuation (corroborated by TechCrunch, Financial Times, and Reuters Apr 12, 2025); company still had no released product or public benchmark.",
         "valuation_missing": 0,
         "valuation_to_round_multiple": 16.0,
         "implied_n_kingmakers": 2.3643540225079396,
@@ -5602,6 +5846,35 @@
             "eligible_top10_distinct_firms": 8
           }
         ],
+        "vehicles_vs_distinct_managers_thresholds": {
+          "target_investor_count": 5,
+          "fifth_largest_vehicle_usd_m": 2180.0,
+          "fifth_distinct_manager_largest_vehicle_usd_m": 1777.65,
+          "fifth_distinct_manager_combined_2025_usd_m": 1777.65,
+          "by_kappa": [
+            {
+              "kappa": 0.25,
+              "five_vehicle_threshold_usd_m": 545.0,
+              "five_distinct_manager_threshold_usd_m": 444.4125,
+              "five_manager_combined_fund_threshold_usd_m": 444.4125,
+              "one_bn_switches_sides_vehicles_vs_managers": false
+            },
+            {
+              "kappa": 0.5,
+              "five_vehicle_threshold_usd_m": 1090.0,
+              "five_distinct_manager_threshold_usd_m": 888.825,
+              "five_manager_combined_fund_threshold_usd_m": 888.825,
+              "one_bn_switches_sides_vehicles_vs_managers": true
+            },
+            {
+              "kappa": 1.0,
+              "five_vehicle_threshold_usd_m": 2180.0,
+              "five_distinct_manager_threshold_usd_m": 1777.65,
+              "five_manager_combined_fund_threshold_usd_m": 1777.65,
+              "one_bn_switches_sides_vehicles_vs_managers": false
+            }
+          ]
+        },
         "funds": [
           {
             "fund": "Founders Fund Growth III",
@@ -5662,13 +5935,131 @@
         "nvca_2025_disclosed_size_fund_count": 526,
         "fitted_models_evaluated": [
           "full_pareto",
+          "upper_truncated_pareto",
+          "weibull",
           "lognormal"
         ],
         "unfitted_candidate_families_requiring_microdata": [
-          "truncated_pareto",
           "double_pareto_lognormal",
-          "generalized_pareto"
+          "generalized_pareto_mixture"
         ],
+        "alternative_parametric_and_nonparametric_benchmarks": {
+          "disjoint_6bracket_observed_shares_pct": [
+            5.740181268882175,
+            6.042296072507552,
+            17.824773413897283,
+            17.5226586102719,
+            17.97583081570997,
+            34.894259818731115
+          ],
+          "best_6bracket_kl_family": "weibull",
+          "best_penalized_aic_family": "weibull",
+          "families": {
+            "full_pareto": {
+              "family": "full_pareto",
+              "n_free_parameters": 2,
+              "implied_median_usd_m": 51.784610718889894,
+              "median_abs_error_usd_m": 25.784610718889894,
+              "cumulative_3bracket_mae_pp": 16.003291529418927,
+              "disjoint_6bracket_kl_divergence": 0.18108751181255012,
+              "penalized_aic_bracket_deviance": 194.50406242680273,
+              "disjoint_6bracket_pred_shares_pct": [
+                16.15423985537785,
+                19.232728788398035,
+                18.827377025059693,
+                10.502416229893374,
+                8.093348405545381,
+                27.189889695725668
+              ],
+              "n_kingmakers_at_1bn_ref_anchored": 4.208112376870627,
+              "neff_at_1bn_ref_anchored": 2.56338618652964,
+              "F_star_solo_ref_anchored_usd_m": 882.2181676728748
+            },
+            "upper_truncated_pareto": {
+              "family": "upper_truncated_pareto",
+              "n_free_parameters": 3,
+              "implied_median_usd_m": 31.77823012840513,
+              "median_abs_error_usd_m": 5.778230128405131,
+              "cumulative_3bracket_mae_pp": 3.867824150517471,
+              "disjoint_6bracket_kl_divergence": 0.06274539570369078,
+              "penalized_aic_bracket_deviance": 72.0081562802827,
+              "disjoint_6bracket_pred_shares_pct": [
+                14.559736623344389,
+                9.309634040415371,
+                14.075221985149389,
+                12.167537412400087,
+                13.654553033177647,
+                36.23331690551312
+              ],
+              "n_kingmakers_at_1bn_ref_anchored": 11.00969018173917,
+              "neff_at_1bn_ref_anchored": 3.667527460071624,
+              "F_star_solo_ref_anchored_usd_m": 1819.6440352170946,
+              "alpha_truncated": 0.8336551207454127,
+              "k_min_usd_m": 13.969028329169252,
+              "k_max_usd_m": 4600.0
+            },
+            "weibull": {
+              "family": "weibull",
+              "n_free_parameters": 2,
+              "implied_median_usd_m": 12.931900746355538,
+              "median_abs_error_usd_m": 13.068099253644462,
+              "cumulative_3bracket_mae_pp": 3.8231337483143975,
+              "disjoint_6bracket_kl_divergence": 0.0052566282796253985,
+              "penalized_aic_bracket_deviance": 9.52997295016592,
+              "disjoint_6bracket_pred_shares_pct": [
+                5.9271816893385125,
+                5.948538771847323,
+                14.509172437369145,
+                16.717038979371523,
+                19.673185384230894,
+                37.2248827378426
+              ],
+              "n_kingmakers_at_1bn_ref_anchored": 10.210279502896682,
+              "neff_at_1bn_ref_anchored": 3.592568147873297,
+              "F_star_solo_ref_anchored_usd_m": 1544.3803288428203,
+              "beta_shape": 0.39319640636054093,
+              "lambda_scale_usd_m": 32.84613853898406
+            },
+            "lognormal": {
+              "family": "lognormal",
+              "n_free_parameters": 2,
+              "implied_median_usd_m": 28.15535273869063,
+              "median_abs_error_usd_m": 2.155352738690631,
+              "cumulative_3bracket_mae_pp": 3.680164985169597,
+              "disjoint_6bracket_kl_divergence": 0.014867853567902288,
+              "penalized_aic_bracket_deviance": 19.640981953433204,
+              "disjoint_6bracket_pred_shares_pct": [
+                9.137281511199593,
+                8.778701085525832,
+                17.59399111492831,
+                16.17261765610722,
+                15.896681791915244,
+                32.420726840323816
+              ],
+              "n_kingmakers_at_1bn_ref_anchored": 7.36225650832162,
+              "neff_at_1bn_ref_anchored": 3.239786262055238,
+              "F_star_solo_ref_anchored_usd_m": 1288.4332628359007
+            }
+          },
+          "nonparametric_2025_single_vintage_bounds": {
+            "top10_tenth_vehicle_usd_m": 1000.0,
+            "published_ge_1bn_bracket_usd_bn": 23.1,
+            "top10_sum_usd_bn": 22.06368,
+            "residual_ge_1bn_capital_outside_top10_usd_m": 1036.32,
+            "exact_single_vintage_2025_funds_ge_1bn_range": [
+              10,
+              11
+            ],
+            "exact_single_vintage_2025_distinct_managers_ge_1bn_range": [
+              8,
+              9
+            ],
+            "exact_single_vintage_2025_funds_ge_2bn": 5,
+            "exact_single_vintage_2025_distinct_managers_ge_2bn": 4,
+            "exact_single_vintage_2025_funds_for_2bn_at_kappa_0p50": 1,
+            "exact_single_vintage_2025_funds_for_2bn_at_kappa_0p25": 0
+          }
+        },
         "full_pareto": {
           "alpha_lorenz": 1.3759126709448255,
           "k_min_m": 31.290682165502925,
@@ -7474,16 +7865,658 @@
           "empirical_cdf_at_observed": 0.58
         }
       },
+      "constant_alpha_concentration_jump_test": {
+        "n_paired_simulations": 30000,
+        "year_2021_funds": 1621,
+        "year_2021_top10_fraction_pct": 0.6169031462060457,
+        "year_2021_observed_share_pct": 13.0,
+        "year_2025_funds": 585,
+        "year_2025_top10_fraction_pct": 1.7094017094017095,
+        "year_2025_observed_share_pct": 32.9,
+        "observed_share_increase_pp": 19.900000000000002,
+        "prob_at_active_alpha_pct": 18.673333333333332,
+        "by_constant_alpha": [
+          {
+            "constant_alpha": 1.2,
+            "prob_jump_ge_observed_pct": 20.616666666666667,
+            "mean_simulated_jump_pp": 6.371292733851432
+          },
+          {
+            "constant_alpha": 1.25,
+            "prob_jump_ge_observed_pct": 18.673333333333332,
+            "mean_simulated_jump_pp": 6.525939815492861
+          },
+          {
+            "constant_alpha": 1.38,
+            "prob_jump_ge_observed_pct": 13.58,
+            "mean_simulated_jump_pp": 6.61189536579644
+          },
+          {
+            "constant_alpha": 1.5,
+            "prob_jump_ge_observed_pct": 9.273333333333333,
+            "mean_simulated_jump_pp": 6.423256188774487
+          },
+          {
+            "constant_alpha": 1.56,
+            "prob_jump_ge_observed_pct": 7.476666666666667,
+            "mean_simulated_jump_pp": 6.274866613909031
+          }
+        ],
+        "formal_pooled_null_hypothesis_test": {
+          "null_hypothesis": "H0: alpha_2021 = alpha_2025 = alpha_pooled",
+          "alpha_pooled_hat": 1.370204547852157,
+          "q_statistic_observed": 0.8515679581889357,
+          "q_statistic_crn_min": 0.8575190282270773,
+          "n_bootstrap_replications": 20000,
+          "p_value_one_sided_jump": 0.1363,
+          "p_value_two_sided_omnibus_q": 0.4914,
+          "reject_constant_alpha_at_5pct": false,
+          "expected_2021_share_under_null_pct": 21.17966143980769,
+          "expected_2025_share_under_null_pct": 27.800758205428806,
+          "mechanical_fund_contraction_effect_pp": 6.621096765621118,
+          "residual_unexplained_shift_pp": 13.278903234378884,
+          "mechanical_share_of_observed_jump_pct": 33.2718430433222
+        },
+        "identification_note": "Paired Pareto simulations and the formal constrained pooled minimum-distance test (alpha_pooled = 1.370, one-sided jump p = 0.136, omnibus p = 0.491) show that mechanical fund-count contraction from N_2021=1,621 to N_2025=585 accounts for 33.3% (+6.62 pp) of the +19.9 pp top-ten share rise, preventing identification of a structural shift in scale-invariant alpha."
+      },
+      "observed_nvca_concentration_panel_2015_2025": {
+        "uses_synthetic_benchmarks": false,
+        "n_observed_years": 11,
+        "years": [
+          2015,
+          2016,
+          2017,
+          2018,
+          2019,
+          2020,
+          2021,
+          2022,
+          2023,
+          2024,
+          2025
+        ],
+        "annual_rows": [
+          {
+            "year": 2015,
+            "total_funds": 593,
+            "total_commitments_usd_bn": 45.52,
+            "ge_1bn_bracket_share_pct": 26.535087719298243,
+            "ge_500m_bracket_share_pct": 39.254385964912274,
+            "mean_to_median_skewness_ratio": 5.110526315789474,
+            "six_bracket_capital_hhi": 0.20275469375192368
+          },
+          {
+            "year": 2016,
+            "total_funds": 636,
+            "total_commitments_usd_bn": 50.42,
+            "ge_1bn_bracket_share_pct": 16.103379721669977,
+            "ge_500m_bracket_share_pct": 40.75546719681908,
+            "mean_to_median_skewness_ratio": 4.3418803418803416,
+            "six_bracket_capital_hhi": 0.19688232434419325
+          },
+          {
+            "year": 2017,
+            "total_funds": 694,
+            "total_commitments_usd_bn": 49.54,
+            "ge_1bn_bracket_share_pct": 18.072289156626507,
+            "ge_500m_bracket_share_pct": 37.95180722891566,
+            "mean_to_median_skewness_ratio": 3.7003891050583655,
+            "six_bracket_capital_hhi": 0.1882066418283576
+          },
+          {
+            "year": 2018,
+            "total_funds": 806,
+            "total_commitments_usd_bn": 78.7,
+            "ge_1bn_bracket_share_pct": 38.717948717948715,
+            "ge_500m_bracket_share_pct": 50.76923076923077,
+            "mean_to_median_skewness_ratio": 5.061538461538461,
+            "six_bracket_capital_hhi": 0.2399967126890204
+          },
+          {
+            "year": 2019,
+            "total_funds": 802,
+            "total_commitments_usd_bn": 69.89,
+            "ge_1bn_bracket_share_pct": 22.76657060518732,
+            "ge_500m_bracket_share_pct": 42.93948126801153,
+            "mean_to_median_skewness_ratio": 3.353846153846154,
+            "six_bracket_capital_hhi": 0.18593294521173664
+          },
+          {
+            "year": 2020,
+            "total_funds": 944,
+            "total_commitments_usd_bn": 92.91,
+            "ge_1bn_bracket_share_pct": 29.589632829373652,
+            "ge_500m_bracket_share_pct": 53.99568034557236,
+            "mean_to_median_skewness_ratio": 5.072,
+            "six_bracket_capital_hhi": 0.2129552314000625
+          },
+          {
+            "year": 2021,
+            "total_funds": 1621,
+            "total_commitments_usd_bn": 170.02,
+            "ge_1bn_bracket_share_pct": 32.48820754716981,
+            "ge_500m_bracket_share_pct": 53.24292452830189,
+            "mean_to_median_skewness_ratio": 4.489999999999999,
+            "six_bracket_capital_hhi": 0.2154688334371662
+          },
+          {
+            "year": 2022,
+            "total_funds": 1782,
+            "total_commitments_usd_bn": 222.71,
+            "ge_1bn_bracket_share_pct": 52.714221624046665,
+            "ge_500m_bracket_share_pct": 66.98070883804398,
+            "mean_to_median_skewness_ratio": 6.013651877133105,
+            "six_bracket_capital_hhi": 0.33033843010312497
+          },
+          {
+            "year": 2023,
+            "total_funds": 1370,
+            "total_commitments_usd_bn": 107.43,
+            "ge_1bn_bracket_share_pct": 29.2177191328935,
+            "ge_500m_bracket_share_pct": 50.42412818096136,
+            "mean_to_median_skewness_ratio": 4.708,
+            "six_bracket_capital_hhi": 0.20698112587399545
+          },
+          {
+            "year": 2024,
+            "total_funds": 1019,
+            "total_commitments_usd_bn": 101.88,
+            "ge_1bn_bracket_share_pct": 48.51778656126483,
+            "ge_500m_bracket_share_pct": 64.03162055335969,
+            "mean_to_median_skewness_ratio": 6.8549999999999995,
+            "six_bracket_capital_hhi": 0.29761439797528483
+          },
+          {
+            "year": 2025,
+            "total_funds": 585,
+            "total_commitments_usd_bn": 67.0,
+            "ge_1bn_bracket_share_pct": 34.894259818731115,
+            "ge_500m_bracket_share_pct": 52.870090634441084,
+            "mean_to_median_skewness_ratio": 4.9,
+            "six_bracket_capital_hhi": 0.22349649966685226
+          }
+        ],
+        "trends": {
+          "mega_fund_ge_1bn_share_pct": {
+            "value_2015": 26.535087719298243,
+            "value_2025": 34.894259818731115,
+            "min_2015_2025": 16.103379721669977,
+            "max_2015_2025": 52.714221624046665,
+            "ols_annual_slope": 2.20549055035021,
+            "ols_slope_se": 0.8963682824068726,
+            "ols_two_sided_p_value": 0.036130560234069686,
+            "kendall_tau": 0.4909090909090909,
+            "kendall_two_sided_p_value": 0.04053235730319064,
+            "significant_upward_trend_at_5pct": true
+          },
+          "upper_half_ge_500m_share_pct": {
+            "value_2015": 39.254385964912274,
+            "value_2025": 52.870090634441084,
+            "min_2015_2025": 37.95180722891566,
+            "max_2015_2025": 66.98070883804398,
+            "ols_annual_slope": 2.19387726388964,
+            "ols_slope_se": 0.624645910195043,
+            "ols_two_sided_p_value": 0.00659584492388335,
+            "kendall_tau": 0.5272727272727272,
+            "kendall_two_sided_p_value": 0.02638447971781305,
+            "significant_upward_trend_at_5pct": true
+          },
+          "mean_to_median_skewness_ratio": {
+            "value_2015": 5.110526315789474,
+            "value_2025": 4.9,
+            "min_2015_2025": 3.353846153846154,
+            "max_2015_2025": 6.8549999999999995,
+            "ols_annual_slope": 0.13693691286999365,
+            "ols_slope_se": 0.08667752082749436,
+            "ols_two_sided_p_value": 0.14860010750622865,
+            "kendall_tau": 0.23636363636363636,
+            "kendall_two_sided_p_value": 0.3587114698573032,
+            "significant_upward_trend_at_5pct": false
+          },
+          "six_bracket_capital_hhi": {
+            "value_2015": 0.20275469375192368,
+            "value_2025": 0.22349649966685226,
+            "min_2015_2025": 0.18593294521173664,
+            "max_2015_2025": 0.33033843010312497,
+            "ols_annual_slope": 0.0070289099935414686,
+            "ols_slope_se": 0.003998474346876822,
+            "ols_two_sided_p_value": 0.11263457058979581,
+            "kendall_tau": 0.38181818181818183,
+            "kendall_two_sided_p_value": 0.12097096961680295,
+            "significant_upward_trend_at_5pct": false
+          }
+        }
+      },
+      "economic_calibration_substantiation": {
+        "multi_vintage_dry_powder_n_ref_reconstruction": {
+          "single_vintage_2025": {
+            "years_included": [
+              2025
+            ],
+            "total_closed_us_vc_funds": 585,
+            "total_us_vc_commitments_usd_bn": 67.0,
+            "ge_1bn_bracket_commitments_usd_bn": 23.1,
+            "by_lpa_cap": {
+              "kappa_0.10": {
+                "lpa_max_deal_cap_kappa": 0.1,
+                "required_fund_size_for_F_ref_usd_m": 1000.0,
+                "estimated_active_us_vc_vehicles": 9.675282319492837,
+                "including_global_strategic_crossover_allocators": 27.675282319492837
+              },
+              "kappa_0.15": {
+                "lpa_max_deal_cap_kappa": 0.15,
+                "required_fund_size_for_F_ref_usd_m": 666.6666666666667,
+                "estimated_active_us_vc_vehicles": 17.22223164963101,
+                "including_global_strategic_crossover_allocators": 35.22223164963101
+              },
+              "kappa_0.20": {
+                "lpa_max_deal_cap_kappa": 0.2,
+                "required_fund_size_for_F_ref_usd_m": 500.0,
+                "estimated_active_us_vc_vehicles": 25.12969545149736,
+                "including_global_strategic_crossover_allocators": 43.129695451497355
+              },
+              "kappa_0.25": {
+                "lpa_max_deal_cap_kappa": 0.25,
+                "required_fund_size_for_F_ref_usd_m": 400.0,
+                "estimated_active_us_vc_vehicles": 33.09897003515943,
+                "including_global_strategic_crossover_allocators": 51.09897003515943
+              }
+            }
+          },
+          "three_year_active_2023_2025": {
+            "years_included": [
+              2023,
+              2024,
+              2025
+            ],
+            "total_closed_us_vc_funds": 2974,
+            "total_us_vc_commitments_usd_bn": 276.31,
+            "ge_1bn_bracket_commitments_usd_bn": 103.19999999999999,
+            "by_lpa_cap": {
+              "kappa_0.10": {
+                "lpa_max_deal_cap_kappa": 0.1,
+                "required_fund_size_for_F_ref_usd_m": 1000.0,
+                "estimated_active_us_vc_vehicles": 36.01719477285486,
+                "including_global_strategic_crossover_allocators": 54.01719477285486
+              },
+              "kappa_0.15": {
+                "lpa_max_deal_cap_kappa": 0.15,
+                "required_fund_size_for_F_ref_usd_m": 666.6666666666667,
+                "estimated_active_us_vc_vehicles": 65.66542507915024,
+                "including_global_strategic_crossover_allocators": 83.66542507915024
+              },
+              "kappa_0.20": {
+                "lpa_max_deal_cap_kappa": 0.2,
+                "required_fund_size_for_F_ref_usd_m": 500.0,
+                "estimated_active_us_vc_vehicles": 97.4570278154209,
+                "including_global_strategic_crossover_allocators": 115.4570278154209
+              },
+              "kappa_0.25": {
+                "lpa_max_deal_cap_kappa": 0.25,
+                "required_fund_size_for_F_ref_usd_m": 400.0,
+                "estimated_active_us_vc_vehicles": 130.0629236422838,
+                "including_global_strategic_crossover_allocators": 148.0629236422838
+              }
+            }
+          },
+          "four_year_active_2022_2025": {
+            "years_included": [
+              2022,
+              2023,
+              2024,
+              2025
+            ],
+            "total_closed_us_vc_funds": 4756,
+            "total_us_vc_commitments_usd_bn": 499.02,
+            "ge_1bn_bracket_commitments_usd_bn": 220.7,
+            "by_lpa_cap": {
+              "kappa_0.10": {
+                "lpa_max_deal_cap_kappa": 0.1,
+                "required_fund_size_for_F_ref_usd_m": 1000.0,
+                "estimated_active_us_vc_vehicles": 69.53231558220207,
+                "including_global_strategic_crossover_allocators": 87.53231558220207
+              },
+              "kappa_0.15": {
+                "lpa_max_deal_cap_kappa": 0.15,
+                "required_fund_size_for_F_ref_usd_m": 666.6666666666667,
+                "estimated_active_us_vc_vehicles": 124.66112164120828,
+                "including_global_strategic_crossover_allocators": 142.6611216412083
+              },
+              "kappa_0.20": {
+                "lpa_max_deal_cap_kappa": 0.2,
+                "required_fund_size_for_F_ref_usd_m": 500.0,
+                "estimated_active_us_vc_vehicles": 182.87145830283444,
+                "including_global_strategic_crossover_allocators": 200.87145830283444
+              },
+              "kappa_0.25": {
+                "lpa_max_deal_cap_kappa": 0.25,
+                "required_fund_size_for_F_ref_usd_m": 400.0,
+                "estimated_active_us_vc_vehicles": 241.89457537223177,
+                "including_global_strategic_crossover_allocators": 259.89457537223177
+              }
+            }
+          }
+        },
+        "strategic_crossover_ai_allocator_allowance": 18,
+        "frontier_ai_syndicate_co_investment_evidence": {
+          "n_single_rounds_analyzed": 15,
+          "n_distinct_named_backers": 28,
+          "n_repeat_core_backers_ge2_deals": 13,
+          "repeat_core_backers": [
+            {
+              "investor": "Nvidia",
+              "single_round_appearances": 6
+            },
+            {
+              "investor": "Sequoia Capital",
+              "single_round_appearances": 5
+            },
+            {
+              "investor": "Andreessen Horowitz",
+              "single_round_appearances": 4
+            },
+            {
+              "investor": "Eric Schmidt",
+              "single_round_appearances": 4
+            },
+            {
+              "investor": "Lightspeed Venture Partners",
+              "single_round_appearances": 3
+            },
+            {
+              "investor": "Lux Capital",
+              "single_round_appearances": 3
+            },
+            {
+              "investor": "Accel",
+              "single_round_appearances": 2
+            },
+            {
+              "investor": "CRV",
+              "single_round_appearances": 2
+            },
+            {
+              "investor": "DST Global",
+              "single_round_appearances": 2
+            },
+            {
+              "investor": "Jeff Bezos",
+              "single_round_appearances": 2
+            },
+            {
+              "investor": "Khosla Ventures",
+              "single_round_appearances": 2
+            },
+            {
+              "investor": "NFDG",
+              "single_round_appearances": 2
+            },
+            {
+              "investor": "Thrive Capital",
+              "single_round_appearances": 2
+            }
+          ],
+          "mean_core_pairwise_jaccard": 0.09663207163207162,
+          "mean_top6_hub_pairwise_jaccard": 0.11486772486772485,
+          "mean_core_conditional_overlap_prob": 0.2141025641025641
+        },
+        "pre_product_valuation_dispersion_evidence": {
+          "n_early_disclosed_valuations": 8,
+          "q25_valuation_usd_m": 475.0,
+          "median_valuation_usd_m": 1027.5,
+          "q75_valuation_usd_m": 2550.0,
+          "iqr_gaussian_equiv_sigma_usd_m": 1538.1998021467339,
+          "mad_gaussian_equiv_sigma_usd_m": 1034.1135
+        },
+        "parameter_substantiation_rows": [
+          {
+            "parameter": "alpha",
+            "label": "Pareto tail exponent (alpha)",
+            "baseline_value": 1.25,
+            "empirical_range": [
+              1.1,
+              1.56
+            ],
+            "target_metric": "F* ($m)",
+            "target_baseline": 1098.560543306118,
+            "target_at_range_bounds": [
+              1523.1916192382946,
+              682.3286184201896
+            ],
+            "local_log_elasticity": -2.397225130027431,
+            "empirical_substantiation": "NVCA 2026 Yearbook Lorenz (1.38) & finite-sample unbiased (1.27); Q1 2026 Lorenz (1.10); 2021 finite-sample (1.56).",
+            "citation_keys": [
+              "NVCA2026",
+              "PitchBookNVCA2026"
+            ]
+          },
+          {
+            "parameter": "n_ref",
+            "label": "Eligible $100m pool (n_ref)",
+            "baseline_value": 100.0,
+            "empirical_range": [
+              45.0,
+              150.0
+            ],
+            "target_metric": "F* ($m)",
+            "target_baseline": 1098.560543306118,
+            "target_at_range_bounds": [
+              579.9546134795289,
+              1519.4870523363547
+            ],
+            "local_log_elasticity": 0.8000000000000103,
+            "empirical_substantiation": "2022-2025 NVCA 3-4 yr active VC dry powder under 10%-20% LPA single-deal covenants (66-125 funds) + ~18 strategic/crossover AI pools.",
+            "citation_keys": [
+              "NVCA2026",
+              "GompersLerner1996",
+              "MetrickYasuda2010"
+            ]
+          },
+          {
+            "parameter": "rho",
+            "label": "Baseline judgment correlation (rho_0)",
+            "baseline_value": 0.2,
+            "empirical_range": [
+              0.1,
+              0.35
+            ],
+            "target_metric": "F* ($m)",
+            "target_baseline": 1098.560543306118,
+            "target_at_range_bounds": [
+              630.9573444801933,
+              1718.9151347155785
+            ],
+            "local_log_elasticity": 0.8000000000000103,
+            "empirical_substantiation": "95% shared VC reliance on founder pedigree (Gompers et al. 2020) & observed frontier AI cross-community co-syndication incidence.",
+            "citation_keys": [
+              "GompersEtAl2020",
+              "JangKaplan2025"
+            ]
+          },
+          {
+            "parameter": "phi",
+            "label": "Core excess correlation (phi)",
+            "baseline_value": 0.3,
+            "empirical_range": [
+              0.15,
+              0.45
+            ],
+            "target_metric": "Core rho_c = rho_0 + phi",
+            "target_baseline": 0.5,
+            "target_at_range_bounds": [
+              0.35,
+              0.65
+            ],
+            "local_log_elasticity": 0.6,
+            "empirical_substantiation": "Tight VC syndication cliques (Hochberg et al. 2007; Bubna et al. 2020) & repeat-backer overlap in 2023-2025 frontier AI deals (FTC 2025).",
+            "citation_keys": [
+              "HochbergLjungqvistLu2007",
+              "BubnaDasPrabhala2020",
+              "FTC2025"
+            ]
+          },
+          {
+            "parameter": "pi_y_over_pi_p",
+            "label": "Pedigree-to-diligence precision (pi_y/pi_p)",
+            "baseline_value": 0.25,
+            "empirical_range": [
+              0.1,
+              0.6
+            ],
+            "target_metric": "Winner unfunded at $1bn (%)",
+            "target_baseline": 14.775328574418145,
+            "target_at_range_bounds": [
+              12.114900216911174,
+              16.513243404013412
+            ],
+            "local_log_elasticity": 0.20104735405650856,
+            "empirical_substantiation": "Founder serial-persistence R^2 (~12%-20% success lift, Gompers et al. 2010) vs. business/technology diligence (Kaplan et al. 2009).",
+            "citation_keys": [
+              "GompersKovnerLernerScharfstein2010",
+              "KaplanSensoyStromberg2009"
+            ]
+          },
+          {
+            "parameter": "r_risk",
+            "label": "Follow-on beauty-contest weight (r)",
+            "baseline_value": 0.0,
+            "empirical_range": [
+              0.0,
+              0.6
+            ],
+            "target_metric": "Winner unfunded at $1bn (%)",
+            "target_baseline": 14.775328574418145,
+            "target_at_range_bounds": [
+              14.775328574418145,
+              32.76895103106078
+            ],
+            "local_log_elasticity": 0.0,
+            "empirical_substantiation": "Refinancing & hot-market staging risk in capital-intensive VC cycles (Nanda & Rhodes-Kropf 2013, 2017; Ewens et al. 2018).",
+            "citation_keys": [
+              "NandaRhodesKropf2013",
+              "NandaRhodesKropf2017",
+              "EwensNandaRhodesKropf2018"
+            ]
+          },
+          {
+            "parameter": "m_over_M",
+            "label": "Venture funnel selectivity (m / M)",
+            "baseline_value": 0.05,
+            "empirical_range": [
+              0.02,
+              0.1
+            ],
+            "target_metric": "Winner unfunded at $1bn (%)",
+            "target_baseline": 14.775328574418145,
+            "target_at_range_bounds": [
+              36.48667392825071,
+              4.713731185076064
+            ],
+            "local_log_elasticity": -0.85,
+            "empirical_substantiation": "Institutional VCs close ~4-5 deals per 100 seriously evaluated startups (~1%-5% funnel rate, Gompers et al. 2020, Table 3).",
+            "citation_keys": [
+              "GompersEtAl2020",
+              "JangKaplan2025"
+            ]
+          },
+          {
+            "parameter": "psi_pilot",
+            "label": "Pilot compute cost share (psi)",
+            "baseline_value": 0.12,
+            "empirical_range": [
+              0.05,
+              0.25
+            ],
+            "target_metric": "Staged real-options gain at $1bn ($m)",
+            "target_baseline": 158.838403726011,
+            "target_at_range_bounds": [
+              177.56167930747552,
+              130.36547565056534
+            ],
+            "local_log_elasticity": -0.1885110087080016,
+            "empirical_substantiation": "Compute-optimal scaling-law proxy runs (5%-15% of frontier run FLOPs/budget, Hoffmann et al. 2022; Cottier et al. 2024).",
+            "citation_keys": [
+              "HoffmannEtAl2022",
+              "CottierEtAl2024"
+            ]
+          },
+          {
+            "parameter": "lambda_race",
+            "label": "Annual preemption hazard (lambda_race)",
+            "baseline_value": 0.25,
+            "empirical_range": [
+              0.15,
+              0.75
+            ],
+            "target_metric": "Critical pilot duration tau* (mos)",
+            "target_baseline": 1.904757322740548,
+            "target_at_range_bounds": [
+              3.174595537900913,
+              0.6349191075801827
+            ],
+            "local_log_elasticity": -0.999999999999999,
+            "empirical_substantiation": "83-day (2.7-mo) median VC diligence window (Gompers et al. 2020) compressed to weeks in preemptive AI rounds (Fudenberg & Tirole 1985).",
+            "citation_keys": [
+              "GompersEtAl2020",
+              "FudenbergTirole1985"
+            ]
+          },
+          {
+            "parameter": "eta_spawn",
+            "label": "Incumbent lab spawning rate (eta)",
+            "baseline_value": 0.14,
+            "empirical_range": [
+              0.05,
+              0.22
+            ],
+            "target_metric": "Steady-state correlation rho*",
+            "target_baseline": 0.5111111111111112,
+            "target_at_range_bounds": [
+              0.1111111111111111,
+              0.8666666666666667
+            ],
+            "local_log_elasticity": 1.217469584974103,
+            "empirical_substantiation": "Venture-backed incumbent spawning of serial tech founders (Gompers, Lerner & Scharfstein 2005) & OpenAI/DeepMind spinout share.",
+            "citation_keys": [
+              "GompersLernerScharfstein2005"
+            ]
+          },
+          {
+            "parameter": "sigma_V_scale",
+            "label": "Payoff dispersion scale (sigma_V, $m)",
+            "baseline_value": 650.0,
+            "empirical_range": [
+              400.0,
+              1200.0
+            ],
+            "target_metric": "Staged selection gain at $1bn ($m)",
+            "target_baseline": 95.46576337057354,
+            "target_at_range_bounds": [
+              58.748162074199286,
+              176.24448622259752
+            ],
+            "local_log_elasticity": 1.0000000000000018,
+            "empirical_substantiation": "Disclosed pre-product valuation MAD-implied sigma = $1034m (IQR-implied $1538m across <=$5bn rounds) in frontier_ai_rounds.csv.",
+            "citation_keys": [
+              "Gompers1995",
+              "KerrNandaRhodesKropf2014"
+            ]
+          }
+        ]
+      },
       "poisson_stochastic_availability": {
         "$300m": {
           "mean_n": 25.327856188386416,
           "prob_zero_allocators": 1.0005800026846333e-11,
           "prob_zero_allocators_pct": 1.0005800026846332e-09,
           "plugin_neff": 4.318054484735239,
+          "discrete_concave_envelope_neff": 4.317881751457159,
           "continuum_extrapolated_neff": 4.318054484735239,
           "poisson_expected_neff": 4.296792332972684,
           "poisson_conditional_neff_ge1": 4.296792333015677,
-          "jensen_reduction_pct": 0.4924011921970532,
+          "jensen_reduction_pct": 0.4884204732414796,
+          "discrete_jensen_reduction_pct": 0.4884204732414796,
+          "plugin_upper_bound_reduction_pct": 0.4924011921970532,
           "conditional_reduction_pct": 0.492401191201397
         },
         "$1bn": {
@@ -7491,10 +8524,13 @@
           "prob_zero_allocators": 0.003612290385856476,
           "prob_zero_allocators_pct": 0.3612290385856476,
           "plugin_neff": 2.921735305709329,
+          "discrete_concave_envelope_neff": 2.9163140559785536,
           "continuum_extrapolated_neff": 2.921735305709329,
           "poisson_expected_neff": 2.7855647109484627,
           "poisson_conditional_neff_ge1": 2.7956634591841643,
-          "jensen_reduction_pct": 4.6606068145453445,
+          "jensen_reduction_pct": 4.483376704989981,
+          "discrete_jensen_reduction_pct": 4.483376704989981,
+          "plugin_upper_bound_reduction_pct": 4.6606068145453445,
           "conditional_reduction_pct": 4.314964681393596
         },
         "$2bn": {
@@ -7502,10 +8538,13 @@
           "prob_zero_allocators": 0.09401000910804065,
           "prob_zero_allocators_pct": 9.401000910804065,
           "plugin_neff": 1.8574972527818632,
+          "discrete_concave_envelope_neff": 1.8401685821466378,
           "continuum_extrapolated_neff": 1.8574972527818632,
           "poisson_expected_neff": 1.6740383030691137,
           "poisson_conditional_neff_ge1": 1.8477448094332705,
-          "jensen_reduction_pct": 9.876674080566952,
+          "jensen_reduction_pct": 9.027992363815155,
+          "discrete_jensen_reduction_pct": 9.027992363815155,
+          "plugin_upper_bound_reduction_pct": 9.876674080566952,
           "conditional_reduction_pct": 0.5250313740161383
         }
       },
@@ -7518,10 +8557,13 @@
           "prob_zero_allocators": 0.0053561023109844124,
           "prob_zero_allocators_pct": 0.5356102310984412,
           "plugin_neff": 4.318054484735239,
+          "discrete_concave_envelope_neff": 4.317881751457159,
           "continuum_extrapolated_neff": 4.318054484735239,
           "negbin_expected_neff": 3.968818171291552,
           "negbin_conditional_neff_ge1": 3.9901900373719865,
-          "jensen_reduction_pct": 8.087816276479899
+          "jensen_reduction_pct": 8.084139405804896,
+          "discrete_jensen_reduction_pct": 8.084139405804896,
+          "plugin_upper_bound_reduction_pct": 8.087816276479899
         },
         "$1bn": {
           "mean_n": 5.623413251903491,
@@ -7531,10 +8573,13 @@
           "prob_zero_allocators": 0.06882735272780867,
           "prob_zero_allocators_pct": 6.882735272780867,
           "plugin_neff": 2.921735305709329,
+          "discrete_concave_envelope_neff": 2.9163140559785536,
           "continuum_extrapolated_neff": 2.921735305709329,
-          "negbin_expected_neff": 2.466866599266739,
-          "negbin_conditional_neff_ge1": 2.6492043194065693,
-          "jensen_reduction_pct": 15.568443368354975
+          "negbin_expected_neff": 2.4668665992667393,
+          "negbin_conditional_neff_ge1": 2.6492043194065698,
+          "jensen_reduction_pct": 15.411490260811592,
+          "discrete_jensen_reduction_pct": 15.411490260811592,
+          "plugin_upper_bound_reduction_pct": 15.568443368354961
         },
         "$2bn": {
           "mean_n": 2.3643540225079396,
@@ -7544,10 +8589,13 @@
           "prob_zero_allocators": 0.21000036397819277,
           "prob_zero_allocators_pct": 21.000036397819276,
           "plugin_neff": 1.8574972527818632,
+          "discrete_concave_envelope_neff": 1.8401685821466378,
           "continuum_extrapolated_neff": 1.8574972527818632,
-          "negbin_expected_neff": 1.5167349276409194,
-          "negbin_conditional_neff_ge1": 1.9199185144928994,
-          "jensen_reduction_pct": 18.34523979137004
+          "negbin_expected_neff": 1.5167349276409199,
+          "negbin_conditional_neff_ge1": 1.9199185144929,
+          "jensen_reduction_pct": 17.576305651758183,
+          "discrete_jensen_reduction_pct": 17.576305651758183,
+          "plugin_upper_bound_reduction_pct": 18.34523979137002
         },
         "lognormal_kappa025_at_2bn": {
           "mean_n": 0.6583471775429626,
@@ -7557,15 +8605,20 @@
           "prob_zero_allocators": 0.5660262778471467,
           "prob_zero_allocators_pct": 56.60262778471466,
           "plugin_neff": 0.6583471775429626,
+          "discrete_concave_envelope_neff": 0.6583471775429626,
           "continuum_extrapolated_neff": 0.7066317219943734,
-          "negbin_expected_neff": 0.5669292036758823,
-          "negbin_conditional_neff_ge1": 1.3063675857226202,
-          "jensen_reduction_pct": 13.88598250064108
+          "negbin_expected_neff": 0.5669292036758824,
+          "negbin_conditional_neff_ge1": 1.3063675857226205,
+          "jensen_reduction_pct": 13.88598250064107,
+          "discrete_jensen_reduction_pct": 13.88598250064107,
+          "plugin_upper_bound_reduction_pct": 13.88598250064107
         },
         "dispersion_sensitivity_at_2bn": {
           "F_millions": 2000.0,
           "evaluated_at_alpha": 1.25,
           "evaluated_at_rho": 0.2,
+          "discrete_concave_envelope_neff": 1.8401685821466378,
+          "continuum_plugin_neff": 1.8574972527818632,
           "rows": [
             {
               "dispersion_label": "r = 0.5",
@@ -7576,7 +8629,7 @@
               "pareto_prob_zero_pct": 41.780309726510815,
               "pareto_expected_neff": 1.2219163692023114,
               "pareto_conditional_neff_ge1": 2.098802593181642,
-              "pareto_jensen_reduction_pct": 34.21705645204482,
+              "pareto_jensen_reduction_pct": 33.597585511600684,
               "ln_kappa025_mean_n": 0.6583471775429626,
               "ln_kappa025_prob_zero_pct": 65.70003936489717,
               "ln_kappa025_expected_neff": 0.5075638601231189,
@@ -7591,7 +8644,7 @@
               "pareto_prob_zero_pct": 29.72338800583642,
               "pareto_expected_neff": 1.3970003665668191,
               "pareto_conditional_neff_ge1": 1.9878595836162944,
-              "pareto_jensen_reduction_pct": 24.79125530470558,
+              "pareto_jensen_reduction_pct": 24.083022603442313,
               "ln_kappa025_mean_n": 0.6583471775429626,
               "ln_kappa025_prob_zero_pct": 60.30100412879879,
               "ln_kappa025_expected_neff": 0.5447540626789281,
@@ -7604,13 +8657,13 @@
               "pareto_mean_n": 2.3643540225079396,
               "pareto_var_to_mean": 2.1821770112539696,
               "pareto_prob_zero_pct": 21.000036397819276,
-              "pareto_expected_neff": 1.5167349276409194,
-              "pareto_conditional_neff_ge1": 1.9199185144928994,
-              "pareto_jensen_reduction_pct": 18.34523979137004,
+              "pareto_expected_neff": 1.5167349276409199,
+              "pareto_conditional_neff_ge1": 1.9199185144929,
+              "pareto_jensen_reduction_pct": 17.576305651758183,
               "ln_kappa025_mean_n": 0.6583471775429626,
               "ln_kappa025_prob_zero_pct": 56.60262778471466,
-              "ln_kappa025_expected_neff": 0.5669292036758823,
-              "ln_kappa025_conditional_neff_ge1": 1.3063675857226202
+              "ln_kappa025_expected_neff": 0.5669292036758824,
+              "ln_kappa025_conditional_neff_ge1": 1.3063675857226205
             },
             {
               "dispersion_label": "r = 5",
@@ -7619,13 +8672,13 @@
               "pareto_mean_n": 2.3643540225079396,
               "pareto_var_to_mean": 1.472870804501588,
               "pareto_prob_zero_pct": 14.427023261180736,
-              "pareto_expected_neff": 1.6052691215561332,
-              "pareto_conditional_neff_ge1": 1.875906603618149,
-              "pareto_jensen_reduction_pct": 13.578923513775479,
+              "pareto_expected_neff": 1.6052691215561334,
+              "pareto_conditional_neff_ge1": 1.8759066036181493,
+              "pareto_jensen_reduction_pct": 12.765105483785828,
               "ln_kappa025_mean_n": 0.6583471775429626,
               "ln_kappa025_prob_zero_pct": 53.876834065351645,
-              "ln_kappa025_expected_neff": 0.5817486598876727,
-              "ln_kappa025_conditional_neff_ge1": 1.261293859818619
+              "ln_kappa025_expected_neff": 0.5817486598876725,
+              "ln_kappa025_conditional_neff_ge1": 1.2612938598186187
             },
             {
               "dispersion_label": "r = 20",
@@ -7636,11 +8689,11 @@
               "pareto_prob_zero_pct": 10.702192167369773,
               "pareto_expected_neff": 1.6559802685591871,
               "pareto_conditional_neff_ge1": 1.854446720196055,
-              "pareto_jensen_reduction_pct": 10.848844267245944,
+              "pareto_jensen_reduction_pct": 10.009317373117353,
               "ln_kappa025_mean_n": 0.6583471775429626,
               "ln_kappa025_prob_zero_pct": 52.322498958826635,
-              "ln_kappa025_expected_neff": 0.589662993288907,
-              "ln_kappa025_conditional_neff_ge1": 1.2367741186344594
+              "ln_kappa025_expected_neff": 0.5896629932889071,
+              "ln_kappa025_conditional_neff_ge1": 1.2367741186344596
             },
             {
               "dispersion_label": "Poisson limit (r -> inf)",
@@ -7651,7 +8704,7 @@
               "pareto_prob_zero_pct": 9.401000910804065,
               "pareto_expected_neff": 1.6740383030691137,
               "pareto_conditional_neff_ge1": 1.8477448094332705,
-              "pareto_jensen_reduction_pct": 9.876674080566952,
+              "pareto_jensen_reduction_pct": 9.027992363815155,
               "ln_kappa025_mean_n": 0.6583471775429626,
               "ln_kappa025_prob_zero_pct": 51.77063043463493,
               "ln_kappa025_expected_neff": 0.5923834571605326,
@@ -7659,6 +8712,63 @@
             }
           ],
           "economic_distinction_note": "Pr(N = 0) measures the modeled probability that zero single funds can write a solo $2bn check at the given mean eligibility and LP liquidity dispersion r_disp; it is not an empirically observed probability of financing failure when multi-fund syndication or strategic cloud co-investment remains feasible."
+        },
+        "moment_matched_availability_models_at_2bn": {
+          "mean_n": 2.3643540225079396,
+          "variance_n": 5.159438994382676,
+          "dispersion_r": 2.0,
+          "discrete_concave_envelope_neff": 1.8401685821466378,
+          "models": [
+            {
+              "model_key": "lognormal_mixed_poisson",
+              "model_label": "Lognormal-mixed Poisson",
+              "mean_n": 2.3643540225079396,
+              "variance_n": 5.159438994382676,
+              "prob_zero_allocators_pct": 18.62727116938195,
+              "expected_neff": 1.5334054342792882,
+              "conditional_neff_ge1": 1.8844217913241652,
+              "discrete_jensen_reduction_pct": 16.670382857504112
+            },
+            {
+              "model_key": "negative_binomial",
+              "model_label": "Negative binomial (Gamma-mixed)",
+              "mean_n": 2.3643540225079396,
+              "variance_n": 5.159438994382676,
+              "prob_zero_allocators_pct": 21.000036397819276,
+              "expected_neff": 1.5167349276409199,
+              "conditional_neff_ge1": 1.9199185144929,
+              "discrete_jensen_reduction_pct": 17.576305651758183
+            },
+            {
+              "model_key": "two_positive_states",
+              "model_label": "Two positive availability states",
+              "mean_n": 2.3643540225079396,
+              "variance_n": 5.159438994382676,
+              "prob_zero_allocators_pct": 25.899322471471947,
+              "expected_neff": 1.483449602549496,
+              "conditional_neff_ge1": 2.0019379741546657,
+              "discrete_jensen_reduction_pct": 19.385124985723497
+            },
+            {
+              "model_key": "shutdown_or_active_zip",
+              "model_label": "Shutdown or active state (ZIP)",
+              "mean_n": 2.3643540225079396,
+              "variance_n": 5.159438994382676,
+              "prob_zero_allocators_pct": 35.25496383277713,
+              "expected_neff": 1.451673410066015,
+              "conditional_neff_ge1": 2.2421385421990445,
+              "discrete_jensen_reduction_pct": 21.111933757037963
+            }
+          ],
+          "prob_zero_range_pct": [
+            18.62727116938195,
+            35.25496383277713
+          ],
+          "prob_zero_spread_pp": 16.62769266339518,
+          "expected_neff_range": [
+            1.451673410066015,
+            1.5334054342792882
+          ]
         }
       },
       "threshold_identification_and_syndication": {

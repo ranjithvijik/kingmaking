@@ -47,6 +47,7 @@ from kingmaking.core import (
     stage_execution_guard,
     threshold_F_star,
 )
+from kingmaking.empirical import load_and_validate_nvca_observed_moments
 from kingmaking.quadrature import (
     audit_quadrature_convergence,
     exact_expected_max_funded_quality,
@@ -59,18 +60,33 @@ def verify_pareto_calibration_and_prop1(cfg: KingmakingConfig) -> dict:
     """
     Verifies Appendix B Pareto Lorenz calibration and Proposition 1 (solo &
     syndicated schedules, elasticities, capital inflow elasticity, and tail-fattening sign).
+    Reads all observed NVCA/PitchBook fundraising moments from the single canonical source
+    ``data/nvca_observed_moments.csv`` via ``load_and_validate_nvca_observed_moments()``.
     """
-    alpha_2025 = pareto_alpha_from_top_share(p=10.0 / 585.0, share=0.329)
-    alpha_2026q1 = pareto_alpha_from_top_share(p=5.0 / 172.0, share=0.731)
-    alpha_2021_fixed585 = pareto_alpha_from_top_share(p=10.0 / 585.0, share=0.13)
-    alpha_2021_obs1621 = pareto_alpha_from_top_share(p=10.0 / 1621.0, share=0.13)
+    _, obs_by_period = load_and_validate_nvca_observed_moments()
+    m_2021 = obs_by_period["2021"]
+    m_2025 = obs_by_period["2025"]
+    m_2026q1 = obs_by_period["2026-Q1"]
+
+    p_2025 = float(m_2025["top_k_count"]) / float(m_2025["total_funds"])
+    s_2025 = float(m_2025["top_k_capital_share"])
+    p_2026q1 = float(m_2026q1["top_k_count"]) / float(m_2026q1["total_funds"])
+    s_2026q1 = float(m_2026q1["top_k_capital_share"])
+    p_2021_fixed = float(m_2021["top_k_count"]) / float(m_2025["total_funds"])
+    p_2021_obs = float(m_2021["top_k_count"]) / float(m_2021["total_funds"])
+    s_2021 = float(m_2021["top_k_capital_share"])
+
+    alpha_2025 = pareto_alpha_from_top_share(p=p_2025, share=s_2025)
+    alpha_2026q1 = pareto_alpha_from_top_share(p=p_2026q1, share=s_2026q1)
+    alpha_2021_fixed585 = pareto_alpha_from_top_share(p=p_2021_fixed, share=s_2021)
+    alpha_2021_obs1621 = pareto_alpha_from_top_share(p=p_2021_obs, share=s_2021)
 
     require(
-        bool(np.isclose(pareto_lorenz_top_share(10.0 / 585.0, alpha_2025), 0.329, rtol=1e-12)),
+        bool(np.isclose(pareto_lorenz_top_share(p_2025, alpha_2025), s_2025, rtol=1e-12)),
         "Lorenz round-trip failed for 2025 moment.",
     )
     require(
-        bool(np.isclose(pareto_lorenz_top_share(5.0 / 172.0, alpha_2026q1), 0.731, rtol=1e-12)),
+        bool(np.isclose(pareto_lorenz_top_share(p_2026q1, alpha_2026q1), s_2026q1, rtol=1e-12)),
         "Lorenz round-trip failed for Q1 2026 moment.",
     )
 
