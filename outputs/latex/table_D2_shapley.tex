@@ -13,5 +13,5 @@ Specialist Clique VC (nodes 7-9) & 0.2921 & 0.0672 & 8.9\% & 0.230 \\
 Independent Outsider (nodes 10-12) & 0.3663 & 0.1623 & 11.2\% & 0.443 \\
 \bottomrule
 \end{tabular*}}
-\tabnotes{Exact Shapley values enumerate all $2^{12} = 4{,}096$ coalitions. Benchmarking the adaptive incremental border-Schur antithetic permutation solver (\texttt{force\_permutation=True}, $5,000$ permutations) against exact enumeration yields maximum individual relative error of 2.55\% at $n=12$ and 3.32\% at $n=13$ ($8{,}192$ coalitions).}
+\tabnotes{Exact Shapley values enumerate all $2^{12} = 4{,}096$ coalitions. Benchmarking the adaptive incremental border-Schur antithetic permutation solver (\texttt{force\_permutation=True}, $5,000$ permutations) against exact enumeration yields maximum individual relative error of 2.55\% at $n=12$ and 3.32\% at $n=13$ ($8{,}192$ coalitions). On the $N=24$ strategic cloud sub-network ($n_{\mathrm{eff}}(R_{24}) = 3.72$, $2^{24} \approx 1.68 \times 10^7$ coalitions), evaluating $12$ independent random seeds ($24,000$ total permutations) yields maximum across-seed relative SE of 1.55\% and maximum Student-$t_{11}$ 95\% CI half-width of 3.41\%; representative 95\% CIs: cloud hub $0.1067 \pm 0.0036$, core VC $0.1036 \pm 0.0028$, peripheral spoke $0.2231 \pm 0.0022$.}
 \end{table}

@@ -58,6 +58,24 @@ NVCA_BENCHMARKS_CSV_PATH = os.path.join(DATA_DIR, "nvca_synthetic_benchmarks.csv
 NVCA_HISTORICAL_BRACKETS_CSV_PATH = os.path.join(DATA_DIR, "nvca_historical_brackets_2015_2025.csv")
 NVCA_CSV_PATH = NVCA_OBSERVED_CSV_PATH
 
+# Versioned published source-reconciliation table for 2026 NVCA Yearbook p. 16 (six one-decimal size
+# brackets) minus Public Statistical Tables p. 24 (two-decimal annual aggregate commitments, $bn).
+# Seven years (2018-2021, 2023-2025) exceed the $0.305bn conventional rounding bound (6*0.05 + 0.005).
+NVCA_2026_YEARBOOK_PUBLISHED_BRACKET_DIFFS_BN: dict[int, float] = {
+    2015: 0.08,
+    2016: -0.12,
+    2017: 0.26,
+    2018: -0.70,
+    2019: -0.49,
+    2020: -0.31,
+    2021: -0.42,
+    2022: 0.19,
+    2023: -1.33,
+    2024: -0.68,
+    2025: -0.80,
+}
+NVCA_CONVENTIONAL_ROUNDING_BOUND_BN = 0.305
+
 _ISO_YEAR_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 _ISO_FULL_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DNS_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
@@ -857,6 +875,29 @@ def estimate_historical_nvca_trajectory(
         "top_k_capital_share must satisfy k/N < share < 1 on every NVCA vintage row.",
     )
 
+    # Cross-file reconciliation: verify annual fund-level rows against nvca_historical_brackets_2015_2025.csv
+    if csv_path is None and os.path.isfile(NVCA_HISTORICAL_BRACKETS_CSV_PATH):
+        bdf_ref = load_and_validate_historical_nvca_brackets(
+            NVCA_HISTORICAL_BRACKETS_CSV_PATH,
+            cross_check_nvca_tables=False,
+        )
+        ref_by_yr = {int(r["year"]): r for _, r in bdf_ref.iterrows()}
+        for _, r_row in df[df["unit_type"].astype(str) == "funds"].iterrows():
+            p_str = str(r_row["period"])
+            require(p_str.isdigit(), f"Annual fund-level NVCA period must be an integer year, got {p_str!r}.")
+            yr_i = int(p_str)
+            require(yr_i in ref_by_yr, f"Annual NVCA year {yr_i} missing from historical brackets reference.")
+            ref_r = ref_by_yr[yr_i]
+            require(
+                int(r_row["total_funds"]) == int(ref_r["total_funds"]),
+                f"Cross-file NVCA fund-count mismatch in {yr_i}: {int(r_row['total_funds'])} vs {int(ref_r['total_funds'])}.",
+            )
+            require(
+                abs(float(r_row["total_commitments_usd_bn"]) - float(ref_r["total_commitments_usd_bn"])) <= 1e-9,
+                f"Cross-file NVCA commitment mismatch in {yr_i}: "
+                f"{float(r_row['total_commitments_usd_bn'])} vs {float(ref_r['total_commitments_usd_bn'])}.",
+            )
+
     records = []
     observed_vintage_cis = {}
 
@@ -1222,17 +1263,26 @@ def _compute_lognormal_point_metrics(
 
 def load_and_validate_historical_nvca_brackets(
     brackets_csv_path: str = NVCA_HISTORICAL_BRACKETS_CSV_PATH,
+    observed_csv_path: str = NVCA_OBSERVED_CSV_PATH,
+    benchmarks_csv_path: str = NVCA_BENCHMARKS_CSV_PATH,
+    cross_check_nvca_tables: bool = True,
+    enforce_versioned_published_diffs: bool = True,
 ) -> pd.DataFrame:
     """
     Loads ``data/nvca_historical_brackets_2015_2025.csv`` and enforces strict economic,
-    integer-type, contiguous-year, disclosed-coverage, and accounting reconciliation invariants:
+    integer-type, contiguous-year, disclosed-coverage, versioned source-reconciliation,
+    and cross-file accounting invariants:
       1. Unique and complete contiguous annual coverage 2015..2025 (11 integer years).
       2. Positive exact-integer fund counts with 1 <= disclosed_size_fund_count <= total_funds.
       3. Strictly positive finite total commitments, medians, and averages (average >= median > 0).
       4. Nonnegative finite size-bucket capital amounts, each bounded by aggregate commitments,
-         whose six-bucket sum reconciles with aggregate commitments within max($0.35bn, 2.0%).
+         whose six-bucket sum matches ``NVCA_2026_YEARBOOK_PUBLISHED_BRACKET_DIFFS_BN`` within
+         $0.015bn (rejecting any newly introduced bracket discrepancy beyond documented NVCA differences).
       5. Consistency between disclosed_size_fund_count * reported_average_fund_size_usd_m / 1000
-         and reported aggregate commitments within $0.15bn.
+         and reported aggregate commitments within exact published $0.1m-average rounding bounds.
+      6. Cross-file reconciliation of every annual ``total_funds`` and ``total_commitments_usd_bn``
+         against ``nvca_observed_moments.csv`` (2021, 2025) and ``nvca_synthetic_benchmarks.csv``
+         (2015-2020, 2022-2024).
     """
     require(os.path.isfile(brackets_csv_path), f"Missing historical NVCA brackets CSV: {brackets_csv_path}")
     raw_bdf = pd.read_csv(brackets_csv_path)
@@ -1310,17 +1360,64 @@ def load_and_validate_historical_nvca_brackets(
         "Individual NVCA size-bracket capital cannot exceed total annual commitments.",
     )
     br_sums = np.sum(br_mat, axis=1)
-    br_tol = np.maximum(0.35, 0.02 * tot_bn_arr)
-    require(
-        bool(np.all(np.abs(br_sums - tot_bn_arr) <= br_tol)),
-        "Sum of the six NVCA size brackets fails to reconcile with total_commitments_usd_bn within rounding/vintage tolerance.",
-    )
+    if enforce_versioned_published_diffs:
+        for idx, yr in enumerate(expected_years):
+            exp_diff = float(NVCA_2026_YEARBOOK_PUBLISHED_BRACKET_DIFFS_BN[yr])
+            act_diff = float(br_sums[idx] - tot_bn_arr[idx])
+            require(
+                abs(act_diff - exp_diff) <= 0.015,
+                f"NVCA bracket-sum reconciliation failure in {yr}: sum(brackets)-total = {act_diff:+.3f}bn "
+                f"deviates from documented NVCA 2026 Yearbook discrepancy {exp_diff:+.2f}bn beyond $0.015bn.",
+            )
+    else:
+        require(
+            bool(np.all(np.abs(br_sums - tot_bn_arr) <= NVCA_CONVENTIONAL_ROUNDING_BOUND_BN)),
+            "Sum of the six NVCA size brackets exceeds conventional rounding bound ($0.305bn).",
+        )
 
     implied_disc_tot_bn = (disc_funds.astype(float) * avg_m_arr) / 1000.0
+    avg_round_tol_bn = 0.05 * (disc_funds.astype(float) / 1000.0) + 0.015
     require(
-        bool(np.all(np.abs(implied_disc_tot_bn - tot_bn_arr) <= 0.15)),
-        "disclosed_size_fund_count * reported_average_fund_size_usd_m / 1000 fails to reconcile with total_commitments_usd_bn.",
+        bool(np.all(np.abs(implied_disc_tot_bn - tot_bn_arr) <= avg_round_tol_bn)),
+        "disclosed_size_fund_count * reported_average_fund_size_usd_m / 1000 fails exact rounding reconciliation with total_commitments_usd_bn.",
     )
+
+    if cross_check_nvca_tables:
+        require(
+            os.path.isfile(observed_csv_path) and os.path.isfile(benchmarks_csv_path),
+            "Cross-file NVCA reconciliation requires both nvca_observed_moments.csv and nvca_synthetic_benchmarks.csv.",
+        )
+        obs_df = pd.read_csv(observed_csv_path)
+        ben_df = pd.read_csv(benchmarks_csv_path)
+        ann_obs = obs_df[obs_df["unit_type"].astype(str) == "funds"].copy()
+        ann_ben = ben_df[ben_df["unit_type"].astype(str) == "funds"].copy()
+        comb_ann = pd.concat([ann_obs, ann_ben], ignore_index=True)
+        require(
+            all(str(p).isdigit() for p in comb_ann["period"]),
+            "Annual fund-level NVCA rows must have integer year periods.",
+        )
+        comb_ann["year_int"] = comb_ann["period"].astype(int)
+        require(
+            bool(comb_ann["year_int"].is_unique),
+            "Duplicate annual year across nvca_observed_moments.csv and nvca_synthetic_benchmarks.csv.",
+        )
+        comb_ann = comb_ann.sort_values("year_int").reset_index(drop=True)
+        require(
+            comb_ann["year_int"].tolist() == expected_years,
+            f"Combined NVCA annual fund tables must cover {expected_years}, got {comb_ann['year_int'].tolist()}.",
+        )
+        for idx, yr in enumerate(expected_years):
+            c_row = comb_ann.iloc[idx]
+            require(
+                int(bdf.loc[idx, "total_funds"]) == int(c_row["total_funds"]),
+                f"Cross-file NVCA total_funds mismatch in {yr}: brackets CSV has {int(bdf.loc[idx, 'total_funds'])} "
+                f"vs {int(c_row['total_funds'])} in trajectory CSVs.",
+            )
+            require(
+                abs(float(bdf.loc[idx, "total_commitments_usd_bn"]) - float(c_row["total_commitments_usd_bn"])) <= 1e-9,
+                f"Cross-file NVCA total_commitments_usd_bn mismatch in {yr}: brackets CSV has "
+                f"{float(bdf.loc[idx, 'total_commitments_usd_bn'])} vs {float(c_row['total_commitments_usd_bn'])}.",
+            )
     return bdf
 
 
@@ -1329,6 +1426,7 @@ def evaluate_historical_nvca_distributions_2015_2024(
     sigma_2025_lognormal: float,
     brackets_csv_path: str = NVCA_HISTORICAL_BRACKETS_CSV_PATH,
     use_disclosed_fund_denominator: bool = False,
+    capital_denominator: str = "annual_total",
 ) -> dict:
     """
     Retrospective 2015-2024 historical validation across 10 observed NVCA Yearbook fundraising vintages
@@ -1336,12 +1434,26 @@ def evaluate_historical_nvca_distributions_2015_2024(
     holding each distribution's shape parameter fixed at its 2025 calibration (alpha_2025, sigma_2025)
     and rescaling each vintage's mean using observed aggregate capital raised divided by closed fund count
     (or ``disclosed_size_fund_count`` when ``use_disclosed_fund_denominator=True``).
+    Supports both ``capital_denominator='annual_total'`` (published annual commitments) and
+    ``capital_denominator='bracket_sum'`` (sum of the six published size brackets).
     Uses exclusively published NVCA 2026 Yearbook statistics (zero synthetic concentration benchmarks).
     """
+    require(
+        capital_denominator in ("annual_total", "bracket_sum"),
+        f"capital_denominator must be 'annual_total' or 'bracket_sum', got {capital_denominator!r}.",
+    )
     bdf = load_and_validate_historical_nvca_brackets(brackets_csv_path)
     hist_df = bdf[bdf["year"] <= 2024].copy()
     require(len(hist_df) == 10, f"Expected 10 historical vintages (2015-2024), found {len(hist_df)}.")
 
+    bracket_cols = [
+        "cap_lt_50m_usd_bn",
+        "cap_50m_100m_usd_bn",
+        "cap_100m_250m_usd_bn",
+        "cap_250m_500m_usd_bn",
+        "cap_500m_1bn_usd_bn",
+        "cap_ge_1bn_usd_bn",
+    ]
     vintage_rows = []
     par_med_errs, ln_med_errs = [], []
     par_cap_errs, ln_cap_errs = [], []
@@ -1354,6 +1466,8 @@ def evaluate_historical_nvca_distributions_2015_2024(
         n_f = int(r["total_funds"])
         n_denom = int(r[denom_col])
         tot_bn = float(r["total_commitments_usd_bn"])
+        bsum_bn = float(sum(float(r[c]) for c in bracket_cols))
+        cap_denom_bn = tot_bn if capital_denominator == "annual_total" else bsum_bn
         obs_med = float(r["reported_median_fund_size_usd_m"])
         mu_m = (tot_bn * 1000.0) / float(n_denom)
 
@@ -1375,9 +1489,9 @@ def evaluate_historical_nvca_distributions_2015_2024(
         c500_bn = float(r["cap_500m_1bn_usd_bn"] + r["cap_ge_1bn_usd_bn"])
         c1000_bn = float(r["cap_ge_1bn_usd_bn"])
         obs_shares = {
-            250: 100.0 * c250_bn / tot_bn,
-            500: 100.0 * c500_bn / tot_bn,
-            1000: 100.0 * c1000_bn / tot_bn,
+            250: 100.0 * c250_bn / cap_denom_bn,
+            500: 100.0 * c500_bn / cap_denom_bn,
+            1000: 100.0 * c1000_bn / cap_denom_bn,
         }
         br_preds = {}
         for cutoff, obs_sh in obs_shares.items():
@@ -1407,6 +1521,8 @@ def evaluate_historical_nvca_distributions_2015_2024(
             "year": yr,
             "total_funds": n_f,
             "total_commitments_usd_bn": tot_bn,
+            "bracket_sum_usd_bn": bsum_bn,
+            "bracket_minus_total_usd_bn": bsum_bn - tot_bn,
             "disclosed_size_fund_count": int(r["disclosed_size_fund_count"]),
             "aggregate_mean_usd_m": mu_m,
             "observed_median_usd_m": obs_med,
@@ -1423,6 +1539,7 @@ def evaluate_historical_nvca_distributions_2015_2024(
     return {
         "evaluation_type": "retrospective_2015_2024_observed_nvca_yearbook_moments",
         "mean_denominator_basis": "disclosed_size_fund_count" if use_disclosed_fund_denominator else "total_funds",
+        "capital_share_denominator_basis": capital_denominator,
         "uses_synthetic_concentration_benchmarks": False,
         "n_historical_vintages": len(vintage_rows),
         "n_total_moment_comparisons": int(len(par_med_errs) + len(par_cap_errs)),
@@ -1574,6 +1691,13 @@ def run_independent_empirical_diagnostics(
         alpha_2025_shape=alpha_2025_lorenz,
         sigma_2025_lognormal=lognormal_sigma,
         use_disclosed_fund_denominator=False,
+        capital_denominator="annual_total",
+    )
+    hist_2015_2024_br_cap = evaluate_historical_nvca_distributions_2015_2024(
+        alpha_2025_shape=alpha_2025_lorenz,
+        sigma_2025_lognormal=lognormal_sigma,
+        use_disclosed_fund_denominator=False,
+        capital_denominator="bracket_sum",
     )
 
     # Disclosed-fund denominator sensitivity (N_2025_disclosed = 526 size-reported vehicles out of 585 closed funds)
@@ -1589,7 +1713,84 @@ def run_independent_empirical_diagnostics(
         alpha_2025_shape=alpha_2025_disc,
         sigma_2025_lognormal=sigma_ln_disc,
         use_disclosed_fund_denominator=True,
+        capital_denominator="annual_total",
     )
+    hist_2015_2024_disc_br_cap = evaluate_historical_nvca_distributions_2015_2024(
+        alpha_2025_shape=alpha_2025_disc,
+        sigma_2025_lognormal=sigma_ln_disc,
+        use_disclosed_fund_denominator=True,
+        capital_denominator="bracket_sum",
+    )
+
+    # Published NVCA 2026 Yearbook bracket-sum vs. annual-total reconciliation audit across 2015-2025
+    br_cols_all = [
+        "cap_lt_50m_usd_bn",
+        "cap_50m_100m_usd_bn",
+        "cap_100m_250m_usd_bn",
+        "cap_250m_500m_usd_bn",
+        "cap_500m_1bn_usd_bn",
+        "cap_ge_1bn_usd_bn",
+    ]
+    nvca_reconciliation_rows = []
+    years_exceeding_rounding = []
+    for _, br_r in bdf_all.iterrows():
+        yr_i = int(br_r["year"])
+        tot_i = float(br_r["total_commitments_usd_bn"])
+        bsum_i = float(sum(float(br_r[c]) for c in br_cols_all))
+        diff_i = float(round(bsum_i - tot_i, 4))
+        exc_i = bool(abs(diff_i) > NVCA_CONVENTIONAL_ROUNDING_BOUND_BN + 1e-9)
+        if exc_i:
+            years_exceeding_rounding.append(yr_i)
+        nvca_reconciliation_rows.append({
+            "year": yr_i,
+            "published_annual_total_usd_bn": tot_i,
+            "sum_of_six_brackets_usd_bn": float(round(bsum_i, 4)),
+            "bracket_minus_total_usd_bn": diff_i,
+            "exceeds_0p305bn_rounding_bound": exc_i,
+        })
+    bsum_2025_bn = float(next(x["sum_of_six_brackets_usd_bn"] for x in nvca_reconciliation_rows if x["year"] == 2025))
+    nvca_source_reconciliation_audit = {
+        "conventional_rounding_bound_usd_bn": NVCA_CONVENTIONAL_ROUNDING_BOUND_BN,
+        "n_years_evaluated": len(nvca_reconciliation_rows),
+        "n_years_exceeding_rounding_bound": len(years_exceeding_rounding),
+        "years_exceeding_rounding_bound": years_exceeding_rounding,
+        "annual_reconciliation": nvca_reconciliation_rows,
+        "shares_2025_under_bracket_sum_66p20bn": {
+            "ge_250m_pct": float(100.0 * 46.6 / bsum_2025_bn),
+            "ge_500m_pct": float(100.0 * 35.0 / bsum_2025_bn),
+            "ge_1000m_pct": float(100.0 * 23.1 / bsum_2025_bn),
+        },
+        "four_denominator_historical_2015_2024_matrix": {
+            "all_funds_annual_capital": {
+                "pareto_cap_mae_pp": hist_2015_2024["pareto_capital_share_mae_pp"],
+                "lognormal_cap_mae_pp": hist_2015_2024["lognormal_capital_share_mae_pp"],
+                "lognormal_cap_wins": hist_2015_2024["lognormal_better_capital_share_count"],
+                "lognormal_med_wins": hist_2015_2024["lognormal_better_median_count"],
+                "lognormal_total_wins": hist_2015_2024["lognormal_better_total_count"],
+            },
+            "all_funds_bracket_capital": {
+                "pareto_cap_mae_pp": hist_2015_2024_br_cap["pareto_capital_share_mae_pp"],
+                "lognormal_cap_mae_pp": hist_2015_2024_br_cap["lognormal_capital_share_mae_pp"],
+                "lognormal_cap_wins": hist_2015_2024_br_cap["lognormal_better_capital_share_count"],
+                "lognormal_med_wins": hist_2015_2024_br_cap["lognormal_better_median_count"],
+                "lognormal_total_wins": hist_2015_2024_br_cap["lognormal_better_total_count"],
+            },
+            "disclosed_funds_annual_capital": {
+                "pareto_cap_mae_pp": hist_2015_2024_disc["pareto_capital_share_mae_pp"],
+                "lognormal_cap_mae_pp": hist_2015_2024_disc["lognormal_capital_share_mae_pp"],
+                "lognormal_cap_wins": hist_2015_2024_disc["lognormal_better_capital_share_count"],
+                "lognormal_med_wins": hist_2015_2024_disc["lognormal_better_median_count"],
+                "lognormal_total_wins": hist_2015_2024_disc["lognormal_better_total_count"],
+            },
+            "disclosed_funds_bracket_capital": {
+                "pareto_cap_mae_pp": hist_2015_2024_disc_br_cap["pareto_capital_share_mae_pp"],
+                "lognormal_cap_mae_pp": hist_2015_2024_disc_br_cap["lognormal_capital_share_mae_pp"],
+                "lognormal_cap_wins": hist_2015_2024_disc_br_cap["lognormal_better_capital_share_count"],
+                "lognormal_med_wins": hist_2015_2024_disc_br_cap["lognormal_better_median_count"],
+                "lognormal_total_wins": hist_2015_2024_disc_br_cap["lognormal_better_total_count"],
+            },
+        },
+    }
     disc_thresh_cmp = {}
     disc_rel_diffs_pct = []
     for kv in (1.00, 0.50, 0.25):
@@ -1651,7 +1852,9 @@ def run_independent_empirical_diagnostics(
         "within_vintage_four_moment_validation": within_vintage_4mom,
         "four_moment_out_of_sample_comparison": within_vintage_4mom,
         "historical_2015_2024_validation": hist_2015_2024,
+        "historical_2015_2024_bracket_capital_validation": hist_2015_2024_br_cap,
         "disclosed_fund_denominator_sensitivity": disclosed_denom_sensitivity,
+        "nvca_source_reconciliation_audit": nvca_source_reconciliation_audit,
         "upper_tail_bucket_slopes_2025": {
             "is_formal_distribution_fit": False,
             "capital_ge_250m_usd_bn": 46.6,
@@ -1788,6 +1991,59 @@ def run_independent_empirical_diagnostics(
     negbin_by_F["lognormal_kappa025_at_2bn"] = negative_binomial_stochastic_neff(
         max(1e-15, ln_q25_2bn_n), rho, dispersion_r=2.0
     )
+
+    # Dispersion sensitivity grid at F = $2bn across r_disp in {0.5, 1.0, 2.0, 5.0, 20.0} + Poisson limit
+    mean_n_2bn_par = float(kingmakers_n(2000.0, alpha=alpha_baseline, n_ref=n_ref, F_ref=F_ref))
+    mean_n_2bn_ln_q25 = max(1e-15, ln_q25_2bn_n)
+    disp_grid_values = (0.5, 1.0, 2.0, 5.0, 20.0)
+    disp_sens_rows = []
+    for r_d in disp_grid_values:
+        nb_par_d = negative_binomial_stochastic_neff(mean_n_2bn_par, rho, dispersion_r=r_d)
+        nb_ln_d = negative_binomial_stochastic_neff(mean_n_2bn_ln_q25, rho, dispersion_r=r_d)
+        disp_sens_rows.append({
+            "dispersion_label": f"r = {r_d:g}" + (" (baseline)" if abs(r_d - 2.0) < 1e-12 else ""),
+            "dispersion_r": float(r_d),
+            "is_poisson_limit": False,
+            "pareto_mean_n": mean_n_2bn_par,
+            "pareto_var_to_mean": float(nb_par_d["variance_to_mean_ratio"]),
+            "pareto_prob_zero_pct": float(nb_par_d["prob_zero_allocators_pct"]),
+            "pareto_expected_neff": float(nb_par_d["negbin_expected_neff"]),
+            "pareto_conditional_neff_ge1": float(nb_par_d["negbin_conditional_neff_ge1"]),
+            "pareto_jensen_reduction_pct": float(nb_par_d["jensen_reduction_pct"]),
+            "ln_kappa025_mean_n": ln_q25_2bn_n,
+            "ln_kappa025_prob_zero_pct": float(nb_ln_d["prob_zero_allocators_pct"]),
+            "ln_kappa025_expected_neff": float(nb_ln_d["negbin_expected_neff"]),
+            "ln_kappa025_conditional_neff_ge1": float(nb_ln_d["negbin_conditional_neff_ge1"]),
+        })
+    pois_par_2b = poisson_by_F["$2bn"]
+    pois_ln_2b = poisson_stochastic_neff(mean_n_2bn_ln_q25, rho)
+    disp_sens_rows.append({
+        "dispersion_label": "Poisson limit (r -> inf)",
+        "dispersion_r": None,
+        "is_poisson_limit": True,
+        "pareto_mean_n": mean_n_2bn_par,
+        "pareto_var_to_mean": 1.0,
+        "pareto_prob_zero_pct": float(pois_par_2b["prob_zero_allocators_pct"]),
+        "pareto_expected_neff": float(pois_par_2b["poisson_expected_neff"]),
+        "pareto_conditional_neff_ge1": float(pois_par_2b["poisson_conditional_neff_ge1"]),
+        "pareto_jensen_reduction_pct": float(pois_par_2b["jensen_reduction_pct"]),
+        "ln_kappa025_mean_n": ln_q25_2bn_n,
+        "ln_kappa025_prob_zero_pct": float(pois_ln_2b["prob_zero_allocators_pct"]),
+        "ln_kappa025_expected_neff": float(pois_ln_2b["poisson_expected_neff"]),
+        "ln_kappa025_conditional_neff_ge1": float(pois_ln_2b["poisson_conditional_neff_ge1"]),
+    })
+    negbin_by_F["dispersion_sensitivity_at_2bn"] = {
+        "F_millions": 2000.0,
+        "evaluated_at_alpha": float(alpha_baseline),
+        "evaluated_at_rho": float(rho),
+        "rows": disp_sens_rows,
+        "economic_distinction_note": (
+            "Pr(N = 0) measures the modeled probability that zero single funds can write a solo $2bn check "
+            "at the given mean eligibility and LP liquidity dispersion r_disp; it is not an empirically "
+            "observed probability of financing failure when multi-fund syndication or strategic cloud "
+            "co-investment remains feasible."
+        ),
+    }
 
     fstar_base = float(threshold_F_star(alpha_baseline, rho, n_ref=n_ref, F_ref=F_ref))
     fstar_synd = float(c_synd * gamma_synd * fstar_base)

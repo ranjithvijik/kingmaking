@@ -14,7 +14,7 @@ from typing import Any, Iterator, List, Optional
 
 import numpy as np
 import pandas as pd
-from scipy import optimize, stats
+from scipy import integrate, optimize, stats
 
 try:
     import fcntl
@@ -447,43 +447,106 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
     """
     Evaluates expected effective judgments E_{N ~ Poisson(mean_n)}[n_eff(N, rho)]
     with n_eff(0, rho) = 0, quantifying the Jensen's-inequality concavity gap
-    relative to the deterministic plug-in formula n_eff(E[N], rho) when few
-    eligible allocators remain, together with Pr(N = 0) = exp(-mean_n).
+    relative to the discrete upper-concave-envelope plug-in benchmark
+    min(mean_n, n_eff(mean_n, rho)) (which equals n_eff(E[N], rho) for all E[N] >= 1
+    and E[N] for 0 < E[N] < 1), together with Pr(N = 0) = exp(-mean_n).
     """
     lam = float(_as_finite_float_array(mean_n, "mean_n"))
     rv = float(_as_finite_float_array(rho, "rho"))
     require(lam > 0.0, f"mean_n must be > 0, got {lam}.")
     require(0.0 <= rv <= 1.0, f"rho must lie in [0, 1], got {rv}.")
 
-    plugin = float(effective_judgments(lam, rv))
+    continuum_plugin = float(effective_judgments(lam, rv))
+    plugin = lam if lam < 1.0 else continuum_plugin
     prob_zero = float(math.exp(-lam))
     prob_ge1 = float(-math.expm1(-lam))
-    if lam < 1e-4:
-        # Exact Poisson recurrence avoids log-exp rounding and 1 - exp(-lam) cancellation at tiny mean_n
-        ks = np.arange(1, 25, dtype=float)
-        pmf = np.empty_like(ks)
-        p_cur = math.exp(-lam) * lam
-        pmf[0] = p_cur
-        for idx in range(1, len(ks)):
-            p_cur = p_cur * (lam / float(idx + 1))
-            pmf[idx] = p_cur
-    else:
-        k_max = max(64, int(math.ceil(lam + 14.0 * math.sqrt(lam) + 30.0)))
+
+    if rv == 0.0:
+        exp_neff = lam
+        jensen_rel = 0.0
+        if lam < 1e-3:
+            term = 1.0
+            pge1_over_lam_exp = 1.0
+            for k_int in range(2, 35):
+                term *= lam / float(k_int)
+                pge1_over_lam_exp += term
+                if term < 1e-18 * pge1_over_lam_exp:
+                    break
+            cond_neff_ge1 = float(max(1.0, math.exp(lam) / pge1_over_lam_exp))
+        else:
+            cond_neff_ge1 = float(lam / prob_ge1) if prob_ge1 > 0.0 else 1.0
+    elif rv == 1.0:
+        if lam < 1e-3:
+            ratio_k = math.exp(-lam)
+            pge1_over_lam = ratio_k
+            deficit_over_lam = 0.0
+            for k_int in range(2, 35):
+                kf = float(k_int)
+                ratio_k *= lam / kf
+                pge1_over_lam += ratio_k
+                deficit_over_lam += ratio_k * (kf - 1.0)
+                if ratio_k * kf < 1e-18 * max(deficit_over_lam, 1e-300):
+                    break
+            exp_neff = float(lam * pge1_over_lam)
+            jensen_rel = float(max(0.0, deficit_over_lam))
+        else:
+            exp_neff = prob_ge1
+            jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
+        cond_neff_ge1 = 1.0
+    elif lam < 1e-3:
+        # Exact underflow-free ratio series ratio_k = Pr(N=k) / lam down to lam ~ 1e-300
+        ratio_k = math.exp(-lam)
+        neff_over_lam = ratio_k
+        pge1_over_lam = ratio_k
+        deficit_over_lam = 0.0
+        for k_int in range(2, 40):
+            kf = float(k_int)
+            ratio_k *= lam / kf
+            pge1_over_lam += ratio_k
+            neff_k = kf / (1.0 + (kf - 1.0) * rv)
+            neff_over_lam += ratio_k * neff_k
+            deficit_over_lam += ratio_k * (kf * (kf - 1.0) * rv / (1.0 + (kf - 1.0) * rv))
+            if ratio_k * kf < 1e-18 * neff_over_lam:
+                break
+        exp_neff = float(lam * neff_over_lam)
+        cond_neff_ge1 = float(max(1.0, neff_over_lam / pge1_over_lam))
+        jensen_rel = float(max(0.0, deficit_over_lam))
+    elif lam <= 1500.0:
+        k_max = max(64, int(math.ceil(lam + 16.0 * math.sqrt(lam) + 40.0)))
         ks = np.arange(1, k_max + 1, dtype=float)
         pmf = stats.poisson.pmf(ks, mu=lam)
-    neff_k = ks / (1.0 + (ks - 1.0) * rv)
-    exp_neff = float(np.sum(pmf * neff_k))
-    cond_neff_ge1 = float(exp_neff / prob_ge1) if prob_ge1 > 0.0 else 1.0
+        neff_k = ks / (1.0 + (ks - 1.0) * rv)
+        exp_neff = float(np.sum(pmf * neff_k))
+        cond_neff_ge1 = float(exp_neff / prob_ge1) if prob_ge1 > 0.0 else 1.0
+        jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
+    else:
+        # Exact O(1)-memory PGF integral E[n_eff(N)] / lam = int_0^inf exp(-s + lam * expm1(-rho * s)) ds
+        def _pois_integrand_scaled(s: float) -> float:
+            lv = -s + lam * math.expm1(-rv * s)
+            return math.exp(lv) if lv > -745.0 else 0.0
+
+        s_scale = 1.0 / (1.0 + lam * rv)
+        s_max = 80.0
+        pts = sorted({p for p in (s_scale, 10.0 * s_scale, 1e-6, 1e-3, 1e-1, 1.0, 10.0) if 0.0 < p < s_max})
+        edges = [0.0] + pts + [s_max]
+        val_scaled = sum(
+            integrate.quad(_pois_integrand_scaled, a, b, epsabs=0.0, epsrel=1e-13, limit=200)[0]
+            for a, b in zip(edges[:-1], edges[1:])
+        )
+        exp_neff = float(lam * val_scaled)
+        cond_neff_ge1 = float(exp_neff / prob_ge1) if prob_ge1 > 0.0 else 1.0
+        jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
+
     require(
         cond_neff_ge1 >= 1.0 - 1e-12,
         f"Conditional expectation E[n_eff | N>=1]={cond_neff_ge1} cannot be below n_eff(1)=1.0.",
     )
     require(
-        exp_neff <= plugin + 1e-12,
-        f"Jensen inequality violated in poisson_stochastic_neff: E[n_eff]={exp_neff} > n_eff(E[N])={plugin}.",
+        exp_neff <= plugin * (1.0 + 1e-12) + 1e-300,
+        f"Jensen inequality violated in poisson_stochastic_neff: E[n_eff]={exp_neff} > plugin={plugin}.",
     )
     require(
-        exp_neff <= cond_neff_ge1 + 1e-12,
+        exp_neff <= cond_neff_ge1 * (1.0 + 1e-12),
         f"Conditional expectation E[n_eff | N>=1]={cond_neff_ge1} must be >= unconditional E[n_eff]={exp_neff}.",
     )
     return {
@@ -491,10 +554,13 @@ def poisson_stochastic_neff(mean_n: float, rho: float) -> dict:
         "prob_zero_allocators": prob_zero,
         "prob_zero_allocators_pct": prob_zero * 100.0,
         "plugin_neff": plugin,
+        "continuum_extrapolated_neff": continuum_plugin,
         "poisson_expected_neff": exp_neff,
         "poisson_conditional_neff_ge1": cond_neff_ge1,
-        "jensen_reduction_pct": (1.0 - exp_neff / max(plugin, 1e-15)) * 100.0,
-        "conditional_reduction_pct": (1.0 - cond_neff_ge1 / max(plugin, 1e-15)) * 100.0,
+        "jensen_reduction_pct": jensen_rel * 100.0,
+        "conditional_reduction_pct": (
+            float((1.0 - cond_neff_ge1 / plugin) * 100.0) if lam >= 1.0 else None
+        ),
     }
 
 
@@ -508,6 +574,11 @@ def negative_binomial_stochastic_neff(
     with mean E[N] = mean_n and variance Var(N) = mean_n + mean_n^2 / r_disp > mean_n
     (representing correlated investor liquidity / synchronized fundraising cycles), where
     Pr(N = 0) = (r_disp / (r_disp + mean_n))^r_disp > exp(-mean_n).
+
+    Uses exact boundary identities at rho in {0, 1}, an underflow-free normalized ratio series
+    for tiny means, and an exact scaled probability-generating-function (PGF) integral
+    E[n_eff(N)] = int_0^1 G'(x^rho) dx (via x = exp(-s)) across all remaining (mean_n, rho, r_disp),
+    eliminating probability-mass truncation and Pr(N=0) underflow across extreme parameter domains.
     """
     lam = float(_as_finite_float_array(mean_n, "mean_n"))
     rv = float(_as_finite_float_array(rho, "rho"))
@@ -516,47 +587,124 @@ def negative_binomial_stochastic_neff(
     require(0.0 <= rv <= 1.0, f"rho must lie in [0, 1], got {rv}.")
     require(r_disp > 0.0, f"dispersion_r must be > 0, got {r_disp}.")
 
-    plugin = float(effective_judgments(lam, rv))
-    log_p0 = -r_disp * math.log1p(lam / r_disp)
+    continuum_plugin = float(effective_judgments(lam, rv))
+    plugin = lam if lam < 1.0 else continuum_plugin
+
+    lam_over_r = lam / r_disp
+    if lam_over_r > 1e8:
+        log_p0 = -r_disp * (math.log(lam_over_r) + math.log1p(1.0 / lam_over_r))
+    else:
+        log_p0 = -r_disp * math.log1p(lam_over_r)
     prob_zero = float(math.exp(log_p0))
     prob_ge1 = float(-math.expm1(log_p0))
-    q_fail = lam / (r_disp + lam)
+    var_nb = lam * (1.0 + lam_over_r)
 
-    # Exact recurrence Pr(N=1) = r_disp * q * Pr(N=0), Pr(N=k+1) = Pr(N=k) * ((k + r_disp)/(k + 1)) * q
-    var_nb = lam + (lam * lam) / r_disp
-    k_cap = max(96, min(200000, int(math.ceil(lam + 22.0 * math.sqrt(var_nb) + 60.0))))
-    exp_neff = 0.0
-    cum_pos = 0.0
-    p_cur = r_disp * q_fail * prob_zero
-    for k_int in range(1, k_cap + 1):
-        kf = float(k_int)
-        neff_k = kf / (1.0 + (kf - 1.0) * rv)
-        exp_neff += p_cur * neff_k
-        cum_pos += p_cur
-        if k_int >= max(16, int(math.ceil(lam))) and (prob_ge1 - cum_pos) <= prob_ge1 * 1e-15:
-            break
-        p_cur = p_cur * ((kf + r_disp) / (kf + 1.0)) * q_fail
+    if rv == 0.0:
+        exp_neff = lam
+        jensen_rel = 0.0
+        if lam < 1e-4 and lam_over_r < 1e-2:
+            q_fail = lam / (r_disp + lam)
+            ratio_k = math.exp(-(r_disp + 1.0) * math.log1p(lam_over_r))
+            pge1_over_lam = ratio_k
+            for k_int in range(2, 60):
+                kf = float(k_int)
+                ratio_k *= ((kf - 1.0 + r_disp) / kf) * q_fail
+                pge1_over_lam += ratio_k
+                if ratio_k < 1e-18 * pge1_over_lam:
+                    break
+            cond_neff_ge1 = float(max(1.0, 1.0 / pge1_over_lam))
+        else:
+            cond_neff_ge1 = float(lam / prob_ge1) if prob_ge1 > 0.0 else 1.0
+    elif rv == 1.0:
+        if lam < 1e-4 and lam_over_r < 1e-2:
+            q_fail = lam / (r_disp + lam)
+            ratio_k = math.exp(-(r_disp + 1.0) * math.log1p(lam_over_r))
+            pge1_over_lam = ratio_k
+            deficit_over_lam = 0.0
+            for k_int in range(2, 60):
+                kf = float(k_int)
+                ratio_k *= ((kf - 1.0 + r_disp) / kf) * q_fail
+                pge1_over_lam += ratio_k
+                deficit_over_lam += ratio_k * (kf - 1.0)
+                if ratio_k * kf < 1e-18 * max(deficit_over_lam, 1e-300):
+                    break
+            exp_neff = float(lam * pge1_over_lam)
+            jensen_rel = float(max(0.0, deficit_over_lam))
+        else:
+            exp_neff = prob_ge1
+            jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
+        cond_neff_ge1 = 1.0
+    elif lam < 1e-3 and (lam * (1.0 + 1.0 / r_disp)) < 1e-2:
+        q_fail = lam / (r_disp + lam)
+        ratio_k = math.exp(-(r_disp + 1.0) * math.log1p(lam_over_r))
+        neff_over_lam = ratio_k
+        pge1_over_lam = ratio_k
+        deficit_over_lam = 0.0
+        for k_int in range(2, 60):
+            kf = float(k_int)
+            ratio_k *= ((kf - 1.0 + r_disp) / kf) * q_fail
+            pge1_over_lam += ratio_k
+            neff_k = kf / (1.0 + (kf - 1.0) * rv)
+            neff_over_lam += ratio_k * neff_k
+            deficit_over_lam += ratio_k * (kf * (kf - 1.0) * rv / (1.0 + (kf - 1.0) * rv))
+            if ratio_k * kf < 1e-18 * neff_over_lam:
+                break
+        exp_neff = float(lam * neff_over_lam)
+        cond_neff_ge1 = float(max(1.0, neff_over_lam / pge1_over_lam))
+        jensen_rel = float(max(0.0, deficit_over_lam))
+    else:
+        r_plus_1 = r_disp + 1.0
 
-    cond_neff_ge1 = float(exp_neff / prob_ge1) if prob_ge1 > 0.0 else 1.0
+        def _nb_integrand_scaled(s: float) -> float:
+            one_minus_t = -math.expm1(-rv * s)
+            x_val = lam_over_r * one_minus_t
+            if x_val > 1e8:
+                lg = math.log(x_val) + math.log1p(1.0 / x_val)
+            else:
+                lg = math.log1p(x_val)
+            lv = -s - r_plus_1 * lg
+            return math.exp(lv) if lv > -745.0 else 0.0
+
+        s_scale1 = 1.0 / (1.0 + lam * rv)
+        s_scale2 = r_disp / max(lam * rv, 1e-300)
+        s_max = 80.0
+        pts = sorted({
+            p
+            for p in (s_scale1, 10.0 * s_scale1, s_scale2, 10.0 * s_scale2, 1e-9, 1e-6, 1e-3, 1e-1, 1.0, 10.0)
+            if 0.0 < p < s_max
+        })
+        edges = [0.0] + pts + [s_max]
+        val_scaled = sum(
+            integrate.quad(_nb_integrand_scaled, a, b, epsabs=0.0, epsrel=1e-13, limit=200)[0]
+            for a, b in zip(edges[:-1], edges[1:])
+        )
+        exp_neff = float(lam * val_scaled)
+        cond_neff_ge1 = float(exp_neff / prob_ge1) if prob_ge1 > 0.0 else 1.0
+        if lam < 1.0:
+            jensen_rel = float(max(0.0, 1.0 - val_scaled))
+        else:
+            jensen_rel = float(max(0.0, (plugin - exp_neff) / plugin))
+
     require(
         cond_neff_ge1 >= 1.0 - 1e-11,
         f"NegBin conditional expectation E[n_eff | N>=1]={cond_neff_ge1} cannot be below 1.0.",
     )
     require(
-        exp_neff <= plugin + 1e-11,
+        exp_neff <= plugin * (1.0 + 1e-11) + 1e-300,
         f"Jensen inequality violated in negative_binomial_stochastic_neff: {exp_neff} > {plugin}.",
     )
     return {
         "mean_n": lam,
         "dispersion_r": r_disp,
         "variance_n": var_nb,
-        "variance_to_mean_ratio": 1.0 + lam / r_disp,
+        "variance_to_mean_ratio": 1.0 + lam_over_r,
         "prob_zero_allocators": prob_zero,
         "prob_zero_allocators_pct": prob_zero * 100.0,
         "plugin_neff": plugin,
+        "continuum_extrapolated_neff": continuum_plugin,
         "negbin_expected_neff": float(exp_neff),
         "negbin_conditional_neff_ge1": cond_neff_ge1,
-        "jensen_reduction_pct": (1.0 - float(exp_neff) / max(plugin, 1e-15)) * 100.0,
+        "jensen_reduction_pct": jensen_rel * 100.0,
     }
 
 

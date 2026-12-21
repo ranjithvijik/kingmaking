@@ -48,6 +48,7 @@ from kingmaking.networks import (
     continuous_matrix_peeling_neff,
     exact_shapley_neff,
     marginal_info_loss_eq16,
+    multi_seed_permutation_shapley_neff,
     neff_from_matrix,
     permutation_shapley_neff,
     simulate_category_bias_across_peeling,
@@ -309,13 +310,45 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         f"Permutation Shapley failed adaptive convergence (<5%) at n=13 up to {n_p13_req} perms: {max_rel_err_13:.4f}",
     )
 
-    # Validate incremental-Schur permutation Shapley engine on 24-node sub-network
+    # Validate incremental-Schur permutation Shapley engine on 24-node sub-network across 12 independent seeds
     R_24 = R_cloud[:24, :24]
-    perm_shapley_24 = permutation_shapley_neff(R_24, n_perms=3000, seed=cfg.seed)
+    n24_perms_per_seed = 2000
+    for n24_perms_per_seed in (2000, 4000, 8000):
+        n24_unc = multi_seed_permutation_shapley_neff(
+            R_24,
+            n_seeds=12,
+            n_perms_per_seed=n24_perms_per_seed,
+            base_seed=cfg.seed + 24,
+        )
+        if float(n24_unc["max_rel_ci95_half_width_pct"]) < 5.0:
+            break
+    perm_shapley_24 = np.asarray(n24_unc["mean_shapley"], dtype=float)
     require(
         bool(np.isclose(np.sum(perm_shapley_24), neff_from_matrix(R_24), rtol=1e-12)),
-        "Permutation Shapley 24 sum != neff.",
+        "Permutation Shapley 24 pooled sum != neff.",
     )
+    require(
+        float(n24_unc["max_rel_ci95_half_width_pct"]) < 5.0,
+        f"24-node multi-seed Shapley 95% CI half-width >= 5%: {n24_unc['max_rel_ci95_half_width_pct']:.3f}%",
+    )
+    n24_tier_cis = {
+        "cloud_hub_node1": {
+            "mean": float(n24_unc["mean_shapley"][0]),
+            "se": float(n24_unc["across_seed_se"][0]),
+            "ci95": [float(n24_unc["ci95_lo"][0]), float(n24_unc["ci95_hi"][0])],
+        },
+        "core_vc_node5": {
+            "mean": float(n24_unc["mean_shapley"][4]),
+            "se": float(n24_unc["across_seed_se"][4]),
+            "ci95": [float(n24_unc["ci95_lo"][4]), float(n24_unc["ci95_hi"][4])],
+        },
+        "peripheral_spoke_node15": {
+            "mean": float(n24_unc["mean_shapley"][14]),
+            "se": float(n24_unc["across_seed_se"][14]),
+            "ci95": [float(n24_unc["ci95_lo"][14]), float(n24_unc["ci95_hi"][14])],
+        },
+    }
+    n24_unc["representative_tiers"] = n24_tier_cis
 
     # 12-node stratified matrix [0..1: Cloud Hubs, 2..5: Core VCs, 6..8: Clique VCs, 9..11: Pure Outsiders]
     # Smoothly bounded by 0.88 * (1 - cfg.rho) so every 0 < cfg.rho < 1 remains strictly positive-definite
@@ -448,6 +481,7 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
                 "n12_actual_perms": int(diag_12["actual_n_perms"]),
                 "n13_actual_perms": int(diag_13["actual_n_perms"]),
                 "n_perms_tested": int(max(diag_12["actual_n_perms"], diag_13["actual_n_perms"])),
+                "n24_multi_seed_uncertainty": n24_unc,
             },
             "tier_records": tier_attribution,
         },

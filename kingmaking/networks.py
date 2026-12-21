@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 import numpy as np
+from scipy import stats
 
 from kingmaking import require
 from kingmaking.core import equilibrium_individual_precision, equilibrium_rho
@@ -600,51 +601,138 @@ def permutation_shapley_neff(
 
     rng = np.random.default_rng(seed_int)
     half_perms = (n_perms_int + 1) // 2
-    shapley_acc = np.zeros(n, dtype=float)
+    pair_sum = np.zeros(n, dtype=float)
+    pair_sq_sum = np.zeros(n, dtype=float)
 
-    for _ in range(half_perms):
-        p_fwd = rng.permutation(n)
-        for perm in (p_fwd, p_fwd[::-1]):
-            first = int(perm[0])
-            shapley_acc[first] += 1.0
-            A_inv = np.array([[1.0]], dtype=float)
-            active = [first]
+    # Vectorized incremental border-Schur evaluation in memory-bounded pair chunks,
+    # drawing the exact same rng.permutation(n) sequence as scalar pair evaluation.
+    pair_chunk = 500
+    done_pairs = 0
+    while done_pairs < half_perms:
+        cur_pairs = min(pair_chunk, half_perms - done_pairs)
+        fwd = np.array([rng.permutation(n) for _ in range(cur_pairs)], dtype=np.intp)
+        perms = np.empty((2 * cur_pairs, n), dtype=np.intp)
+        perms[0::2] = fwd
+        perms[1::2] = fwd[:, ::-1]
+        bsz = perms.shape[0]
+        row_idx = np.arange(bsz)
+        gains = np.zeros((bsz, n), dtype=float)
+        gains[row_idx, perms[:, 0]] = 1.0
+        A_inv = np.ones((bsz, 1, 1), dtype=float)
 
-            for step in range(1, n):
-                idx = int(perm[step])
-                r_vec = arr[active, idx]
-                u = A_inv @ r_vec
-                raw_schur = 1.0 - float(r_vec @ u)
+        for step in range(1, n):
+            r_vec = arr[perms[:, :step], perms[:, step:step + 1]]
+            u = np.einsum("bij,bj->bi", A_inv, r_vec)
+            raw_schur = 1.0 - np.einsum("bi,bi->b", r_vec, u)
+            if not bool(np.all(raw_schur > 1e-10)):
+                min_s = float(np.min(raw_schur))
                 require(
-                    raw_schur > 1e-10,
-                    f"Non-positive or ill-conditioned Schur complement ({raw_schur:.3e}) at step {step}; "
+                    False,
+                    f"Non-positive or ill-conditioned Schur complement ({min_s:.3e}) at step {step}; "
                     "correlation matrix is nearly singular.",
                 )
-                one_minus_sum_u = 1.0 - float(np.sum(u))
-                gain = (one_minus_sum_u ** 2) / raw_schur
-                shapley_acc[idx] += gain
+            one_minus_sum_u = 1.0 - np.sum(u, axis=1)
+            gains[row_idx, perms[:, step]] = (one_minus_sum_u ** 2) / raw_schur
 
-                if step < n - 1:
-                    k_sz = step + 1
-                    A_next = np.empty((k_sz, k_sz), dtype=float)
-                    inv_s = 1.0 / raw_schur
-                    A_next[:-1, :-1] = A_inv + inv_s * np.outer(u, u)
-                    A_next[:-1, -1] = -inv_s * u
-                    A_next[-1, :-1] = -inv_s * u
-                    A_next[-1, -1] = inv_s
-                    A_inv = A_next
-                    active.append(idx)
+            if step < n - 1:
+                inv_s = 1.0 / raw_schur
+                A_next = np.empty((bsz, step + 1, step + 1), dtype=float)
+                A_next[:, :step, :step] = A_inv + inv_s[:, None, None] * (u[:, :, None] * u[:, None, :])
+                neg_iu = -inv_s[:, None] * u
+                A_next[:, :step, step] = neg_iu
+                A_next[:, step, :step] = neg_iu
+                A_next[:, step, step] = inv_s
+                A_inv = A_next
+
+        pair_means = 0.5 * (gains[0::2] + gains[1::2])
+        pair_sum += np.sum(pair_means, axis=0)
+        pair_sq_sum += np.sum(pair_means ** 2, axis=0)
+        done_pairs += cur_pairs
 
     total_perms = 2 * half_perms
-    shapley_vals = shapley_acc / total_perms
+    shapley_vals = pair_sum / float(half_perms)
     if return_diagnostics:
+        if half_perms > 1:
+            pair_var = np.maximum(0.0, (pair_sq_sum - float(half_perms) * (shapley_vals ** 2)) / float(half_perms - 1))
+            pair_se = np.sqrt(pair_var / float(half_perms))
+        else:
+            pair_se = np.zeros(n, dtype=float)
+        safe_denom = np.where(np.abs(shapley_vals) > 1e-15, np.abs(shapley_vals), 1.0)
         return shapley_vals, {
             "requested_n_perms": n_perms_int,
             "actual_n_perms": total_perms,
             "antithetic_pairs": half_perms,
             "used_exact_solver": False,
+            "antithetic_pair_se": pair_se.tolist(),
+            "max_rel_antithetic_se": float(np.max(pair_se / safe_denom)),
         }
     return shapley_vals
+
+
+def multi_seed_permutation_shapley_neff(
+    R: np.ndarray,
+    n_seeds: int = 12,
+    n_perms_per_seed: int = 2000,
+    base_seed: int = 2026,
+    force_permutation: bool = False,
+) -> dict:
+    """
+    Evaluates permutation Shapley attribution across ``n_seeds`` independent random seeds,
+    returning pooled Shapley estimates, across-seed standard errors, Student-t 95%
+    confidence intervals, and maximum relative uncertainty diagnostics (for n > 12 networks
+    where exact 2^n enumeration is infeasible).
+    """
+    arr = validate_correlation_matrix(R, allow_empty=False)
+    n = arr.shape[0]
+    k_seeds = _require_int_count(n_seeds, "n_seeds", min_val=2)
+    n_p = _require_int_count(n_perms_per_seed, "n_perms_per_seed", min_val=2)
+    b_seed = _require_int_count(base_seed, "base_seed", min_val=0)
+    target_neff = neff_from_matrix(arr)
+
+    seed_list = [b_seed + 97 * s_idx for s_idx in range(k_seeds)]
+    runs = np.empty((k_seeds, n), dtype=float)
+    actual_per_seed = 0
+    for s_idx, s_val in enumerate(seed_list):
+        est_s, diag_s = permutation_shapley_neff(
+            arr,
+            n_perms=n_p,
+            seed=s_val,
+            force_permutation=force_permutation,
+            return_diagnostics=True,
+        )
+        require(
+            bool(np.isclose(np.sum(est_s), target_neff, rtol=1e-12)),
+            f"Seed {s_val} Shapley sum {np.sum(est_s)} != n_eff {target_neff}.",
+        )
+        runs[s_idx] = est_s
+        actual_per_seed = int(diag_s["actual_n_perms"])
+
+    mean_psi = np.mean(runs, axis=0)
+    se_psi = np.std(runs, axis=0, ddof=1) / math.sqrt(float(k_seeds))
+    t_crit = float(stats.t.ppf(0.975, df=k_seeds - 1))
+    hw_95 = t_crit * se_psi
+    ci_lo = mean_psi - hw_95
+    ci_hi = mean_psi + hw_95
+    safe_psi = np.where(np.abs(mean_psi) > 1e-15, np.abs(mean_psi), 1.0)
+    rel_se_pct = (se_psi / safe_psi) * 100.0
+    rel_hw_pct = (hw_95 / safe_psi) * 100.0
+
+    return {
+        "n_nodes": int(n),
+        "neff_exact": float(target_neff),
+        "pooled_sum_check": float(np.sum(mean_psi)),
+        "n_independent_seeds": int(k_seeds),
+        "seeds_evaluated": seed_list,
+        "n_perms_per_seed": int(actual_per_seed),
+        "total_permutations": int(k_seeds * actual_per_seed),
+        "t_critical_95": t_crit,
+        "mean_shapley": mean_psi.tolist(),
+        "across_seed_se": se_psi.tolist(),
+        "ci95_lo": ci_lo.tolist(),
+        "ci95_hi": ci_hi.tolist(),
+        "max_rel_se_pct": float(np.max(rel_se_pct)),
+        "max_rel_ci95_half_width_pct": float(np.max(rel_hw_pct)),
+    }
 
 
 # =============================================================================

@@ -2383,6 +2383,216 @@ process.stdout.write(JSON.stringify({{ lnP, fStars, fStarsPop, noCrossRef, noCro
         nb_inf = core.negative_binomial_stochastic_neff(2.364354, 0.20, dispersion_r=1e7)
         self.assertAlmostEqual(nb_inf["negbin_expected_neff"], pois_2b["poisson_expected_neff"], places=5)
 
+    def test_round13_negbin_pgf_stability_nvca_cross_file_reconciliation_and_n24_shapley_cis(self):
+        """Covers 327516f re-audit: extreme NegBin/Poisson PGF stability, small-mean Jensen gap, NVCA cross-file & bracket diffs, r_disp grid, and N=24 Shapley CIs."""
+        from scipy import integrate as sp_integrate
+
+        # 1. Negative-Binomial PGF stability across all extreme auditor benchmark points + independent PGF verification
+        def _independent_nb_pgf(lam: float, rho: float, r: float) -> float:
+            if rho == 0.0:
+                return lam
+            if rho == 1.0:
+                return -math.expm1(-r * math.log1p(lam / r))
+            val, _ = sp_integrate.quad(
+                lambda x: lam * ((1.0 + (lam / r) * (1.0 - (x ** rho))) ** (-(r + 1.0))),
+                0.0,
+                1.0,
+                epsabs=1e-12,
+                epsrel=1e-11,
+                limit=300,
+            )
+            return float(val)
+
+        auditor_nb_cases = [
+            (2.36435, 0.20, 2.0, 1.516733237),
+            (100.0, 0.20, 2.0, 4.661696113),
+            (100.0, 0.00, 0.01, 100.0),
+            (100.0, 0.20, 0.01, 0.3437772294),
+            (1000.0, 0.20, 100000.0, _independent_nb_pgf(1000.0, 0.20, 100000.0)),
+            (100000.0, 0.00, 2.0, 100000.0),
+            (100000.0, 0.20, 2.0, 4.999600224),
+        ]
+        for lam_v, rho_v, r_v, exp_ref in auditor_nb_cases:
+            res_nb = core.negative_binomial_stochastic_neff(lam_v, rho_v, dispersion_r=r_v)
+            self.assertAlmostEqual(
+                res_nb["negbin_expected_neff"],
+                exp_ref,
+                delta=max(1e-6, abs(exp_ref) * 1e-8),
+                msg=f"Mismatch at (lam={lam_v}, rho={rho_v}, r={r_v})",
+            )
+        nb_rho1 = core.negative_binomial_stochastic_neff(100.0, 1.0, dispersion_r=0.01)
+        self.assertAlmostEqual(nb_rho1["negbin_expected_neff"], 1.0 - nb_rho1["prob_zero_allocators"], places=14)
+        pois_huge_0 = core.poisson_stochastic_neff(100000.0, 0.0)
+        self.assertAlmostEqual(pois_huge_0["poisson_expected_neff"], 100000.0, places=9)
+        pois_huge_02 = core.poisson_stochastic_neff(100000.0, 0.20)
+        self.assertAlmostEqual(pois_huge_02["poisson_expected_neff"], 100000.0 / (1.0 + 99999.0 * 0.20), places=5)
+
+        # 2. Small-mean Jensen percentage converges smoothly to 0% (eliminating artificial 99% floor artifact)
+        for tiny_lam in (1e-12, 1e-17, 1e-50, 1e-200):
+            nb_tiny = core.negative_binomial_stochastic_neff(tiny_lam, 0.20, dispersion_r=2.0)
+            ps_tiny = core.poisson_stochastic_neff(tiny_lam, 0.20)
+            self.assertLess(nb_tiny["jensen_reduction_pct"], 1e-9)
+            self.assertGreaterEqual(nb_tiny["jensen_reduction_pct"], 0.0)
+            self.assertLess(ps_tiny["jensen_reduction_pct"], 1e-9)
+            self.assertGreaterEqual(ps_tiny["jensen_reduction_pct"], 0.0)
+            nb_tiny_r0 = core.negative_binomial_stochastic_neff(tiny_lam, 0.0, dispersion_r=0.01)
+            self.assertEqual(nb_tiny_r0["jensen_reduction_pct"], 0.0)
+
+        # 3. Historical NVCA versioned bracket-reconciliation & cross-file count guards reject both auditor probes
+        raw_hist = pd.read_csv(empirical.NVCA_HISTORICAL_BRACKETS_CSV_PATH)
+        with tempfile.TemporaryDirectory() as td:
+            # Probe A: 2022 >$1bn increased from $117.5bn to $121.5bn (+$4.0bn discrepancy) -> MUST REJECT
+            p_br22 = os.path.join(td, "probe_2022_bracket.csv")
+            bad_br22 = raw_hist.copy()
+            bad_br22.loc[bad_br22["year"] == 2022, "cap_ge_1bn_usd_bn"] = 121.5
+            bad_br22.to_csv(p_br22, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_validate_historical_nvca_brackets(p_br22)
+
+            # Probe B: 2022 total_funds increased from 1,782 to 5,000 -> MUST REJECT via cross-file check
+            p_cnt22 = os.path.join(td, "probe_2022_count.csv")
+            bad_cnt22 = raw_hist.copy()
+            bad_cnt22.loc[bad_cnt22["year"] == 2022, "total_funds"] = 5000
+            bad_cnt22.to_csv(p_cnt22, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_validate_historical_nvca_brackets(p_cnt22)
+
+            # Probe C: 2022 total_funds altered in nvca_synthetic_benchmarks.csv -> MUST REJECT in trajectory loader
+            p_syn22 = os.path.join(td, "probe_syn_2022.csv")
+            bad_syn = pd.read_csv(empirical.NVCA_BENCHMARKS_CSV_PATH)
+            bad_syn.loc[bad_syn["period"].astype(str) == "2022", "total_funds"] = 5000
+            bad_syn.to_csv(p_syn22, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.estimate_historical_nvca_trajectory(
+                    n_boot=20, seed=2026, benchmarks_csv_path=p_syn22
+                )
+
+        # 4. 4-denominator historical matrix, 7 published NVCA discrepancies, and dispersion sensitivity table
+        diag = empirical.run_independent_empirical_diagnostics(alpha_baseline=1.25, rho=0.20, n_pred_sims=2000, seed=2026)
+        rec_aud = diag["distribution_comparison_2025"]["nvca_source_reconciliation_audit"]
+        self.assertEqual(rec_aud["n_years_exceeding_rounding_bound"], 7)
+        self.assertEqual(rec_aud["years_exceeding_rounding_bound"], [2018, 2019, 2020, 2021, 2023, 2024, 2025])
+        fmat = rec_aud["four_denominator_historical_2015_2024_matrix"]
+        self.assertEqual(fmat["all_funds_annual_capital"]["lognormal_total_wins"], 35)
+        self.assertEqual(fmat["all_funds_bracket_capital"]["lognormal_total_wins"], 35)
+        self.assertEqual(fmat["disclosed_funds_annual_capital"]["lognormal_total_wins"], 36)
+        self.assertEqual(fmat["disclosed_funds_bracket_capital"]["lognormal_total_wins"], 36)
+        self.assertAlmostEqual(fmat["all_funds_bracket_capital"]["pareto_cap_mae_pp"], 17.57, places=2)
+        self.assertAlmostEqual(fmat["all_funds_bracket_capital"]["lognormal_cap_mae_pp"], 7.73, places=2)
+        self.assertAlmostEqual(fmat["disclosed_funds_bracket_capital"]["pareto_cap_mae_pp"], 15.00, places=2)
+        self.assertAlmostEqual(fmat["disclosed_funds_bracket_capital"]["lognormal_cap_mae_pp"], 5.19, places=2)
+
+        disp_rows = diag["negative_binomial_overdispersed_availability"]["dispersion_sensitivity_at_2bn"]["rows"]
+        self.assertEqual(len(disp_rows), 6)
+        expected_p0 = [41.78, 29.72, 21.00, 14.43, 10.70, 9.40]
+        expected_neff = [1.222, 1.397, 1.517, 1.605, 1.656, 1.674]
+        for row_d, p0_ref, ne_ref in zip(disp_rows, expected_p0, expected_neff):
+            self.assertAlmostEqual(row_d["pareto_prob_zero_pct"], p0_ref, places=2)
+            self.assertAlmostEqual(row_d["pareto_expected_neff"], ne_ref, places=3)
+
+        # 5. 24-investor multi-seed Shapley confidence intervals & Table DV / Conclusion synthesis rendering
+        R_24 = networks.build_strategic_cloud_hub_spoke_R(n_total=100)[:24, :24]
+        unc_24 = networks.multi_seed_permutation_shapley_neff(R_24, n_seeds=12, n_perms_per_seed=2000, base_seed=2050)
+        self.assertEqual(unc_24["n_nodes"], 24)
+        self.assertEqual(unc_24["total_permutations"], 24000)
+        self.assertAlmostEqual(unc_24["pooled_sum_check"], unc_24["neff_exact"], places=11)
+        self.assertLess(unc_24["max_rel_ci95_half_width_pct"], 5.0)
+        main_tex = s4.build_main_report_tex()
+        self.assertIn(r"\topicpar{\emph{Empirical scope and distributional robustness.}}", main_tex)
+        self.assertIn(r"\input{table_D5_dispersion_sensitivity.tex}", main_tex)
+        import copy
+        base_m = core.load_results_manifest(core.RESULTS_JSON_PATH)
+        d5_tex = s4.build_table_D5_dispersion_sensitivity_tex(base_m)
+        self.assertIn(r"\label{tab:disp_sens}", d5_tex)
+        self.assertIn(r"Poisson limit ($r_{\mathrm{disp}} \to \infty$)", d5_tex)
+
+        node_bin = shutil.which("node")
+        if node_bin:
+            tpl_path = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+            base_fixture = copy.deepcopy(base_m)
+            base_fixture.update(mode="replicate", active_config=KingmakingConfig().to_dict())
+            sim_html_base = s4.build_simulator_html(base_fixture, tpl_path)
+            sim_html_act = s4.build_simulator_html(base_m, tpl_path)
+            act_cfg = base_m["active_config"]
+            act_lam_2b = float(
+                core.kingmakers_n(
+                    2000.0,
+                    alpha=float(act_cfg["alpha"]),
+                    n_ref=float(act_cfg["n_ref"]),
+                    F_ref=float(act_cfg.get("F_ref", 100.0)),
+                )
+            )
+            act_p0_05 = core.negative_binomial_stochastic_neff(act_lam_2b, float(act_cfg["rho"]), 0.5)["prob_zero_allocators_pct"]
+            act_p0_20 = core.negative_binomial_stochastic_neff(act_lam_2b, float(act_cfg["rho"]), 2.0)["prob_zero_allocators_pct"]
+            with tempfile.TemporaryDirectory() as td_js:
+                hp_base = os.path.join(td_js, "sim_r13_base.html")
+                hp_act = os.path.join(td_js, "sim_r13_act.html")
+                with open(hp_base, "w", encoding="utf-8") as hf:
+                    hf.write(sim_html_base)
+                with open(hp_act, "w", encoding="utf-8") as hf:
+                    hf.write(sim_html_act)
+                js_r13 = f"""
+const fs = require("fs");
+const vm = require("vm");
+function runSim(path) {{
+  const html = fs.readFileSync(path, "utf8");
+  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)[1];
+  const elements = new Map();
+  function makeEl(id, initProps = {{}}) {{
+    const el = Object.assign({{
+      id, value: "1.25", min: "", max: "", step: "", innerHTML: "", textContent: "",
+      style: {{ setProperty(){{}} }}, dataset: {{}},
+      setAttribute(k, v){{ this[k] = String(v); }}, getAttribute(k){{ return this[k] || ""; }},
+      appendChild(){{}}, remove(){{}},
+      classList: {{ toggle(){{}}, add(){{}}, remove(){{}}, contains(){{ return false; }} }},
+      addEventListener(){{}}, querySelector(){{ return makeEl("child"); }}, querySelectorAll(){{ return []; }},
+      getBoundingClientRect(){{ return {{ width: 640, height: 320, left: 0, top: 0 }}; }}
+    }}, initProps);
+    elements.set(id, el);
+    return el;
+  }}
+  for (const [id, defVal] of [["sl-F","3.0"],["sl-alpha","1.25"],["sl-rho0","0.20"],["sl-phi","0.30"],["sl-r","0.00"],["sl-piy","0.25"],["sl-delta","0.50"],["sl-nref","100"]]) {{
+    const m = html.match(new RegExp('<input id="' + id + '"[^>]*value="([^"]+)"'));
+    makeEl(id, {{ min: "0.01", max: "250", step: "any", value: m ? m[1] : defVal }});
+  }}
+  const ctx = {{
+    console, HTMLElement: function(){{}}, Math, Number, String, Boolean, Array, Object, JSON,
+    RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+    window: {{ addEventListener(){{}}, innerWidth: 1440 }},
+    document: {{
+      createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+      getElementById: (id) => elements.get(id) || makeEl(id),
+      querySelector: (s) => makeEl(s), querySelectorAll(){{ return []; }}, addEventListener(){{}}
+    }}
+  }};
+  vm.createContext(ctx);
+  vm.runInContext(script, ctx);
+  return {{
+    nb2: ctx.stochasticNeffPGF(2.36435, 0.20, 2.0),
+    nbExtreme: ctx.stochasticNeffPGF(100.0, 0.20, 0.01),
+    poisLim: ctx.stochasticNeffPGF(2.36435, 0.20, null),
+    dvHtml: elements.get("tbody-table-dv").innerHTML
+  }};
+}}
+process.stdout.write(JSON.stringify({{ base: runSim({json.dumps(hp_base)}), act: runSim({json.dumps(hp_act)}) }}));
+"""
+                pr13 = subprocess.run([node_bin, "-e", js_r13], cwd=BASE_DIR, capture_output=True, text=True)
+                self.assertEqual(pr13.returncode, 0, f"Node Round-13 probe failed: {pr13.stderr}")
+                r13 = json.loads(pr13.stdout)
+                self.assertAlmostEqual(r13["base"]["nb2"]["expNeff"], 1.516733237, places=6)
+                self.assertAlmostEqual(r13["base"]["nbExtreme"]["expNeff"], 0.343777229, places=5)
+                self.assertAlmostEqual(
+                    r13["base"]["poisLim"]["expNeff"],
+                    core.poisson_stochastic_neff(2.36435, 0.20)["poisson_expected_neff"],
+                    places=6,
+                )
+                self.assertIn("41.78%", r13["base"]["dvHtml"])
+                self.assertIn("21.00%", r13["base"]["dvHtml"])
+                self.assertIn(f"{act_p0_05:.2f}%", r13["act"]["dvHtml"])
+                self.assertIn(f"{act_p0_20:.2f}%", r13["act"]["dvHtml"])
+
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

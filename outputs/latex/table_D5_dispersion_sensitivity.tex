@@ -1,0 +1,21 @@
+\begin{table}[!htbp]
+\centering
+\caption{Overdispersed Investor Availability Sensitivity at $F = \$2\text{bn}$ ($\alpha=1.25, \rho=0.20$)}
+\label{tab:disp_sens}
+{\footnotesize\setlength{\tabcolsep}{4.0pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
+\toprule
+ & \multicolumn{4}{c}{Active Pareto ($\lambda = 2.36$)} & \multicolumn{2}{c}{Lognormal $\kappa=0.25$ ($\lambda = 0.66$)} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+Dispersion $r_{\mathrm{disp}}$ & $\mathrm{Var}/\mathbb{E}[N]$ & $\Pr(N=0)$ & $\mathbb{E}[n_{\mathrm{eff}}]$ ($\mid N\ge 1$) & Jensen Gap & $\Pr(N=0)$ & $\mathbb{E}[n_{\mathrm{eff}}]$ \\
+\midrule
+$r_{\mathrm{disp}} = 0.5$ & $5.73\times$ & 41.78\% & 1.222 (2.099) & 34.2\% & 65.70\% & 0.508 \\
+$r_{\mathrm{disp}} = 1$ & $3.36\times$ & 29.72\% & 1.397 (1.988) & 24.8\% & 60.30\% & 0.545 \\
+$r_{\mathrm{disp}} = 2$ (baseline) & $2.18\times$ & 21.00\% & 1.517 (1.920) & 18.3\% & 56.60\% & 0.567 \\
+$r_{\mathrm{disp}} = 5$ & $1.47\times$ & 14.43\% & 1.605 (1.876) & 13.6\% & 53.88\% & 0.582 \\
+$r_{\mathrm{disp}} = 20$ & $1.12\times$ & 10.70\% & 1.656 (1.854) & 10.8\% & 52.32\% & 0.590 \\
+Poisson limit ($r_{\mathrm{disp}} \to \infty$) & $1.00\times$ & 9.40\% & 1.674 (1.848) & 9.9\% & 51.77\% & 0.592 \\
+\bottomrule
+\end{tabular*}}
+\tabnotes{Evaluates overdispersed solo-investor availability $N \sim \mathrm{NegBin}(r_{\mathrm{disp}}, p)$ with fixed mean $\mathbb{E}[N] = \lambda$, variance $\lambda + \lambda^2/r_{\mathrm{disp}}$, zero probability $\Pr(N=0) = [r_{\mathrm{disp}}/(r_{\mathrm{disp}}+\lambda)]^{r_{\mathrm{disp}}}$, and exact PGF expectation $\mathbb{E}[n_{\mathrm{eff}}(N)] = \int_0^1 G'(x^\rho)\,dx$ where $G(t) = [1 + (\lambda/r_{\mathrm{disp}})(1-t)]^{-r_{\mathrm{disp}}}$ (converging monotonically to $\mathrm{Poisson}(\lambda)$ as $r_{\mathrm{disp}}\to\infty$). Jensen Gap measures percentage reduction below the discrete upper-concave-envelope benchmark $\min\{ \lambda, n_{\mathrm{eff}}(\lambda,\rho)\}$. Modeled $\Pr(N=0)$ measures the probability that zero single funds can write a solo \$2bn check at dispersion $r_{\mathrm{disp}}$, not an empirical probability of financing failure when multi-fund syndication or strategic cloud co-investment is feasible.}
+\end{table}
