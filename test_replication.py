@@ -2052,9 +2052,199 @@ process.stdout.write(JSON.stringify(out));
         self.assertEqual([c["eligible_top10_distinct_firms"] for c in chk_cap], [0, 0, 1, 4, 8])
 
         d4_tex = s4.build_table_D4_distributional_robustness_tex(custom_manifest)
-        self.assertIn("Panel A: Out-of-Sample 2025 NVCA Empirical Moments", d4_tex)
+        self.assertIn("Panel A: Within-Vintage 2025 NVCA Moments", d4_tex)
         self.assertIn("64.49\\%", d4_tex)
-        self.assertIn("Lognormal ($\\kappa = 0.50$", d4_tex)
+        self.assertIn("LN fixed-$n_{\\mathrm{ref}}$ ($\\kappa = 0.50$)", d4_tex)
+
+    def test_round11_floored_elasticity_fixed_pop_and_historical_2015_2024_validation(self):
+        """Covers 53cd52b re-audit: floored elasticity derivative parity (60 pts), fixed-pop LN, 2015-2024 NVCA validation, None threshold, and JS manifest sync."""
+        import copy
+        import math
+
+        # 1. Exact symmetric finite-difference elasticity parity across all 5 scenarios x 3 kappa x 4 F = 60 points
+        scenarios = [
+            ("baseline", 1.25, 0.20, 100.0),
+            ("custom", 1.375, 0.25, 100.0),
+            ("synd", 1.25, 0.20, 100.0),
+            ("stress", 1.25, 0.20, 100.0),
+            ("boundary", 1.25, 0.40, 50.0),
+        ]
+        n_floor_binding_cases = 0
+        for _, a_v, r_v, nr_v in scenarios:
+            d_s = empirical.run_independent_empirical_diagnostics(
+                alpha_baseline=a_v, rho=r_v, n_ref=nr_v, n_pred_sims=40, seed=2026
+            )
+            mu_ln = d_s["distribution_comparison_2025"]["lognormal"]["mu_log_m"]
+            sig_ln = d_s["distribution_comparison_2025"]["lognormal"]["sigma"]
+            ln_r = d_s["lognormal_eligibility_robustness"]
+            for k_str, k_val in (("kappa_1.00", 1.00), ("kappa_0.50", 0.50), ("kappa_0.25", 0.25)):
+                self.assertAlmostEqual(
+                    ln_r[k_str]["ceiling_share_at_F_star_pct"], 100.0 / (2.0 - r_v), places=10
+                )
+                for _, pt in ln_r[k_str]["by_round_size"].items():
+                    fv = float(pt["F_millions"])
+                    h = 1e-6
+                    f_hi = fv * math.exp(h)
+                    f_lo = fv * math.exp(-h)
+                    ne_hi = float(
+                        core.effective_judgments(
+                            max(1.0, float(empirical.lognormal_kingmakers_n(f_hi, mu_ln, sig_ln, k_val, nr_v))),
+                            r_v,
+                        )
+                    )
+                    ne_lo = float(
+                        core.effective_judgments(
+                            max(1.0, float(empirical.lognormal_kingmakers_n(f_lo, mu_ln, sig_ln, k_val, nr_v))),
+                            r_v,
+                        )
+                    )
+                    num_elast = abs(-(math.log(ne_hi) - math.log(ne_lo)) / (2.0 * h))
+                    if pt["floor_binds_n_lt_1"]:
+                        n_floor_binding_cases += 1
+                        self.assertEqual(pt["abs_elasticity_eps"], 0.0)
+                        self.assertEqual(pt["abs_elasticity_eps_floored"], 0.0)
+                        self.assertGreater(pt["abs_elasticity_eps_continuous"], 0.5)
+                    self.assertAlmostEqual(pt["abs_elasticity_eps"], num_elast, places=7)
+        self.assertEqual(n_floor_binding_cases, 6)
+
+        # Exact transition kink n == 1.0 -> abs_elasticity_eps_floored is None
+        kink_pt = empirical._compute_lognormal_point_metrics(fv=1500.0, n_ln_raw=1.0, alpha_loc=1.8, rho=0.20)
+        self.assertIsNone(kink_pt["abs_elasticity_eps_floored"])
+        self.assertAlmostEqual(kink_pt["abs_elasticity_eps_continuous"], 1.8 * 0.8, places=12)
+
+        # Zero "halfway" wording in empirical.py
+        with open(os.path.join(BASE_DIR, "kingmaking", "empirical.py"), "r", encoding="utf-8") as ef:
+            self.assertNotIn("halfway", ef.read().lower())
+
+        # 2. Nonexistent threshold returns None (never 0.0)
+        diag_b = empirical.run_independent_empirical_diagnostics(n_pred_sims=60, seed=2026)
+        mu_b = diag_b["distribution_comparison_2025"]["lognormal"]["mu_log_m"]
+        sig_b = diag_b["distribution_comparison_2025"]["lognormal"]["sigma"]
+        self.assertIsNone(empirical.lognormal_threshold_F_star(mu_b, sig_b, rho=0.05, kappa=1.0, n_ref=1.0))
+        self.assertIsNone(
+            empirical.lognormal_fixed_pop_threshold_F_star(mu_b, sig_b, n_population=4.0, rho=0.20, kappa=1.0)
+        )
+
+        # 3. Fixed-population vs. fixed-reference lognormal sensitivity + zero-investor probability at $2bn, kappa=0.25
+        ln_b = diag_b["lognormal_eligibility_robustness"]
+        self.assertEqual(round(ln_b["kappa_1.00"]["implied_investor_population"]), 445)
+        self.assertEqual(round(ln_b["kappa_0.50"]["implied_investor_population"]), 827)
+        self.assertEqual(round(ln_b["kappa_0.25"]["implied_investor_population"]), 1767)
+        pt_q25_2b = ln_b["kappa_0.25"]["by_round_size"]["$2bn"]
+        self.assertAlmostEqual(pt_q25_2b["n_kingmakers_raw"], 0.658308, places=4)
+        self.assertAlmostEqual(pt_q25_2b["prob_zero_allocators_pct"], 51.770630, places=4)
+        self.assertAlmostEqual(pt_q25_2b["n_eff_poisson_expected"], 0.592408, places=4)
+
+        fpop = ln_b["fixed_population_counterfactuals"]
+        fp_445 = fpop["pop_calibrated_at_kappa1"]["by_kappa"]
+        self.assertAlmostEqual(fp_445["kappa_1.00"]["F_star_solo_millions"], 1288.4333, places=2)
+        self.assertAlmostEqual(fp_445["kappa_0.50"]["F_star_solo_millions"], 644.2166, places=2)
+        self.assertAlmostEqual(fp_445["kappa_0.25"]["F_star_solo_millions"], 322.1083, places=2)
+        self.assertAlmostEqual(fp_445["kappa_0.25"]["reduction_vs_fixed_ref_pct"], 55.5898, places=2)
+
+        fp_585 = fpop["pop_nvca_2025_funds_585"]["by_kappa"]
+        self.assertAlmostEqual(fp_585["kappa_1.00"]["F_star_solo_millions"], 1529.174, places=1)
+        self.assertAlmostEqual(fp_585["kappa_0.50"]["F_star_solo_millions"], 764.587, places=1)
+        self.assertAlmostEqual(fp_585["kappa_0.25"]["F_star_solo_millions"], 382.294, places=1)
+
+        # 4. 2015-2024 historical NVCA Yearbook 10-vintage validation (35/40 Lognormal wins, zero synthetic benchmarks)
+        hist = diag_b["distribution_comparison_2025"]["historical_2015_2024_validation"]
+        self.assertFalse(hist["uses_synthetic_concentration_benchmarks"])
+        self.assertEqual(hist["n_historical_vintages"], 10)
+        self.assertEqual(hist["n_total_moment_comparisons"], 40)
+        self.assertAlmostEqual(hist["pareto_median_mae_usd_m"], 15.9562, places=2)
+        self.assertAlmostEqual(hist["lognormal_median_mae_usd_m"], 4.1987, places=2)
+        self.assertEqual(hist["lognormal_better_median_count"], 8)
+        self.assertEqual(hist["pareto_better_median_count"], 2)
+        self.assertAlmostEqual(hist["pareto_capital_share_mae_pp"], 17.3900, places=2)
+        self.assertAlmostEqual(hist["lognormal_capital_share_mae_pp"], 7.5477, places=2)
+        self.assertEqual(hist["lognormal_better_capital_share_count"], 27)
+        self.assertEqual(hist["pareto_better_capital_share_count"], 3)
+        self.assertEqual(hist["lognormal_better_total_count"], 35)
+        v2021 = next(v for v in hist["vintages"] if v["year"] == 2021)
+        self.assertAlmostEqual(v2021["observed_median_usd_m"], 30.00, places=2)
+        self.assertAlmostEqual(v2021["pareto_pred_median_usd_m"], 47.42, places=2)
+        self.assertAlmostEqual(v2021["lognormal_pred_median_usd_m"], 25.78, places=2)
+        self.assertAlmostEqual(v2021["brackets"]["ge_250m"]["observed_pct"], 70.8152, places=2)
+        self.assertAlmostEqual(v2021["brackets"]["ge_250m"]["pareto_pred_pct"], 44.30, places=1)
+        self.assertAlmostEqual(v2021["brackets"]["ge_250m"]["lognormal_pred_pct"], 62.52, places=1)
+
+        # 5. Simulator manifest-driven lognormal parameters & IEEE-754 parity (< 1e-9 $m vs Python)
+        node_bin = shutil.which("node")
+        if node_bin is not None:
+            sim_tpl = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+            base_m = copy.deepcopy(core.load_results_manifest())
+            base_m.update(mode="replicate", active_config=KingmakingConfig().to_dict())
+            base_m["formalized_extensions"]["independent_empirical_diagnostics"] = diag_b
+            rendered = s4.build_simulator_html(base_m, sim_tpl)
+            with tempfile.TemporaryDirectory() as tmp_d:
+                hp = os.path.join(tmp_d, "round11_sim.html")
+                with open(hp, "w", encoding="utf-8") as hf:
+                    hf.write(rendered)
+                js_r11 = rf"""
+const fs = require("fs");
+const vm = require("vm");
+const html = fs.readFileSync({json.dumps(hp)}, "utf8");
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const elements = new Map();
+function makeEl(id, initProps = {{}}) {{
+  const el = Object.assign({{
+    id, value: "1.25", min: "", max: "", step: "", innerHTML: "", textContent: "",
+    style: {{ setProperty(){{}} }}, dataset: {{}},
+    setAttribute(k, v){{ this[k] = String(v); }}, getAttribute(k){{ return this[k] || ""; }},
+    appendChild(){{}}, remove(){{}},
+    classList: {{ toggle(){{}}, add(){{}}, remove(){{}}, contains(){{ return false; }} }},
+    addEventListener(){{}}, querySelector(){{ return makeEl("child"); }}, querySelectorAll(){{ return []; }},
+    getBoundingClientRect(){{ return {{ width: 640, height: 320, left: 0, top: 0 }}; }}
+  }}, initProps);
+  elements.set(id, el);
+  return el;
+}}
+makeEl("sl-F", {{ min: "1.39794", max: "3.69897", step: "any", value: "3.0" }});
+makeEl("sl-alpha", {{ min: "1.05", max: "2.10", step: "0.01", value: "1.25" }});
+makeEl("sl-rho0", {{ min: "0.05", max: "0.60", step: "0.01", value: "0.20" }});
+makeEl("sl-phi", {{ min: "0.00", max: "0.45", step: "0.01", value: "0.30" }});
+makeEl("sl-r", {{ min: "0.00", max: "0.88", step: "0.02", value: "0.00" }});
+makeEl("sl-piy", {{ min: "0.05", max: "1.00", step: "0.05", value: "0.25" }});
+makeEl("sl-delta", {{ min: "0.05", max: "1.50", step: "0.05", value: "0.50" }});
+makeEl("sl-nref", {{ min: "40", max: "220", step: "10", value: "100" }});
+const ctx = {{
+  console, HTMLElement: function(){{}}, Math, Number, String, Boolean, Array, Object, JSON,
+  RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+  window: {{ addEventListener(){{}}, innerWidth: 1440 }},
+  document: {{
+    createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelector: (s) => makeEl(s), querySelectorAll(){{ return []; }}, addEventListener(){{}}
+  }}
+}};
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+const lnP = ctx.getLognormal2025Params();
+const fStars = [1.0, 0.5, 0.25].map((k) => ctx.lognormalThresholdFStar(k, 0.20, 100.0));
+const pop1 = ctx.lognormalImpliedPopulation(1.0, 100.0);
+const fStarsPop = [1.0, 0.5, 0.25].map((k) => ctx.lognormalFixedPopThresholdFStar(k, 0.20, pop1));
+const noCrossRef = ctx.lognormalThresholdFStar(1.0, 0.05, 1.0);
+const noCrossPop = ctx.lognormalFixedPopThresholdFStar(1.0, 0.20, 4.0);
+ctx.setCostFromChart(5000.0, "High F test");
+const elastAt5Bn = elements.get("kpi-elast-sub").textContent;
+const divHtml = elements.get("tbody-table-div").innerHTML;
+process.stdout.write(JSON.stringify({{ lnP, fStars, fStarsPop, noCrossRef, noCrossPop, elastAt5Bn, divHtml }}));
+"""
+                pr11 = subprocess.run([node_bin, "-e", js_r11], cwd=BASE_DIR, capture_output=True, text=True)
+                self.assertEqual(pr11.returncode, 0, f"Node Round-11 probe failed: {pr11.stderr}")
+                r11 = json.loads(pr11.stdout)
+                self.assertAlmostEqual(r11["lnP"]["mu"], mu_b, places=14)
+                self.assertAlmostEqual(r11["lnP"]["sigma"], sig_b, places=14)
+                for js_v, k_tag in zip(r11["fStars"], ("kappa_1.00", "kappa_0.50", "kappa_0.25")):
+                    self.assertAlmostEqual(js_v, ln_b[k_tag]["F_star_solo_millions"], places=9)
+                for js_v, k_tag in zip(r11["fStarsPop"], ("kappa_1.00", "kappa_0.50", "kappa_0.25")):
+                    self.assertAlmostEqual(js_v, fp_445[k_tag]["F_star_solo_millions"], places=9)
+                self.assertIsNone(r11["noCrossRef"])
+                self.assertIsNone(r11["noCrossPop"])
+                self.assertIn("|ε(F)| = 0.00 (floored;", r11["elastAt5Bn"])
+                self.assertIn("35/40 Historical Moments Favor Lognormal", r11["divHtml"])
+                self.assertIn("51.8%", r11["divHtml"])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,12 @@
+year,total_funds,total_commitments_usd_bn,disclosed_size_fund_count,reported_median_fund_size_usd_m,reported_average_fund_size_usd_m,cap_lt_50m_usd_bn,cap_50m_100m_usd_bn,cap_100m_250m_usd_bn,cap_250m_500m_usd_bn,cap_500m_1bn_usd_bn,cap_ge_1bn_usd_bn,source_citation
+2015,593,45.52,469,19.0,97.1,3.5,3.3,10.4,10.5,5.8,12.1,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"
+2016,636,50.42,496,23.4,101.6,3.3,4.1,10.9,11.5,12.4,8.1,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"
+2017,694,49.54,521,25.7,95.1,4.3,4.5,12.6,9.5,9.9,9.0,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"
+2018,806,78.70,598,26.0,131.6,5.2,4.5,13.8,14.9,9.4,30.2,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"
+2019,802,69.89,641,32.5,109.0,5.5,7.3,15.3,11.5,14.0,15.8,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"
+2020,944,92.91,733,25.0,126.8,5.2,5.6,16.4,15.4,22.6,27.4,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"
+2021,1621,170.02,1262,30.0,134.7,9.8,11.2,28.2,30.1,35.2,55.1,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"
+2022,1782,222.71,1264,29.3,176.2,9.6,11.9,24.6,27.5,31.8,117.5,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"
+2023,1370,107.43,913,25.0,117.7,7.5,6.1,21.6,17.4,22.5,31.0,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"
+2024,1019,101.88,743,20.0,137.1,5.4,5.1,12.7,13.2,15.7,49.1,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"
+2025,585,67.00,526,26.0,127.4,3.8,4.0,11.8,11.6,11.9,23.1,"NVCA 2026 Yearbook p. 16 (size buckets) & Public Statistical Tables p. 24 (median/average)"

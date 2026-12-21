@@ -54,6 +54,7 @@ DATA_DIR = os.path.join(BASE_DIR, "data")
 DEALS_CSV_PATH = os.path.join(DATA_DIR, "frontier_ai_rounds.csv")
 NVCA_OBSERVED_CSV_PATH = os.path.join(DATA_DIR, "nvca_observed_moments.csv")
 NVCA_BENCHMARKS_CSV_PATH = os.path.join(DATA_DIR, "nvca_synthetic_benchmarks.csv")
+NVCA_HISTORICAL_BRACKETS_CSV_PATH = os.path.join(DATA_DIR, "nvca_historical_brackets_2015_2025.csv")
 NVCA_CSV_PATH = NVCA_OBSERVED_CSV_PATH
 
 _ISO_YEAR_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -1081,11 +1082,14 @@ def lognormal_threshold_F_star(
     kappa: float = 1.0,
     n_ref: float = 100.0,
     F_ref: float = 100.0,
-) -> float:
+) -> float | None:
     """
     Distribution-free Proposition 3 critical threshold F*_LN solving n_LN(F*_LN; kappa) * rho = 1
-    (i.e. n_LN(F*_LN; kappa) = 1 / rho, where effective judgments sit halfway along their decay):
+    (i.e. n_LN(F*_LN; kappa) = 1 / rho, where effective judgments equal 1 / [rho * (2 - rho)] and
+    attain a fraction 1 / (2 - rho) of the 1 / rho information ceiling — e.g. 55.56% at rho = 0.20):
         F*_LN(kappa) = kappa * exp(mu_log_m + sigma_log * Phi^{-1}(1 - sf_ref / (n_ref * rho))).
+    Returns ``None`` when no positive threshold crossing exists (i.e. when sf_ref / (n_ref * rho) >= 1,
+    meaning the implied total population is at or below 1 / rho even as F -> 0+).
     """
     require(
         math.isfinite(float(mu_log_m))
@@ -1104,9 +1108,244 @@ def lognormal_threshold_F_star(
     sf_ref = float(stats.norm.sf((math.log(float(F_ref) / float(kappa)) - float(mu_log_m)) / float(sigma_log)))
     target_sf = sf_ref / (float(n_ref) * float(rho))
     if target_sf >= 1.0:
-        return 0.0
+        return None
     z_star = float(stats.norm.isf(target_sf))
     return float(kappa) * math.exp(float(mu_log_m) + float(sigma_log) * z_star)
+
+
+def lognormal_fixed_pop_kingmakers_n(
+    F: float | np.ndarray,
+    mu_log_m: float,
+    sigma_log: float,
+    n_population: float,
+    kappa: float = 1.0,
+) -> float | np.ndarray:
+    """
+    Fixed-population lognormal allocator eligibility count:
+        n_LN_pop(F; kappa, N_pop) = N_pop * [1 - Phi((ln(F/kappa) - mu_log_m) / sigma_log)],
+    isolating the effect of maximum single-experiment check allocation kappa in (0, 1] while
+    holding the underlying investor population N_pop constant.
+    """
+    require(
+        math.isfinite(float(mu_log_m))
+        and math.isfinite(float(sigma_log))
+        and float(sigma_log) > 0.0
+        and math.isfinite(float(n_population))
+        and float(n_population) > 0.0
+        and math.isfinite(float(kappa))
+        and 0.0 < float(kappa) <= 1.0,
+        "Invalid parameters in lognormal_fixed_pop_kingmakers_n.",
+    )
+    F_arr = np.asarray(F, dtype=float)
+    require(
+        bool(np.all(np.isfinite(F_arr)) and np.all(F_arr > 0.0)),
+        "F must be finite and > 0 in lognormal_fixed_pop_kingmakers_n.",
+    )
+    z_F = (np.log(F_arr / float(kappa)) - float(mu_log_m)) / float(sigma_log)
+    out = float(n_population) * stats.norm.sf(z_F)
+    return float(out) if np.ndim(F) == 0 else out
+
+
+def lognormal_fixed_pop_threshold_F_star(
+    mu_log_m: float,
+    sigma_log: float,
+    n_population: float,
+    rho: float = 0.20,
+    kappa: float = 1.0,
+) -> float | None:
+    """
+    Fixed-population Proposition 3 critical threshold solving n_LN_pop(F*; kappa, N_pop) * rho = 1:
+        F*_LN_pop(kappa; N_pop) = kappa * exp(mu_log_m + sigma_log * Phi^{-1}(1 - 1 / (N_pop * rho))).
+    Returns ``None`` when N_pop * rho <= 1 (no positive threshold crossing exists).
+    """
+    require(
+        math.isfinite(float(mu_log_m))
+        and math.isfinite(float(sigma_log))
+        and float(sigma_log) > 0.0
+        and math.isfinite(float(n_population))
+        and float(n_population) > 0.0
+        and math.isfinite(float(rho))
+        and 0.0 < float(rho) < 1.0
+        and math.isfinite(float(kappa))
+        and 0.0 < float(kappa) <= 1.0,
+        "Invalid parameters in lognormal_fixed_pop_threshold_F_star.",
+    )
+    target_sf = 1.0 / (float(n_population) * float(rho))
+    if target_sf >= 1.0:
+        return None
+    z_star = float(stats.norm.isf(target_sf))
+    return float(kappa) * math.exp(float(mu_log_m) + float(sigma_log) * z_star)
+
+
+def _compute_lognormal_point_metrics(
+    fv: float,
+    n_ln_raw: float,
+    alpha_loc: float,
+    rho: float,
+) -> dict:
+    """
+    Computes floored and Poisson effective judgments, zero-investor probability Pr(N=0) = exp(-n_raw),
+    and separates continuous algebraic elasticity from the floored effective-judgment elasticity
+    (which equals 0.0 whenever the n >= 1 floor binds, and None at the exact n == 1 kink).
+    """
+    n_ln_floored = max(1.0, float(n_ln_raw))
+    neff_ln_floored = float(effective_judgments(n_ln_floored, rho))
+    pois_ln = poisson_stochastic_neff(max(1e-15, float(n_ln_raw)), rho)
+    prob_zero_pct = float(100.0 * math.exp(-float(n_ln_raw)))
+
+    denom_raw = 1.0 + (float(n_ln_raw) - 1.0) * float(rho)
+    elast_continuous: float | None = (
+        float(float(alpha_loc) * (1.0 - float(rho)) / denom_raw) if denom_raw > 1e-12 else None
+    )
+    if float(n_ln_raw) < 1.0 - 1e-12:
+        elast_floored: float | None = 0.0
+    elif float(n_ln_raw) > 1.0 + 1e-12:
+        elast_floored = elast_continuous
+    else:
+        elast_floored = None
+
+    return {
+        "F_millions": float(fv),
+        "n_kingmakers_raw": float(n_ln_raw),
+        "floor_binds_n_lt_1": bool(float(n_ln_raw) < 1.0 - 1e-12),
+        "prob_zero_allocators_pct": prob_zero_pct,
+        "n_eff_floored_ge1": neff_ln_floored,
+        "n_eff_poisson_expected": float(pois_ln["poisson_expected_neff"]),
+        "n_eff_poisson_conditional_ge1": float(pois_ln["poisson_conditional_neff_ge1"]),
+        "local_thinning_alpha": float(alpha_loc),
+        "abs_elasticity_eps": elast_floored,
+        "abs_elasticity_eps_floored": elast_floored,
+        "abs_elasticity_eps_continuous": elast_continuous,
+    }
+
+
+def evaluate_historical_nvca_distributions_2015_2024(
+    alpha_2025_shape: float,
+    sigma_2025_lognormal: float,
+    brackets_csv_path: str = NVCA_HISTORICAL_BRACKETS_CSV_PATH,
+) -> dict:
+    """
+    Retrospective 2015-2024 historical validation across 10 observed NVCA Yearbook fundraising vintages
+    (40 published empirical moments: 10 annual fund medians + 30 cumulative capital-size bracket shares),
+    holding each distribution's shape parameter fixed at its 2025 calibration (alpha_2025, sigma_2025)
+    and rescaling each vintage's mean using observed aggregate capital raised divided by closed fund count.
+    Uses exclusively published NVCA 2026 Yearbook statistics (zero synthetic concentration benchmarks).
+    """
+    require(os.path.isfile(brackets_csv_path), f"Missing historical NVCA brackets CSV: {brackets_csv_path}")
+    bdf = pd.read_csv(brackets_csv_path).sort_values("year").reset_index(drop=True)
+    req_cols = {
+        "year",
+        "total_funds",
+        "total_commitments_usd_bn",
+        "disclosed_size_fund_count",
+        "reported_median_fund_size_usd_m",
+        "reported_average_fund_size_usd_m",
+        "cap_lt_50m_usd_bn",
+        "cap_50m_100m_usd_bn",
+        "cap_100m_250m_usd_bn",
+        "cap_250m_500m_usd_bn",
+        "cap_500m_1bn_usd_bn",
+        "cap_ge_1bn_usd_bn",
+    }
+    require(req_cols.issubset(set(bdf.columns)), "Missing columns in nvca_historical_brackets_2015_2025.csv.")
+    require(not bool(bdf[list(req_cols)].isna().any().any()), "Unexpected NULLs in nvca_historical_brackets_2015_2025.csv.")
+    hist_df = bdf[bdf["year"] <= 2024].copy()
+    require(len(hist_df) == 10, f"Expected 10 historical vintages (2015-2024), found {len(hist_df)}.")
+
+    vintage_rows = []
+    par_med_errs, ln_med_errs = [], []
+    par_cap_errs, ln_cap_errs = [], []
+    ln_med_wins, par_med_wins = 0, 0
+    ln_cap_wins, par_cap_wins = 0, 0
+
+    for _, r in hist_df.iterrows():
+        yr = int(r["year"])
+        n_f = int(r["total_funds"])
+        tot_bn = float(r["total_commitments_usd_bn"])
+        obs_med = float(r["reported_median_fund_size_usd_m"])
+        mu_m = (tot_bn * 1000.0) / float(n_f)
+
+        kmin_m = mu_m * (1.0 - 1.0 / float(alpha_2025_shape))
+        par_med = float(kmin_m * (2.0 ** (1.0 / float(alpha_2025_shape))))
+        ln_med = float(mu_m * math.exp(-0.5 * (float(sigma_2025_lognormal) ** 2)))
+        mu_ln = math.log(ln_med)
+
+        pe_m = abs(par_med - obs_med)
+        le_m = abs(ln_med - obs_med)
+        par_med_errs.append(pe_m)
+        ln_med_errs.append(le_m)
+        if le_m < pe_m:
+            ln_med_wins += 1
+        elif pe_m < le_m:
+            par_med_wins += 1
+
+        c250_bn = float(r["cap_250m_500m_usd_bn"] + r["cap_500m_1bn_usd_bn"] + r["cap_ge_1bn_usd_bn"])
+        c500_bn = float(r["cap_500m_1bn_usd_bn"] + r["cap_ge_1bn_usd_bn"])
+        c1000_bn = float(r["cap_ge_1bn_usd_bn"])
+        obs_shares = {
+            250: 100.0 * c250_bn / tot_bn,
+            500: 100.0 * c500_bn / tot_bn,
+            1000: 100.0 * c1000_bn / tot_bn,
+        }
+        br_preds = {}
+        for cutoff, obs_sh in obs_shares.items():
+            p_sh = float(100.0 * ((kmin_m / float(cutoff)) ** (float(alpha_2025_shape) - 1.0)))
+            l_sh = float(
+                100.0
+                * stats.norm.cdf(
+                    (mu_ln + float(sigma_2025_lognormal) ** 2 - math.log(float(cutoff)))
+                    / float(sigma_2025_lognormal)
+                )
+            )
+            pe_s = abs(p_sh - obs_sh)
+            le_s = abs(l_sh - obs_sh)
+            par_cap_errs.append(pe_s)
+            ln_cap_errs.append(le_s)
+            if le_s < pe_s:
+                ln_cap_wins += 1
+            elif pe_s < le_s:
+                par_cap_wins += 1
+            br_preds[f"ge_{cutoff}m"] = {
+                "observed_pct": obs_sh,
+                "pareto_pred_pct": p_sh,
+                "lognormal_pred_pct": l_sh,
+            }
+
+        vintage_rows.append({
+            "year": yr,
+            "total_funds": n_f,
+            "total_commitments_usd_bn": tot_bn,
+            "disclosed_size_fund_count": int(r["disclosed_size_fund_count"]),
+            "aggregate_mean_usd_m": mu_m,
+            "observed_median_usd_m": obs_med,
+            "pareto_pred_median_usd_m": par_med,
+            "lognormal_pred_median_usd_m": ln_med,
+            "brackets": br_preds,
+        })
+
+    par_med_mae = float(np.mean(par_med_errs))
+    ln_med_mae = float(np.mean(ln_med_errs))
+    par_cap_mae = float(np.mean(par_cap_errs))
+    ln_cap_mae = float(np.mean(ln_cap_errs))
+
+    return {
+        "evaluation_type": "retrospective_2015_2024_observed_nvca_yearbook_moments",
+        "uses_synthetic_concentration_benchmarks": False,
+        "n_historical_vintages": len(vintage_rows),
+        "n_total_moment_comparisons": int(len(par_med_errs) + len(par_cap_errs)),
+        "pareto_median_mae_usd_m": par_med_mae,
+        "lognormal_median_mae_usd_m": ln_med_mae,
+        "median_mae_reduction_pct": float((1.0 - ln_med_mae / par_med_mae) * 100.0),
+        "pareto_better_median_count": int(par_med_wins),
+        "lognormal_better_median_count": int(ln_med_wins),
+        "pareto_capital_share_mae_pp": par_cap_mae,
+        "lognormal_capital_share_mae_pp": ln_cap_mae,
+        "capital_share_mae_reduction_pct": float((1.0 - ln_cap_mae / par_cap_mae) * 100.0),
+        "pareto_better_capital_share_count": int(par_cap_wins),
+        "lognormal_better_capital_share_count": int(ln_cap_wins),
+        "lognormal_better_total_count": int(ln_med_wins + ln_cap_wins),
+        "vintages": vintage_rows,
+    }
 
 
 def run_independent_empirical_diagnostics(
@@ -1224,11 +1463,30 @@ def run_independent_empirical_diagnostics(
     # Descriptive local upper-tail bracket slopes from NVCA 2026 Yearbook p. 16 ($46.6B >= $250m, $35.0B >= $500m, $23.1B >= $1bn)
     alpha_bucket_250_500 = float(1.0 + math.log(46.6 / 35.0) / math.log(2.0))
     alpha_bucket_500_1000 = float(1.0 + math.log(35.0 / 23.1) / math.log(2.0))
+    within_vintage_4mom = {
+        "validation_scope": "within_vintage_2025_additional_overlapping_moments",
+        "capital_brackets": bracket_moment_rows,
+        "pareto_bracket_mae_pp": float(np.mean(par_abs_errs_pp)),
+        "lognormal_bracket_mae_pp": float(np.mean(ln_abs_errs_pp)),
+        "lognormal_dominates_all_four_moments": bool(
+            abs(lognormal_median_agg_m - nvca_official_median_m) < abs(pareto_median_agg_m - nvca_official_median_m)
+            and all(
+                abs(r["lognormal_pred_share_agg_mean_pct"] - r["observed_share_pct"])
+                < abs(r["pareto_pred_share_agg_mean_pct"] - r["observed_share_pct"])
+                for r in bracket_moment_rows
+            )
+        ),
+    }
+    hist_2015_2024 = evaluate_historical_nvca_distributions_2015_2024(
+        alpha_2025_shape=alpha_2025_lorenz,
+        sigma_2025_lognormal=lognormal_sigma,
+    )
 
     distribution_comparison = {
         "nvca_2025_official_median_m": nvca_official_median_m,
         "nvca_2025_aggregate_mean_m": nvca_aggregate_mean_m,
         "nvca_2025_disclosed_sample_mean_m": nvca_reported_disclosed_mean_m,
+        "nvca_2025_disclosed_size_fund_count": 526,
         "fitted_models_evaluated": ["full_pareto", "lognormal"],
         "unfitted_candidate_families_requiring_microdata": ["truncated_pareto", "double_pareto_lognormal", "generalized_pareto"],
         "full_pareto": {
@@ -1250,19 +1508,9 @@ def run_independent_empirical_diagnostics(
             "median_rel_error_pct": (lognormal_median_agg_m / nvca_official_median_m - 1.0) * 100.0,
             "median_published_basis_rel_error_pct": (lognormal_median_pub_m / nvca_official_median_m - 1.0) * 100.0,
         },
-        "four_moment_out_of_sample_comparison": {
-            "capital_brackets": bracket_moment_rows,
-            "pareto_bracket_mae_pp": float(np.mean(par_abs_errs_pp)),
-            "lognormal_bracket_mae_pp": float(np.mean(ln_abs_errs_pp)),
-            "lognormal_dominates_all_four_moments": bool(
-                abs(lognormal_median_agg_m - nvca_official_median_m) < abs(pareto_median_agg_m - nvca_official_median_m)
-                and all(
-                    abs(r["lognormal_pred_share_agg_mean_pct"] - r["observed_share_pct"])
-                    < abs(r["pareto_pred_share_agg_mean_pct"] - r["observed_share_pct"])
-                    for r in bracket_moment_rows
-                )
-            ),
-        },
+        "within_vintage_four_moment_validation": within_vintage_4mom,
+        "four_moment_out_of_sample_comparison": within_vintage_4mom,
+        "historical_2015_2024_validation": hist_2015_2024,
         "upper_tail_bucket_slopes_2025": {
             "is_formal_distribution_fit": False,
             "capital_ge_250m_usd_bn": 46.6,
@@ -1271,19 +1519,23 @@ def run_independent_empirical_diagnostics(
             "local_alpha_250_to_500m": alpha_bucket_250_500,
             "local_alpha_500_to_1000m": alpha_bucket_500_1000,
             "interpretation": (
-                "Across all four out-of-sample 2025 NVCA moments ($26.0m median and capital shares >= $250m, "
-                ">= $500m, >= $1bn), Lognormal fits substantially closer than a global Pareto (whose implied "
-                "minimum fund size $31.29m exceeds the observed $26.0m median). Replacing global Pareto with "
-                "Lognormal upper-tail eligibility preserves and sharpens Proposition 3's effective-judgment collapse."
+                "Within-vintage validation against four additional 2025 NVCA moments ($26.0m median and "
+                "overlapping capital shares >= $250m, >= $500m, >= $1bn) and retrospective validation across "
+                "10 earlier NVCA vintages (2015-2024, 35 of 40 moments) favor Lognormal over a global Pareto "
+                "(whose 2025 k_min = $31.29m exceeds the observed $26.0m median). Under Lognormal eligibility, "
+                "Proposition 3's effective-judgment decline survives across check-size limits kappa."
             ),
         },
     }
 
-    # 2b. Lognormal eligibility n_LN(F; kappa), effective judgments, local elasticity & critical F*_LN robustness
+    # 2b. Lognormal eligibility: BOTH fixed-reference (n_LN(F_ref)=n_ref) AND fixed-population counterfactuals
     eval_F_points = (100.0, 300.0, 1000.0, 2000.0)
-    lognormal_specs = {}
+    ceil_share_fstar_pct = float(100.0 / (2.0 - float(rho)))
+    lognormal_specs: dict[str, object] = {}
     for kappa_val in (1.00, 0.50, 0.25):
         key_k = f"kappa_{kappa_val:.2f}"
+        sf_ref_k = float(stats.norm.sf((math.log(float(F_ref) / float(kappa_val)) - mu_log_agg) / lognormal_sigma))
+        implied_pop_k = float(float(n_ref) / sf_ref_k)
         fstar_ln_k = lognormal_threshold_F_star(
             mu_log_agg, lognormal_sigma, rho=rho, kappa=kappa_val, n_ref=n_ref, F_ref=F_ref
         )
@@ -1292,25 +1544,69 @@ def run_independent_empirical_diagnostics(
             n_ln_raw = float(
                 lognormal_kingmakers_n(fv, mu_log_agg, lognormal_sigma, kappa=kappa_val, n_ref=n_ref, F_ref=F_ref)
             )
-            n_ln_floored = max(1.0, n_ln_raw)
-            neff_ln_floored = float(effective_judgments(n_ln_floored, rho))
-            pois_ln = poisson_stochastic_neff(max(1e-12, n_ln_raw), rho)
             alpha_loc = float(lognormal_local_elasticity_alpha(fv, mu_log_agg, lognormal_sigma, kappa=kappa_val))
-            elast_ln = float(alpha_loc * (1.0 - rho) / (1.0 + (n_ln_floored - 1.0) * rho))
-            by_F[f"${int(fv)}m" if fv < 1000.0 else f"${int(fv // 1000)}bn"] = {
-                "F_millions": float(fv),
-                "n_kingmakers_raw": n_ln_raw,
-                "n_eff_floored_ge1": neff_ln_floored,
-                "n_eff_poisson_expected": float(pois_ln["poisson_expected_neff"]),
-                "local_thinning_alpha": alpha_loc,
-                "abs_elasticity_eps": elast_ln,
-            }
+            f_key = f"${int(fv)}m" if fv < 1000.0 else f"${int(fv // 1000)}bn"
+            by_F[f_key] = _compute_lognormal_point_metrics(fv, n_ln_raw, alpha_loc, rho)
         lognormal_specs[key_k] = {
+            "normalization": "fixed_reference_eligibility_at_F_ref",
             "kappa": float(kappa_val),
-            "F_star_solo_millions": float(fstar_ln_k),
-            "F_star_syndicate_active_millions": float(c_synd * gamma_synd * fstar_ln_k),
+            "implied_investor_population": implied_pop_k,
+            "threshold_exists": bool(fstar_ln_k is not None),
+            "threshold_status": "interior_crossing" if fstar_ln_k is not None else "no_positive_crossing",
+            "ceiling_share_at_F_star_pct": ceil_share_fstar_pct if fstar_ln_k is not None else None,
+            "F_star_solo_millions": float(fstar_ln_k) if fstar_ln_k is not None else None,
+            "F_star_syndicate_active_millions": (
+                float(c_synd * gamma_synd * fstar_ln_k) if fstar_ln_k is not None else None
+            ),
             "by_round_size": by_F,
         }
+
+    # Fixed underlying investor population counterfactuals isolating check-size limits kappa from population expansion
+    pop_kappa1 = float(lognormal_specs["kappa_1.00"]["implied_investor_population"])  # ~445.0 at n_ref=100
+    fixed_pop_benchmarks = {}
+    for pop_tag, pop_val in (
+        ("pop_calibrated_at_kappa1", pop_kappa1),
+        ("pop_nvca_2025_funds_585", float(total_2025_funds)),
+    ):
+        pop_entry: dict[str, object] = {"fixed_investor_population": float(pop_val), "by_kappa": {}}
+        by_k_dict: dict[str, dict] = {}
+        for kappa_val in (1.00, 0.50, 0.25):
+            key_k = f"kappa_{kappa_val:.2f}"
+            fs_pop = lognormal_fixed_pop_threshold_F_star(
+                mu_log_agg, lognormal_sigma, n_population=pop_val, rho=rho, kappa=kappa_val
+            )
+            by_f_pop = {}
+            for fv in eval_F_points:
+                n_pop_raw = float(
+                    lognormal_fixed_pop_kingmakers_n(
+                        fv, mu_log_agg, lognormal_sigma, n_population=pop_val, kappa=kappa_val
+                    )
+                )
+                alpha_loc = float(lognormal_local_elasticity_alpha(fv, mu_log_agg, lognormal_sigma, kappa=kappa_val))
+                f_key = f"${int(fv)}m" if fv < 1000.0 else f"${int(fv // 1000)}bn"
+                by_f_pop[f_key] = _compute_lognormal_point_metrics(fv, n_pop_raw, alpha_loc, rho)
+            ref_fstar = lognormal_specs[key_k]["F_star_solo_millions"]
+            red_vs_ref_pct = (
+                float((1.0 - fs_pop / ref_fstar) * 100.0)
+                if (fs_pop is not None and ref_fstar is not None and ref_fstar > 0.0)
+                else None
+            )
+            by_k_dict[key_k] = {
+                "kappa": float(kappa_val),
+                "fixed_investor_population": float(pop_val),
+                "threshold_exists": bool(fs_pop is not None),
+                "threshold_status": "interior_crossing" if fs_pop is not None else "no_positive_crossing",
+                "ceiling_share_at_F_star_pct": ceil_share_fstar_pct if fs_pop is not None else None,
+                "F_star_solo_millions": float(fs_pop) if fs_pop is not None else None,
+                "F_star_syndicate_active_millions": (
+                    float(c_synd * gamma_synd * fs_pop) if fs_pop is not None else None
+                ),
+                "reduction_vs_fixed_ref_pct": red_vs_ref_pct,
+                "by_round_size": by_f_pop,
+            }
+        pop_entry["by_kappa"] = by_k_dict
+        fixed_pop_benchmarks[pop_tag] = pop_entry
+    lognormal_specs["fixed_population_counterfactuals"] = fixed_pop_benchmarks
 
     # 3. Active-alpha cross-vintage predictive check derived directly from annual fund rows in nvca_observed_moments.csv
     predictive_checks = {}

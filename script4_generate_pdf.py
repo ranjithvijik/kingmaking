@@ -14,12 +14,13 @@ and injects HTML-safe JSON into outputs/kingmaking_simulator.html.
 
 from __future__ import annotations
 
+import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import tempfile
-import json
 
 from kingmaking import KingmakingConfig, require
 from kingmaking.bibtex_db import build_references_bib
@@ -270,7 +271,11 @@ def build_macros_tex(res: dict) -> str:
     idiag = ext["independent_empirical_diagnostics"]
     top10_rec = idiag["nvca_2025_top10_reconstruction"]
     dist_cmp = idiag["distribution_comparison_2025"]
+    hist_cmp = dist_cmp["historical_2015_2024_validation"]
     ln_rob = idiag["lognormal_eligibility_robustness"]
+    ln_fpop = ln_rob["fixed_population_counterfactuals"]
+    fpop_k1 = ln_fpop["pop_calibrated_at_kappa1"]["by_kappa"]
+    fpop_585 = ln_fpop["pop_nvca_2025_funds_585"]["by_kappa"]
     pred_chk = idiag["fixed_alpha_predictive_checks"]
     pois_avail = idiag["poisson_stochastic_availability"]
     thresh_id = idiag["threshold_identification_and_syndication"]
@@ -279,6 +284,9 @@ def build_macros_tex(res: dict) -> str:
         thresh_id["F_star_2025_fs_millions"],
         ssi_amount_m=1000.0,
     )
+
+    def _fmt_opt_fstar(v: object) -> str:
+        return f"{float(v):,.0f}" if v is not None else "N/A"
     if spw.get("equilibrium_regime") == "boundary_zero":
         spawning_adj_note = (
             rf" (boundary-decay regime at requested headcount $n = {spw['n_spawning_headcount']:.1f} "
@@ -459,9 +467,31 @@ def build_macros_tex(res: dict) -> str:
         "ExtLognormalMedianM": f"{dist_cmp['lognormal']['implied_median_m']:.2f}",
         "ExtParetoMedianPubM": f"{dist_cmp['full_pareto']['implied_median_published_mean_basis_m']:.2f}",
         "ExtLognormalMedianPubM": f"{dist_cmp['lognormal']['implied_median_published_mean_basis_m']:.2f}",
-        "ExtFStarLNFullM": f"{ln_rob['kappa_1.00']['F_star_solo_millions']:,.0f}",
-        "ExtFStarLNHalfM": f"{ln_rob['kappa_0.50']['F_star_solo_millions']:,.0f}",
-        "ExtFStarLNQuarterM": f"{ln_rob['kappa_0.25']['F_star_solo_millions']:,.0f}",
+        "ExtHistParMedMAE": f"{hist_cmp['pareto_median_mae_usd_m']:.2f}",
+        "ExtHistLNMedMAE": f"{hist_cmp['lognormal_median_mae_usd_m']:.2f}",
+        "ExtHistMedRedPct": f"{hist_cmp['median_mae_reduction_pct']:.1f}",
+        "ExtHistParCapMAE": f"{hist_cmp['pareto_capital_share_mae_pp']:.2f}",
+        "ExtHistLNCapMAE": f"{hist_cmp['lognormal_capital_share_mae_pp']:.2f}",
+        "ExtHistCapRedPct": f"{hist_cmp['capital_share_mae_reduction_pct']:.1f}",
+        "ExtHistLNWinsTotal": f"{hist_cmp['lognormal_better_total_count']:d}",
+        "ExtFStarLNFullM": _fmt_opt_fstar(ln_rob["kappa_1.00"]["F_star_solo_millions"]),
+        "ExtFStarLNHalfM": _fmt_opt_fstar(ln_rob["kappa_0.50"]["F_star_solo_millions"]),
+        "ExtFStarLNQuarterM": _fmt_opt_fstar(ln_rob["kappa_0.25"]["F_star_solo_millions"]),
+        "ExtLNImpPopFull": f"{round(ln_rob['kappa_1.00']['implied_investor_population']):,d}",
+        "ExtLNImpPopHalf": f"{round(ln_rob['kappa_0.50']['implied_investor_population']):,d}",
+        "ExtLNImpPopQuarter": f"{round(ln_rob['kappa_0.25']['implied_investor_population']):,d}",
+        "ExtFStarLNPopHalfM": _fmt_opt_fstar(fpop_k1["kappa_0.50"]["F_star_solo_millions"]),
+        "ExtFStarLNPopQuarterM": _fmt_opt_fstar(fpop_k1["kappa_0.25"]["F_star_solo_millions"]),
+        "ExtFStarLNPopRedPct": (
+            f"{float(fpop_k1['kappa_0.25']['reduction_vs_fixed_ref_pct']):.1f}"
+            if fpop_k1["kappa_0.25"]["reduction_vs_fixed_ref_pct"] is not None
+            else "N/A"
+        ),
+        "ExtFStarLNYBQuarterM": _fmt_opt_fstar(fpop_585["kappa_0.25"]["F_star_solo_millions"]),
+        "ExtLNNeffOneBnFull": f"{ln_rob['kappa_1.00']['by_round_size']['$1bn']['n_eff_floored_ge1']:.2f}",
+        "ExtLNZeroTwoBnQuarterPct": f"{ln_rob['kappa_0.25']['by_round_size']['$2bn']['prob_zero_allocators_pct']:.1f}",
+        "ExtLNPoisTwoBnQuarter": f"{ln_rob['kappa_0.25']['by_round_size']['$2bn']['n_eff_poisson_expected']:.2f}",
+        "ExtCeilShareAtFStarPct": f"{100.0 / (2.0 - float(active_cfg['rho'])):.1f}",
         "ExtLNAlphaLocTwoBn": f"{ln_rob['kappa_0.50']['by_round_size']['$2bn']['local_thinning_alpha']:.2f}",
         "ExtBucketAlphaLow": f"{dist_cmp['upper_tail_bucket_slopes_2025']['local_alpha_250_to_500m']:.2f}",
         "ExtBucketAlphaHigh": f"{dist_cmp['upper_tail_bucket_slopes_2025']['local_alpha_500_to_1000m']:.2f}",
@@ -876,14 +906,18 @@ def p1_2021_note(res: dict) -> float:
 
 
 def build_table_D4_distributional_robustness_tex(res: dict) -> str:
-    """Generates Appendix D Table DIV: 4-Moment 2025 Pareto vs. Lognormal Fit & Lognormal Eligibility Robustness."""
+    """Generates Appendix D Table DIV: Within-Vintage & 2015-2024 Historical Validation + Lognormal Eligibility."""
     from kingmaking.core import effective_judgments, kingmakers_n, threshold_F_star
 
     cfg = res["active_config"]
     idiag = res["formalized_extensions"]["independent_empirical_diagnostics"]
     dist_cmp = idiag["distribution_comparison_2025"]
-    fm = dist_cmp["four_moment_out_of_sample_comparison"]
+    fm = dist_cmp["within_vintage_four_moment_validation"]
+    hist = dist_cmp["historical_2015_2024_validation"]
     ln_rob = idiag["lognormal_eligibility_robustness"]
+    fpop = ln_rob["fixed_population_counterfactuals"]
+    fpop_k1 = fpop["pop_calibrated_at_kappa1"]
+    fpop_585 = fpop["pop_nvca_2025_funds_585"]
     brackets = fm["capital_brackets"]
 
     alpha_act = float(cfg["alpha"])
@@ -891,30 +925,31 @@ def build_table_D4_distributional_robustness_tex(res: dict) -> str:
     n_ref_act = float(cfg["n_ref"])
     F_ref_act = float(cfg.get("F_ref", 100.0))
     alpha_lbl = f"{alpha_act:.2f}" if abs(alpha_act - round(alpha_act, 2)) < 1e-9 else f"{alpha_act:.4g}"
+    ceil_share_pct = 100.0 / (2.0 - rho_act)
 
     lines = [
         r"\begin{table}[!htbp]",
         r"\centering",
-        r"\caption{2025 NVCA Four-Moment Fit and Lognormal Eligibility Robustness}",
+        r"\caption{NVCA Distributional Validation (2015--2025) and Lognormal Eligibility Robustness}",
         r"\label{tab:dist_robust}",
-        r"{\footnotesize\setlength{\tabcolsep}{4.5pt}",
+        r"{\footnotesize\setlength{\tabcolsep}{3.8pt}",
         r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccc@{}}",
         r"\toprule",
-        r"\multicolumn{4}{@{}l}{\emph{Panel A: Out-of-Sample 2025 NVCA Empirical Moments (Fitted to Mean and Top-Ten Share $S_{10}=32.9\%$)}} \\",
+        r"\multicolumn{4}{@{}l}{\emph{Panel A: Within-Vintage 2025 NVCA Moments ($S_{10}=32.9\%$) and 2015--2024 Historical Validation (10 Vintages)}} \\",
         r"\midrule",
-        r"2025 NVCA Empirical Moment & Observed & Global Pareto & Lognormal \\",
+        r"NVCA Yearbook Empirical Moment / Validation Metric & Observed & Global Pareto & Lognormal \\",
         r"\midrule",
         (
-            rf"Median fund size (\$m; Pareto $k_{{\min}} = \${dist_cmp['full_pareto']['k_min_m']:.2f}\text{{m}}$) & "
+            rf"2025 median fund size (\$m; Pareto $k_{{\min}} = \${dist_cmp['full_pareto']['k_min_m']:.2f}\text{{m}}$) & "
             rf"\${dist_cmp['nvca_2025_official_median_m']:.2f}m & "
             rf"\${dist_cmp['full_pareto']['implied_median_m']:.2f}m (\${dist_cmp['full_pareto']['implied_median_published_mean_basis_m']:.2f}m$^\ddagger$) & "
             rf"\${dist_cmp['lognormal']['implied_median_m']:.2f}m (\${dist_cmp['lognormal']['implied_median_published_mean_basis_m']:.2f}m$^\ddagger$) \\"
         ),
     ]
     labels_b = {
-        250.0: r"Capital share in funds $\ge \$250\text{m}$ (\$46.6bn / \$67.0bn)",
-        500.0: r"Capital share in funds $\ge \$500\text{m}$ (\$35.0bn / \$67.0bn)",
-        1000.0: r"Capital share in funds $\ge \$1\text{bn}$ (\$23.1bn / \$67.0bn)",
+        250.0: r"2025 capital share in funds $\ge \$250\text{m}$ (\$46.6bn / \$67.0bn)",
+        500.0: r"2025 capital share in funds $\ge \$500\text{m}$ (\$35.0bn / \$67.0bn)",
+        1000.0: r"2025 capital share in funds $\ge \$1\text{bn}$ (\$23.1bn / \$67.0bn)",
     }
     for br in brackets:
         t_m = float(br["threshold_usd_m"])
@@ -922,16 +957,26 @@ def build_table_D4_distributional_robustness_tex(res: dict) -> str:
             f"{labels_b[t_m]} & {br['observed_share_pct']:.2f}\\% & "
             f"{br['pareto_pred_share_agg_mean_pct']:.2f}\\% & {br['lognormal_pred_share_agg_mean_pct']:.2f}\\% \\\\"
         )
-
     lines.extend([
+        r"\midrule",
+        (
+            rf"2015--2024 median fund-size MAE (closer vintages, $10$ yrs) & "
+            rf"10 vintages & \${hist['pareto_median_mae_usd_m']:.2f}m ({hist['pareto_better_median_count']}/10) & "
+            rf"\${hist['lognormal_median_mae_usd_m']:.2f}m ({hist['lognormal_better_median_count']}/10) \\"
+        ),
+        (
+            rf"2015--2024 capital-bracket MAE (closer brackets, $30$ cells) & "
+            rf"30 cells & {hist['pareto_capital_share_mae_pp']:.2f}~pp ({hist['pareto_better_capital_share_count']}/30) & "
+            rf"{hist['lognormal_capital_share_mae_pp']:.2f}~pp ({hist['lognormal_better_capital_share_count']}/30) \\"
+        ),
         r"\bottomrule",
         r"\end{tabular*}",
         r"\vspace{4pt}",
-        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccc@{}}",
+        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrccccc@{}}",
         r"\toprule",
-        rf"\multicolumn{{6}}{{@{{}}l}}{{\emph{{Panel B: Allocator Count $n(F)$ / Effective Judgments $n_{{\mathrm{{eff}}}}(F)$ ($n_{{\mathrm{{ref}}}}={n_ref_act:g}, \rho={rho_act:.2f}$) and Critical $F^*$}}}} \\",
+        rf"\multicolumn{{7}}{{@{{}}l}}{{\emph{{Panel B: Eligibility $n(F)/n_{{\mathrm{{eff}}}}(F)$, Zero-Investor Risk $\Pr(N=0)$, and Critical $F^*$ ($n_{{\mathrm{{ref}}}}={n_ref_act:g}, \rho={rho_act:.2f}$) }}}} \\",
         r"\midrule",
-        r"Eligibility Specification & \$100m & \$300m & \$1bn & \$2bn & Critical $F^*$ \\",
+        r"Eligibility Specification & $N_{\mathrm{pop}}$ & \$100m & \$300m & \$1bn & \$2bn ($\Pr(N=0)$) & Critical $F^*$ \\",
         r"\midrule",
     ])
 
@@ -941,37 +986,64 @@ def build_table_D4_distributional_robustness_tex(res: dict) -> str:
         n_p_fl = max(1.0, n_p)
         neff_p = float(effective_judgments(n_p_fl, rho_act))
         fl_tag = r"$^\S$" if n_p < 1.0 - 1e-9 else ""
-        par_cells.append(f"{n_p:.1f} / {neff_p:.2f}{fl_tag}")
+        if fv == 2000.0:
+            p0_par = 100.0 * math.exp(-n_p)
+            par_cells.append(f"{n_p:.1f}/{neff_p:.2f}{fl_tag} ({p0_par:.1f}\\%)")
+        else:
+            par_cells.append(f"{n_p:.1f}/{neff_p:.2f}{fl_tag}")
     fstar_par = float(threshold_F_star(alpha_act, rho_act, n_ref=n_ref_act, F_ref=F_ref_act))
     lines.append(
-        rf"Active Pareto ($\alpha = {alpha_lbl}$) & "
+        rf"Active Pareto ($\alpha = {alpha_lbl}$) & --- & "
         + " & ".join(par_cells)
         + rf" & \${fstar_par:,.0f}m \\"
     )
 
-    ln_labels = [
-        ("kappa_1.00", r"Lognormal ($\kappa = 1.00$, $K \ge F$)"),
-        ("kappa_0.50", r"Lognormal ($\kappa = 0.50$, $K \ge 2F$)"),
-        ("kappa_0.25", r"Lognormal ($\kappa = 0.25$, $K \ge 4F$)"),
-    ]
-    for k_key, row_lbl in ln_labels:
-        spec = ln_rob[k_key]
-        by_f = spec["by_round_size"]
-        cells = []
+    def _fmt_ln_row(row_lbl: str, pop_num: float, spec_obj: dict) -> str:
+        by_f = spec_obj["by_round_size"]
+        cells_r = []
         for f_lbl in ("$100m", "$300m", "$1bn", "$2bn"):
             pt = by_f[f_lbl]
             n_r = float(pt["n_kingmakers_raw"])
             ne_r = float(pt["n_eff_floored_ge1"])
             fl_tag = r"$^\S$" if n_r < 1.0 - 1e-9 else ""
-            cells.append(f"{n_r:.1f} / {ne_r:.2f}{fl_tag}")
-        fs_ln = float(spec["F_star_solo_millions"])
-        fs_txt = rf"\${fs_ln:,.0f}m" if fs_ln > 0.0 else "---"
-        lines.append(f"{row_lbl} & " + " & ".join(cells) + f" & {fs_txt} \\\\")
+            if f_lbl == "$2bn":
+                p0_v = float(pt["prob_zero_allocators_pct"])
+                cells_r.append(f"{n_r:.1f}/{ne_r:.2f}{fl_tag} ({p0_v:.1f}\\%)")
+            else:
+                cells_r.append(f"{n_r:.1f}/{ne_r:.2f}{fl_tag}")
+        fs_v = spec_obj["F_star_solo_millions"]
+        fs_txt = rf"\${float(fs_v):,.0f}m" if fs_v is not None else "N/A"
+        return f"{row_lbl} & {round(pop_num):,d} & " + " & ".join(cells_r) + f" & {fs_txt} \\\\"
 
+    for k_key, row_lbl in (
+        ("kappa_1.00", r"LN fixed-$n_{\mathrm{ref}}$ ($\kappa = 1.00$)"),
+        ("kappa_0.50", r"LN fixed-$n_{\mathrm{ref}}$ ($\kappa = 0.50$)"),
+        ("kappa_0.25", r"LN fixed-$n_{\mathrm{ref}}$ ($\kappa = 0.25$)"),
+    ):
+        sp_k = ln_rob[k_key]
+        lines.append(_fmt_ln_row(row_lbl, float(sp_k["implied_investor_population"]), sp_k))
+
+    pop_k1_num = float(fpop_k1["fixed_investor_population"])
+    lines.append(r"\midrule")
+    for k_key, row_lbl in (
+        ("kappa_0.50", r"LN fixed-$N_{\mathrm{pop}}$ ($\kappa = 0.50$)"),
+        ("kappa_0.25", r"LN fixed-$N_{\mathrm{pop}}$ ($\kappa = 0.25$)"),
+    ):
+        lines.append(_fmt_ln_row(row_lbl, pop_k1_num, fpop_k1["by_kappa"][k_key]))
+
+    fs_585_vals = [
+        (
+            rf"\${float(fpop_585['by_kappa'][kk]['F_star_solo_millions']):,.0f}m"
+            if fpop_585["by_kappa"][kk]["F_star_solo_millions"] is not None
+            else "N/A"
+        )
+        for kk in ("kappa_1.00", "kappa_0.50", "kappa_0.25")
+    ]
+    q25_2b = ln_rob["kappa_0.25"]["by_round_size"]["$2bn"]
     lines.extend([
         r"\bottomrule",
         r"\end{tabular*}}",
-        rf"\tabnotes{{Panel~A fits global Pareto ($\hat{{\alpha}}_{{\mathrm{{Lorenz}}}}=1.38$) and lognormal ($\sigma_{{\ln}}={dist_cmp['lognormal']['sigma']:.2f}$) distributions to the 2025 NVCA aggregate mean (\$114.53m) and top-ten share ($32.9\%$ across $N=585$ funds; $^\ddagger$parentheses use NVCA's \$127.40m disclosed-sample mean) and evaluates three unfitted 2026 NVCA Yearbook capital-by-size brackets (mean absolute bracket error {fm['lognormal_bracket_mae_pp']:.2f}~pp under lognormal vs.\ {fm['pareto_bracket_mae_pp']:.2f}~pp under global Pareto). Panel~B anchors lognormal eligibility at $n_{{\mathrm{{LN}}}}(\$100\text{{m}}; \kappa) = n_{{\mathrm{{ref}}}}$ under maximum single-deal allocation $F \le \kappa K$ and solves the distribution-free Proposition~3 threshold $n_{{\mathrm{{LN}}}}(F^*_{{\mathrm{{LN}}}}; \kappa)\rho = 1$. $^\S$Where raw expected headcount satisfies $n(F) < 1$, reported $n_{{\mathrm{{eff}}}}$ applies the $n \ge 1$ single-allocator floor.}}",
+        rf"\tabnotes{{Panel~A evaluates within-vintage 2025 NVCA moments ($N=585$, aggregate mean \$114.53m; $^\ddagger$parentheses use NVCA's \$127.40m mean across $526$ size-disclosed funds; note the three cumulative brackets overlap) and retrospective 2015--2024 historical moments across $10$ observed NVCA Yearbook vintages holding 2025 shape parameters fixed ($\hat{{\alpha}}_{{\mathrm{{Lorenz}}}}=1.38, \sigma_{{\ln}}={dist_cmp['lognormal']['sigma']:.2f}$; lognormal is closer in {hist['lognormal_better_total_count']} of {hist['n_total_moment_comparisons']} historical comparisons). Panel~B compares fixed-reference normalization $n_{{\mathrm{{LN}}}}(\$100\text{{m}};\kappa)=n_{{\mathrm{{ref}}}}$ (whose implied population $N_{{\mathrm{{pop}}}}=n_{{\mathrm{{ref}}}}/\overline{{\Phi}}(z_{{\mathrm{{ref}}}})$ expands as $\kappa$ tightens) against holding $N_{{\mathrm{{pop}}}}={round(pop_k1_num):,d}$ fixed at the $\kappa=1$ pool (at $N_{{\mathrm{{pop}}}}=585$, $F^*_{{\mathrm{{LN}}}}$ equals {', '.join(fs_585_vals)} across $\kappa \in \{{1.00, 0.50, 0.25\}}$). At $F^*$ ($n(F^*)=1/\rho$), $n_{{\mathrm{{eff}}}}(F^*) = [\rho(2-\rho)]^{{-1}}$ attains $1/(2-\rho) = {ceil_share_pct:.1f}\%$ of the $1/\rho$ ceiling (\texttt{{N/A}} denotes no positive threshold crossing when $N_{{\mathrm{{pop}}}}\rho \le 1$). $^\S$When $n(F) < 1$, floored $n_{{\mathrm{{eff}}}}=1.00$ has zero local elasticity (at $\$2\text{{bn}}, \kappa=0.25$ fixed-$n_{{\mathrm{{ref}}}}$, $n_{{\mathrm{{LN}}}}={q25_2b['n_kingmakers_raw']:.2f}$, $\Pr(N=0)={q25_2b['prob_zero_allocators_pct']:.1f}\%$, and unconditional Poisson $\mathbb{{E}}[n_{{\mathrm{{eff}}}}(N)]={q25_2b['n_eff_poisson_expected']:.2f}$).}}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
@@ -1724,7 +1796,7 @@ Figure~\ref{fig:fig8} and Tables~\ref{tab:topologies}--\ref{tab:shapley} extend 
 Table~\ref{tab:dist_robust} and four diagnostic checks clarify the empirical interpretation of the baseline calibration and of the conditional simulation extensions in Propositions~D1--D4:
 \input{table_D4_distributional_robustness.tex}
 \begin{enumerate}
-\item \emph{Four-moment distributional validation and lognormal eligibility robustness:} Reconstructing the 2025 top-ten vehicles directly from the \citet{NVCA2026} fund table yields \$\ExtTopTenSumM m out of \$67{,}000m (\ExtTopTenSharePct\%), managed by \ExtTopTenDistinctFirms{} distinct firms because Lightspeed manages three of the ten vehicles (\$\ExtLightspeedSumBn bn combined). Fitting global Pareto and lognormal distributions to the 2025 mean and top-ten share and testing them out of sample against NVCA's reported median (\$26.00m) and three capital-by-size brackets ($\ge \$250\text{m}: 69.55\%$; $\ge \$500\text{m}: 52.24\%$; $\ge \$1\text{bn}: 34.48\%$; Table~\ref{tab:dist_robust}, Panel~A) shows that the lognormal specification fits all four additional moments more closely (\$\ExtLognormalMedianM m median vs.\ \$\ExtParetoMedianM m under aggregate mean, and \$\ExtLognormalMedianPubM m vs.\ \$\ExtParetoMedianPubM m under NVCA's \$127.40m disclosed-sample mean), whereas a global Pareto implies a minimum fund size $k_{\min} = \$\ExtParetoKMinM\text{m}$ exceeding the \$26.00m median (even though local upper-tail bracket slopes of \ExtBucketAlphaLow{} and \ExtBucketAlphaHigh{} remain consistent with a composite body-plus-power-law tail; note also that Appendix~B's $\hat{\alpha}_{\mathrm{Lorenz}}$ uses the full-population Pareto Lorenz curve rather than conditioning above a tail cutoff $k_0$). Crucially, recalculating allocator eligibility under the fitted lognormal upper tail (Table~\ref{tab:dist_robust}, Panel~B) preserves---and sharpens---Proposition~3's effective-judgment collapse: because the lognormal Mill's ratio generates an increasing local thinning elasticity ($\alpha_{\mathrm{loc}}(\$2\text{bn}) = \ExtLNAlphaLocTwoBn$ at $\kappa = 0.50$), the critical threshold satisfies $F^*_{\mathrm{LN}} = \$\ExtFStarLNHalfM\text{m}$ at $\kappa = 0.50$ (spanning \$\ExtFStarLNQuarterM m to \$\ExtFStarLNFullM m across $\kappa \in [0.25, 1.00]$). Under active constant $\alpha = \ActiveAlphaLabel$, the 2025 share sits at the \ExtPredPctTwentyFive{}th simulated percentile and the 2021 share ($N=1{,}621$) sits at the \ExtPredPctTwentyOne{}th percentile (two annual observations cannot identify a structural break), while the unit-mismatched 2026-Q1 firm-over-fund ratio ($\tilde{\alpha}_{\mathrm{FS}} = \ExtAlphaFSQOne \le 1$) is excluded from structural calibration.
+\item \emph{Within-vintage and 2015--2024 historical distributional validation vs.\ lognormal eligibility:} Reconstructing the 2025 top-ten vehicles directly from the \citet{NVCA2026} fund table yields \$\ExtTopTenSumM m out of \$67{,}000m (\ExtTopTenSharePct\%), managed by \ExtTopTenDistinctFirms{} distinct firms because Lightspeed manages three of the ten vehicles (\$\ExtLightspeedSumBn bn combined). Within-vintage validation against four additional 2025 NVCA moments---the reported \$26.00m median and three overlapping cumulative capital-by-size brackets ($\ge \$250\text{m}: 69.55\%$; $\ge \$500\text{m}: 52.24\%$; $\ge \$1\text{bn}: 34.48\%$; Table~\ref{tab:dist_robust}, Panel~A)---shows that the lognormal specification fits every moment more closely (\$\ExtLognormalMedianM m median vs.\ \$\ExtParetoMedianM m under aggregate mean, and \$\ExtLognormalMedianPubM m vs.\ \$\ExtParetoMedianPubM m under NVCA's \$127.40m mean across $526$ size-disclosed funds), whereas a global Pareto implies $k_{\min} = \$\ExtParetoKMinM\text{m} > \$26.00\text{m}$ (while local upper-tail bracket slopes of \ExtBucketAlphaLow{} and \ExtBucketAlphaHigh{} motivate composite body-plus-tail specifications; note Appendix~B's $\hat{\alpha}_{\mathrm{Lorenz}}$ uses the full-population Pareto Lorenz curve). Extending this comparison retrospectively across ten earlier observed NVCA vintages (2015--2024, holding 2025 shape parameters fixed and rescaling each year's observed mean without using synthetic concentration benchmarks) confirms that lognormal outperforms global Pareto in \ExtHistLNWinsTotal{} of $40$ historical comparisons, reducing median MAE by \ExtHistMedRedPct\% (\$\ExtHistParMedMAE m to \$\ExtHistLNMedMAE m) and capital-share MAE by \ExtHistCapRedPct\% (\ExtHistParCapMAE~pp to \ExtHistLNCapMAE~pp). Under lognormal eligibility (Table~\ref{tab:dist_robust}, Panel~B, where $n(F^*)=1/\rho$ attains $1/(2-\rho)=\ExtCeilShareAtFStarPct\%$ of the $1/\rho$ ceiling), Proposition~3's effective-judgment decline survives with important level and normalization qualifications: at unrestricted $\kappa = 1.00$, reference-anchored lognormal actually yields slightly higher effective judgments at \$1bn (\ExtLNNeffOneBnFull{}) and a higher threshold (\$\ExtFStarLNFullM m) than the baseline Pareto curve because lognormal thinning starts flatter near \$100m before steepening in the upper tail ($\alpha_{\mathrm{loc}}(\$2\text{bn}) = \ExtLNAlphaLocTwoBn$ at $\kappa = 0.50$). Tightening check limits to $\kappa \in \{0.50, 0.25\}$ lowers $F^*_{\mathrm{LN}}$ to \$\ExtFStarLNHalfM m and \$\ExtFStarLNQuarterM m under fixed-$n_{\mathrm{ref}}$ normalization---which implicitly expands the underlying fund population from \ExtLNImpPopFull{} to \ExtLNImpPopHalf{} and \ExtLNImpPopQuarter{} funds---and lowers $F^*_{\mathrm{LN}}$ much more sharply to \$\ExtFStarLNPopHalfM m and \$\ExtFStarLNPopQuarterM m (a \ExtFStarLNPopRedPct\% drop at $\kappa=0.25$, or \$\ExtFStarLNYBQuarterM m at $N_{\mathrm{pop}}=585$) when holding the underlying population fixed at $N_{\mathrm{pop}}=\ExtLNImpPopFull$, while producing a \ExtLNZeroTwoBnQuarterPct\% modeled probability of zero eligible solo allocators at \$2bn ($\kappa=0.25$ fixed-$n_{\mathrm{ref}}$, unconditional Poisson $\mathbb{E}[n_{\mathrm{eff}}(N)] = \ExtLNPoisTwoBnQuarter$). Under active constant $\alpha = \ActiveAlphaLabel$, the 2025 and 2021 ($N=1{,}621$) shares sit at the \ExtPredPctTwentyFive{}th and \ExtPredPctTwentyOne{}th simulated percentiles, and the mixed-unit 2026-Q1 ratio ($\tilde{\alpha}_{\mathrm{FS}} = \ExtAlphaFSQOne \le 1$) remains excluded from structural calibration.
 \item \emph{Threshold uncertainty, check-size limits, syndication, and stochastic headcount:} Closed-fund sizes also exceed single-experiment check capacity: among the ten largest 2025 vehicles, capping a single \$1bn experiment at $10\%, 20\%, 25\%, 50\%$, or $100\%$ of fund size leaves $0, 0, 1, 5$, or $10$ eligible vehicles ($0, 0, 1, 4$, or $8$ distinct firms). Combined with unobserved investment-committee overlap and pre-investment error correlation $\rho$, $F^* = \$\FStarBaseM\text{m}$ should be interpreted strictly as a conditional theoretical benchmark: within Table~\ref{tab:tableBI}'s $\ExtFStarGridRatio\times$ parameter grid (\$\FStarMinM m to \$\FStarMaxM m), switching even between the two 2025 $\alpha$ estimators shifts $F^*$ between \$\ExtFStarLorenzTwentyFiveM m ($\hat{\alpha}_{\mathrm{Lorenz}}$) and \$\ExtFStarFSTwentyFiveM m ($\tilde{\alpha}_{\mathrm{FS}}$, \ExtSSISideClause), while independent $c = \ActiveCSynd$-member syndication ($\gamma = \ActiveGammaSynd$) scales the interior threshold to \$\ExtFStarSyndBn bn when correlation is unchanged. Conversely, if realized allocator availability follows $N \sim \mathrm{Poisson}(n(F))$, Jensen's inequality on concave $n_{\mathrm{eff}}(N)$ reduces unconditional expected effective judgments from \ExtPoisPluginOneBn{} to \ExtPoisNeffOneBn{} at \$1bn and from \ExtPoisPluginTwoBn{} to \ExtPoisNeffTwoBn{} at \$2bn (with a \ExtPoisZeroTwoBnPct\% probability of $N=0$ solo allocators at \$2bn; conditioning on feasibility $N \ge 1$ yields $\mathbb{E}[n_{\mathrm{eff}}(N)\mid N\ge 1] = \ExtPoisCondOneBn$ at \$1bn and $\ExtPoisCondTwoBn$ at \$2bn).
 \item \emph{Transaction quarantine, SEC Form~D timing, sample sensitivity, and experiment cost $F$:} Auditing the \ExtDealsCount{}-record pre-commercial ledger separates \ExtSingleDealsCount{} verified single-round financings (median \$\ExtAllSingleMedianM m) from \ExtQuarantinedDealsCount{} quarantined combined/cumulative announcements (Poolside's \$126m two-tranche seed and World Labs' \$230m two-round stealth total), while enforcing calendar-date and chronological consistency across press announcements, SEC Form~D first-sale filings, and prior technical disclosures (including Essential~AI's October~30, 2023 Form~D first sale of \$36.50m sold out of \$51.50m offered alongside December~2023's reported \$56.5m Series~A, Magic's February~12, 2024 Form~D first sale of \$117.33m and March~29, 2024 Form~D first sale of \$320.75m, and Sakana~AI's March~19, 2024 evolutionary model-merging arXiv submission). Among the \ExtSingleDealsCount{} verified single rounds, a four-level technical-evidence classification distinguishes \ExtDealsPreTechCount{} strict no-prior-disclosure rounds across \ExtStrictPreTechCos{} companies (median \$\ExtStrictPreTechMedianM m; \$\ExtPricedPreTechMedianM m across \ExtPricedPreTechCount{} priced-equity rounds, and \$\ExtExTwoBnMedianM m when excluding the two \$2bn issuers, with only \ExtFirstPerFirmAboveFStar{} of \ExtFirstPerFirmCount{} companies exceeding baseline $F^*$ on its first listed round), \ExtPartnerTestDealsCount{} \ExtPartnerTestNoun{} with reported partner testing (Poolside Series~B), \ExtModelAnnDealsCount{} \ExtModelAnnNoun{} preceded by a public trained-model announcement (Magic's February~2024 and March/August~2024 rounds, both preceded by June~2023 LTM-1 prior to initial commitment), and \ExtPublicDemoDealsCount{} \ExtPublicDemoNoun{} closing after public technical papers or demos \citep[consistent with early team screening in][noting that single-firm early-stage evidence does not identify mega-round selection efficiency or rejected counterfactuals]{GompersEtAl2020,JangKaplan2025}. Finally, cash proceeds from a financing round bound first-experiment spending from that round only under the maintained assumption that the round self-finances the complete experiment: multi-year payroll and follow-on runs push proceeds above $F$, whereas prior capital, compute subsidies, noncash contributions, and investment-linked cloud commitments \citep{FTC2025} can allow total economic experiment cost to exceed a single round's cash proceeds.
 \item \emph{Conditional status of Propositions~D1--D4:} The quantitative outputs in Propositions~D1--D4 (including $\tau^* = \ExtTauFiftyRZero\text{ mos}$, $\rho^* = \ExtSpawnRhoStar$, and \$\ExtOptSelectOneBn m + \$\ExtOptPutOneBn m staged real-option value) are conditional theoretical simulations whose structural hazards and volatilities await deal-level empirical estimation.

@@ -1,32 +1,38 @@
 \begin{table}[!htbp]
 \centering
-\caption{2025 NVCA Four-Moment Fit and Lognormal Eligibility Robustness}
+\caption{NVCA Distributional Validation (2015--2025) and Lognormal Eligibility Robustness}
 \label{tab:dist_robust}
-{\footnotesize\setlength{\tabcolsep}{4.5pt}
+{\footnotesize\setlength{\tabcolsep}{3.8pt}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccc@{}}
 \toprule
-\multicolumn{4}{@{}l}{\emph{Panel A: Out-of-Sample 2025 NVCA Empirical Moments (Fitted to Mean and Top-Ten Share $S_{10}=32.9\%$)}} \\
+\multicolumn{4}{@{}l}{\emph{Panel A: Within-Vintage 2025 NVCA Moments ($S_{10}=32.9\%$) and 2015--2024 Historical Validation (10 Vintages)}} \\
 \midrule
-2025 NVCA Empirical Moment & Observed & Global Pareto & Lognormal \\
+NVCA Yearbook Empirical Moment / Validation Metric & Observed & Global Pareto & Lognormal \\
 \midrule
-Median fund size (\$m; Pareto $k_{\min} = \$31.29\text{m}$) & \$26.00m & \$51.78m (\$57.60m$^\ddagger$) & \$28.16m (\$31.32m$^\ddagger$) \\
-Capital share in funds $\ge \$250\text{m}$ (\$46.6bn / \$67.0bn) & 69.55\% & 45.79\% & 64.49\% \\
-Capital share in funds $\ge \$500\text{m}$ (\$35.0bn / \$67.0bn) & 52.24\% & 35.28\% & 48.32\% \\
-Capital share in funds $\ge \$1\text{bn}$ (\$23.1bn / \$67.0bn) & 34.48\% & 27.19\% & 32.42\% \\
+2025 median fund size (\$m; Pareto $k_{\min} = \$31.29\text{m}$) & \$26.00m & \$51.78m (\$57.60m$^\ddagger$) & \$28.16m (\$31.32m$^\ddagger$) \\
+2025 capital share in funds $\ge \$250\text{m}$ (\$46.6bn / \$67.0bn) & 69.55\% & 45.79\% & 64.49\% \\
+2025 capital share in funds $\ge \$500\text{m}$ (\$35.0bn / \$67.0bn) & 52.24\% & 35.28\% & 48.32\% \\
+2025 capital share in funds $\ge \$1\text{bn}$ (\$23.1bn / \$67.0bn) & 34.48\% & 27.19\% & 32.42\% \\
+\midrule
+2015--2024 median fund-size MAE (closer vintages, $10$ yrs) & 10 vintages & \$15.96m (2/10) & \$4.20m (8/10) \\
+2015--2024 capital-bracket MAE (closer brackets, $30$ cells) & 30 cells & 17.39~pp (3/30) & 7.55~pp (27/30) \\
 \bottomrule
 \end{tabular*}
 \vspace{4pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccc@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrccccc@{}}
 \toprule
-\multicolumn{6}{@{}l}{\emph{Panel B: Allocator Count $n(F)$ / Effective Judgments $n_{\mathrm{eff}}(F)$ ($n_{\mathrm{ref}}=100, \rho=0.20$) and Critical $F^*$}} \\
+\multicolumn{7}{@{}l}{\emph{Panel B: Eligibility $n(F)/n_{\mathrm{eff}}(F)$, Zero-Investor Risk $\Pr(N=0)$, and Critical $F^*$ ($n_{\mathrm{ref}}=100, \rho=0.20$) }} \\
 \midrule
-Eligibility Specification & \$100m & \$300m & \$1bn & \$2bn & Critical $F^*$ \\
+Eligibility Specification & $N_{\mathrm{pop}}$ & \$100m & \$300m & \$1bn & \$2bn ($\Pr(N=0)$) & Critical $F^*$ \\
 \midrule
-Active Pareto ($\alpha = 1.25$) & 100.0 / 4.81 & 25.3 / 4.32 & 5.6 / 2.92 & 2.4 / 1.86 & \$1,099m \\
-Lognormal ($\kappa = 1.00$, $K \ge F$) & 100.0 / 4.81 & 35.1 / 4.49 & 7.4 / 3.24 & 2.4 / 1.89 & \$1,288m \\
-Lognormal ($\kappa = 0.50$, $K \ge 2F$) & 100.0 / 4.81 & 28.0 / 4.38 & 4.5 / 2.65 & 1.3 / 1.21 & \$942m \\
-Lognormal ($\kappa = 0.25$, $K \ge 4F$) & 100.0 / 4.81 & 22.2 / 4.24 & 2.7 / 2.03 & 0.7 / 1.00$^\S$ & \$725m \\
+Active Pareto ($\alpha = 1.25$) & --- & 100.0/4.81 & 25.3/4.32 & 5.6/2.92 & 2.4/1.86 (9.4\%) & \$1,099m \\
+LN fixed-$n_{\mathrm{ref}}$ ($\kappa = 1.00$) & 445 & 100.0/4.81 & 35.1/4.49 & 7.4/3.24 & 2.4/1.89 (8.8\%) & \$1,288m \\
+LN fixed-$n_{\mathrm{ref}}$ ($\kappa = 0.50$) & 827 & 100.0/4.81 & 28.0/4.38 & 4.5/2.65 & 1.3/1.21 (27.9\%) & \$942m \\
+LN fixed-$n_{\mathrm{ref}}$ ($\kappa = 0.25$) & 1,767 & 100.0/4.81 & 22.2/4.24 & 2.7/2.03 & 0.7/1.00$^\S$ (51.8\%) & \$725m \\
+\midrule
+LN fixed-$N_{\mathrm{pop}}$ ($\kappa = 0.50$) & 445 & 53.8/4.65 & 15.1/3.95 & 2.4/1.89 & 0.7/1.00$^\S$ (50.3\%) & \$644m \\
+LN fixed-$N_{\mathrm{pop}}$ ($\kappa = 0.25$) & 445 & 25.2/4.31 & 5.6/2.91 & 0.7/1.00$^\S$ & 0.2/1.00$^\S$ (84.7\%) & \$322m \\
 \bottomrule
 \end{tabular*}}
-\tabnotes{Panel~A fits global Pareto ($\hat{\alpha}_{\mathrm{Lorenz}}=1.38$) and lognormal ($\sigma_{\ln}=1.68$) distributions to the 2025 NVCA aggregate mean (\$114.53m) and top-ten share ($32.9\%$ across $N=585$ funds; $^\ddagger$parentheses use NVCA's \$127.40m disclosed-sample mean) and evaluates three unfitted 2026 NVCA Yearbook capital-by-size brackets (mean absolute bracket error 3.68~pp under lognormal vs.\ 16.00~pp under global Pareto). Panel~B anchors lognormal eligibility at $n_{\mathrm{LN}}(\$100\text{m}; \kappa) = n_{\mathrm{ref}}$ under maximum single-deal allocation $F \le \kappa K$ and solves the distribution-free Proposition~3 threshold $n_{\mathrm{LN}}(F^*_{\mathrm{LN}}; \kappa)\rho = 1$. $^\S$Where raw expected headcount satisfies $n(F) < 1$, reported $n_{\mathrm{eff}}$ applies the $n \ge 1$ single-allocator floor.}
+\tabnotes{Panel~A evaluates within-vintage 2025 NVCA moments ($N=585$, aggregate mean \$114.53m; $^\ddagger$parentheses use NVCA's \$127.40m mean across $526$ size-disclosed funds; note the three cumulative brackets overlap) and retrospective 2015--2024 historical moments across $10$ observed NVCA Yearbook vintages holding 2025 shape parameters fixed ($\hat{\alpha}_{\mathrm{Lorenz}}=1.38, \sigma_{\ln}=1.68$; lognormal is closer in 35 of 40 historical comparisons). Panel~B compares fixed-reference normalization $n_{\mathrm{LN}}(\$100\text{m};\kappa)=n_{\mathrm{ref}}$ (whose implied population $N_{\mathrm{pop}}=n_{\mathrm{ref}}/\overline{\Phi}(z_{\mathrm{ref}})$ expands as $\kappa$ tightens) against holding $N_{\mathrm{pop}}=445$ fixed at the $\kappa=1$ pool (at $N_{\mathrm{pop}}=585$, $F^*_{\mathrm{LN}}$ equals \$1,529m, \$765m, \$382m across $\kappa \in \{1.00, 0.50, 0.25\}$). At $F^*$ ($n(F^*)=1/\rho$), $n_{\mathrm{eff}}(F^*) = [\rho(2-\rho)]^{-1}$ attains $1/(2-\rho) = 55.6\%$ of the $1/\rho$ ceiling (\texttt{N/A} denotes no positive threshold crossing when $N_{\mathrm{pop}}\rho \le 1$). $^\S$When $n(F) < 1$, floored $n_{\mathrm{eff}}=1.00$ has zero local elasticity (at $\$2\text{bn}, \kappa=0.25$ fixed-$n_{\mathrm{ref}}$, $n_{\mathrm{LN}}=0.66$, $\Pr(N=0)=51.8\%$, and unconditional Poisson $\mathbb{E}[n_{\mathrm{eff}}(N)]=0.59$).}
 \end{table}
