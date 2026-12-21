@@ -124,7 +124,7 @@ def build_pipeline_process_flow_svg() -> str:
         f'<text x="28" y="30" font-family="{FONT_SERIF}" font-size="17.5" font-weight="700" fill="#0f172a">'
         'End-to-End 7-Stage Execution Pipeline (main.py)</text>',
         f'<text x="28" y="52" font-family="{FONT_SANS}" font-size="11.5" fill="#475569">'
-        'Clean-room rebuild from SymPy proofs, quadrature, networks &amp; empirical bootstraps to compiled 35-page PDF and interactive HTML simulator</text>',
+        'Clean-room rebuild from SymPy proofs, quadrature, networks &amp; empirical bootstraps to compiled 38-page PDF and interactive HTML simulator</text>',
     ]
 
     # Legend pills cleanly aligned top-right (starting around x=520..1074, zero overlap with title ending at x~445)
@@ -150,7 +150,7 @@ def build_pipeline_process_flow_svg() -> str:
     p.append(_card(
         34, 98, 318, 80, "#0f172a", "#f8fafc",
         "ENTRY POINT", "python3 main.py  (or run_all.py)",
-        ["Modes: --mode replicate | --mode scenario", "Single-command 7-stage master pipeline (~70s)"],
+        ["Modes: --mode replicate | --mode scenario", "Single-command 7-stage master pipeline & SHA-256 stamp"],
         title_mono=True,
     ))
     p.append(_card(
@@ -213,19 +213,19 @@ def build_pipeline_process_flow_svg() -> str:
     p.append(_card(
         34, 486, 350, 96, "#D55E00", "#fff7ed",
         "STAGE 6 · LATEX/BIBTEX & HTML COMPILER", "script4_generate_pdf.py",
-        ["Emits generated_macros.tex, 12 booktabs tables & 53-ref .bib", "Runs 4-pass pdflatex + bibtex & injects live HTML JSON"],
+        ["Emits generated_macros.tex, 12 table_*.tex & 56-ref .bib", "Runs 4-pass pdflatex + bibtex & injects live HTML JSON"],
         title_mono=True,
     ))
     p.append(_card(
         424, 486, 306, 96, "#be123c", "#fff1f2",
         "FINAL PAPER REPORT", "Kingmaking_Replication_Report.pdf",
-        ["35-page journal-formatted PDF (0 TeX/BibTeX warnings)", "Embeds vector Figures 1-9 & all 12 auto-built tables"],
+        ["38-page journal-formatted PDF (0 TeX/BibTeX warnings)", "Embeds vector Figures 1-9 & all 13 auto-built tables"],
         title_mono=True,
     ))
     p.append(_card(
         760, 486, 306, 96, "#0369a1", "#e0f2fe",
         "INTERACTIVE SIMULATOR", "kingmaking_simulator.html",
-        ["Pure-white browser simulator (runs offline via file://)", "All 17 interactive SVG charts, 8 scenarios & 12 tables"],
+        ["Pure-white browser simulator (runs offline via file://)", "All 17 interactive SVG charts, 8 scenarios & 14 tables"],
         title_mono=True,
     ))
 
@@ -342,11 +342,11 @@ def build_architecture_tiers_svg() -> str:
         ("kingmaking/extensions.py", "Auctions, Race, Spawn, Put", "#9333ea"),
     ]
     row_b = [
-        ("kingmaking/empirical.py", "Deal Audit & FS Pareto CIs", "#059669"),
+        ("kingmaking/empirical.py", "Guards, Tail Models & DVI", "#059669"),
         ("kingmaking/plotting.py", "STIX Math & Type-42 PDF", "#0369a1"),
-        ("kingmaking/bibtex_db.py", "52-Entry BibTeX Builder", "#b45309"),
-        ("simulator_template.html", "17-Chart / 11-Table UI", "#D55E00"),
-        ("data/*.csv", "17 AI Records & 12 Vintages", "#15803d"),
+        ("kingmaking/bibtex_db.py", "56-Entry BibTeX Builder", "#b45309"),
+        ("simulator_template.html", "17-Chart / 14-Table UI", "#D55E00"),
+        ("data/*.csv", "17 AI Records & 4 NVCA CSVs", "#15803d"),
     ]
     for idx, (nm, desc, col) in enumerate(row_a):
         cx = 40 + idx * 206
@@ -419,12 +419,12 @@ def build_code_to_pdf_sequence_svg() -> str:
 
         (5, 104, 816, 342, "vermilion", "Trigger Stage 6 automated code-to-PDF & HTML simulator build", False),
         (6, 638, 816, 376, "amber", "Load verified computational, symbolic, Shapley & empirical JSON", True),
-        (7, 816, 816, 412, "vermilion", "Emit generated_macros.tex, 11 booktabs tables & 53-entry references.bib", False),
+        (7, 816, 816, 412, "vermilion", "Emit generated_macros.tex, 12 table_*.tex (13 tables) & 56-entry references.bib", False),
         (8, 816, 816, 448, "vermilion", "Inject compact JSON manifest -> outputs/kingmaking_simulator.html", False),
 
         (9, 816, 994, 520, "emerald", "Pass 1: pdflatex (.aux)  ->  Pass 2: bibtex (compile .bib -> .bbl)", False),
         (10, 816, 994, 558, "emerald", "Passes 3 & 4: pdflatex x2  (resolve citations, equations & refs)", False),
-        (11, 994, 104, 598, "emerald", "Deliver 35-page Kingmaking_Replication_Report.pdf -> Stage 7 PyMuPDF audit", True),
+        (11, 994, 104, 598, "emerald", "Deliver 38-page Kingmaking_Replication_Report.pdf -> Stage 7 PyMuPDF audit", True),
     ]
 
     for num, x1, x2, y, col_key, lbl, dashed in msgs:
