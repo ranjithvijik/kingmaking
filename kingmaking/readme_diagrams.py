@@ -124,7 +124,7 @@ def build_pipeline_process_flow_svg() -> str:
         f'<text x="28" y="30" font-family="{FONT_SERIF}" font-size="17.5" font-weight="700" fill="#0f172a">'
         'End-to-End 7-Stage Execution Pipeline (main.py)</text>',
         f'<text x="28" y="52" font-family="{FONT_SANS}" font-size="11.5" fill="#475569">'
-        'Clean-room rebuild from SymPy proofs, quadrature, networks &amp; empirical bootstraps to compiled 33-page PDF and interactive HTML simulator</text>',
+        'Clean-room rebuild from SymPy proofs, quadrature, networks &amp; empirical bootstraps to compiled 35-page PDF and interactive HTML simulator</text>',
     ]
 
     # Legend pills cleanly aligned top-right (starting around x=520..1074, zero overlap with title ending at x~445)
@@ -213,19 +213,19 @@ def build_pipeline_process_flow_svg() -> str:
     p.append(_card(
         34, 486, 350, 96, "#D55E00", "#fff7ed",
         "STAGE 6 · LATEX/BIBTEX & HTML COMPILER", "script4_generate_pdf.py",
-        ["Emits generated_macros.tex, 11 booktabs tables & 52-ref .bib", "Runs 4-pass pdflatex + bibtex & injects live HTML JSON"],
+        ["Emits generated_macros.tex, 12 booktabs tables & 53-ref .bib", "Runs 4-pass pdflatex + bibtex & injects live HTML JSON"],
         title_mono=True,
     ))
     p.append(_card(
         424, 486, 306, 96, "#be123c", "#fff1f2",
         "FINAL PAPER REPORT", "Kingmaking_Replication_Report.pdf",
-        ["33-page journal-formatted PDF (0 TeX/BibTeX warnings)", "Embeds vector Figures 1-9 & all 11 auto-built tables"],
+        ["35-page journal-formatted PDF (0 TeX/BibTeX warnings)", "Embeds vector Figures 1-9 & all 12 auto-built tables"],
         title_mono=True,
     ))
     p.append(_card(
         760, 486, 306, 96, "#0369a1", "#e0f2fe",
         "INTERACTIVE SIMULATOR", "kingmaking_simulator.html",
-        ["Pure-white browser simulator (runs offline via file://)", "All 17 interactive SVG charts, 8 scenarios & 11 tables"],
+        ["Pure-white browser simulator (runs offline via file://)", "All 17 interactive SVG charts, 8 scenarios & 12 tables"],
         title_mono=True,
     ))
 
@@ -234,7 +234,7 @@ def build_pipeline_process_flow_svg() -> str:
         130, 626, 840, 94, "#008B65", "#ecfdf5",
         "STAGE 7 · AUTOMATED VERIFICATION & FRESHNESS AUDIT", "test_replication.py  +  verify_final_artifacts()",
         [
-            "19 unittest suites: SymPy proofs, AST zero-assert check, 2,500 property draws, forced Shapley & finite-sample CIs",
+            "20 unittest suites: SymPy proofs, AST zero-assert check, 2,500 property draws, forced Shapley & finite-sample CIs",
             "Inspects compiled PDF via PyMuPDF (zero '??' citations, Eqs. 1-20, Figs. 1-9) & verifies PDF+PNG freshness",
         ],
         title_mono=True,
@@ -296,7 +296,7 @@ def build_architecture_tiers_svg() -> str:
         "Backward-compatible CLI alias forwarding to main.py",
     ], title_mono=True))
     p.append(_card(748, 100, 312, 70, "#008B65", "#ffffff", "", "test_replication.py", [
-        "19 unittest suites + python -O & property grid",
+        "20 unittest suites + python -O & property grid",
     ], title_mono=True))
     p.append(_poly_arrow([(394, 135), (353, 135)], "#4338ca"))
 
@@ -424,7 +424,7 @@ def build_code_to_pdf_sequence_svg() -> str:
 
         (9, 816, 994, 520, "emerald", "Pass 1: pdflatex (.aux)  ->  Pass 2: bibtex (compile .bib -> .bbl)", False),
         (10, 816, 994, 558, "emerald", "Passes 3 & 4: pdflatex x2  (resolve citations, equations & refs)", False),
-        (11, 994, 104, 598, "emerald", "Deliver 33-page Kingmaking_Replication_Report.pdf -> Stage 7 PyMuPDF audit", True),
+        (11, 994, 104, 598, "emerald", "Deliver 35-page Kingmaking_Replication_Report.pdf -> Stage 7 PyMuPDF audit", True),
     ]
 
     for num, x1, x2, y, col_key, lbl, dashed in msgs:

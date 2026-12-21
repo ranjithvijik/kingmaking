@@ -28,6 +28,8 @@ Statistical design principles:
 
 from __future__ import annotations
 
+import calendar
+import datetime
 import math
 import os
 import re
@@ -55,9 +57,42 @@ NVCA_BENCHMARKS_CSV_PATH = os.path.join(DATA_DIR, "nvca_synthetic_benchmarks.csv
 NVCA_CSV_PATH = NVCA_OBSERVED_CSV_PATH
 
 _ISO_YEAR_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
-_ISO_FULL_DATE_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
+_ISO_FULL_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DNS_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 _DNS_TLD_RE = re.compile(r"^[A-Za-z]{2,63}$")
+
+
+def _parse_iso_calendar_date(val: object) -> datetime.date | None:
+    """Strictly parses a 10-character ISO YYYY-MM-DD calendar date (rejecting impossible dates like 2024-02-31)."""
+    if not isinstance(val, str) or not _ISO_FULL_DATE_RE.match(val):
+        return None
+    try:
+        dt = datetime.date.fromisoformat(val)
+    except ValueError:
+        return None
+    if not (1990 <= dt.year <= 2100):
+        return None
+    return dt
+
+
+def _parse_iso_year_month_end(val: object) -> datetime.date | None:
+    """Strictly parses ISO YYYY-MM and returns the last calendar day of that month."""
+    if not isinstance(val, str) or not _ISO_YEAR_MONTH_RE.match(val):
+        return None
+    yr_s, mo_s = val.split("-")
+    yr, mo = int(yr_s), int(mo_s)
+    if not (1990 <= yr <= 2100):
+        return None
+    last_day = calendar.monthrange(yr, mo)[1]
+    return datetime.date(yr, mo, last_day)
+
+
+def _is_sec_edgar_https_url(val: object) -> bool:
+    """Validates that an SEC filing URL is a well-formed https:// URL hosted on sec.gov."""
+    if not _is_valid_https_source_url(val):
+        return False
+    host = (urlsplit(str(val)).hostname or "").lower()
+    return host == "sec.gov" or host.endswith(".sec.gov")
 
 
 def _is_valid_https_source_url(val: object) -> bool:
@@ -166,9 +201,9 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
         "deal_id column in frontier_ai_rounds.csv must contain non-null, strictly positive, unique exact integers.",
     )
 
-    # 2. ISO YYYY-MM date & mandatory date_precision validation
-    dates_ok = df["date"].notna() & df["date"].astype(str).map(lambda s: bool(_ISO_YEAR_MONTH_RE.match(s)))
-    require(bool(dates_ok.all()), "Every deal date must match ISO YYYY-MM format.")
+    # 2. ISO YYYY-MM calendar month & mandatory date_precision validation
+    dates_ok = df["date"].notna() & df["date"].map(lambda v: _parse_iso_year_month_end(str(v)) is not None)
+    require(bool(dates_ok.all()), "Every deal date must match a valid ISO YYYY-MM calendar month.")
     allowed_date_prec = {"close_month", "announcement_month"}
     require(
         int(df["date_precision"].isna().sum()) == 0
@@ -251,32 +286,88 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
             "Disclosed post-money valuations must be finite and >= round amount raised.",
         )
 
-    # 5. Structurally validated https:// source URL & optional SEC Form D / technical-evidence provenance fields
+    # 5. Structurally validated https:// source URL, calendar-date parsing, cross-field provenance & chronology
     urls_valid = df["source_url"].notna() & df["source_url"].map(_is_valid_https_source_url)
     require(
         int(null_counts["source_url"]) == 0 and bool(urls_valid.all()),
         "Every deal in frontier_ai_rounds.csv must carry a well-formed https:// source_url with a valid domain host.",
     )
-    for opt_date_col in ("sec_first_sale_date", "prior_technical_disclosure_date"):
-        present_dates = df[opt_date_col].dropna().astype(str)
-        if len(present_dates) > 0:
-            require(
-                bool(present_dates.map(lambda s: bool(_ISO_FULL_DATE_RE.match(s))).all()),
-                f"Non-null values in '{opt_date_col}' must match ISO YYYY-MM-DD format.",
-            )
-    for opt_url_col in ("sec_filing_url", "prior_technical_evidence_url"):
-        present_urls = df[opt_url_col].dropna()
-        if len(present_urls) > 0:
-            require(
-                bool(present_urls.map(_is_valid_https_source_url).all()),
-                f"Non-null values in '{opt_url_col}' must be well-formed https:// URLs.",
-            )
     sec_sold_present = df["sec_form_d_sold_usd_millions"].dropna().to_numpy(dtype=float)
     if sec_sold_present.size > 0:
         require(
             bool(np.all(np.isfinite(sec_sold_present)) and np.all(sec_sold_present > 0.0)),
             "Non-null values in 'sec_form_d_sold_usd_millions' must be finite and > 0.",
         )
+
+    for row_idx, row in df.iterrows():
+        deal_tag = f"deal_id={row['deal_id']} ({row['company']})"
+        round_month_end = _parse_iso_year_month_end(str(row["date"]))
+        require(round_month_end is not None, f"Invalid ISO YYYY-MM date on {deal_tag}: {row['date']!r}.")
+
+        raw_sec_dt = None if pd.isna(row["sec_first_sale_date"]) else str(row["sec_first_sale_date"]).strip()
+        raw_sec_url = None if pd.isna(row["sec_filing_url"]) else str(row["sec_filing_url"]).strip()
+        has_sec_dt = bool(raw_sec_dt)
+        has_sec_url = bool(raw_sec_url)
+        has_sec_amt = bool(pd.notna(row["sec_form_d_sold_usd_millions"]))
+
+        if has_sec_dt or has_sec_url or has_sec_amt:
+            require(
+                has_sec_dt and has_sec_url,
+                f"SEC provenance incomplete on {deal_tag}: sec_first_sale_date and sec_filing_url must both be present whenever any SEC Form D field is populated.",
+            )
+            require(
+                _is_sec_edgar_https_url(raw_sec_url),
+                f"sec_filing_url on {deal_tag} must be a valid https:// URL hosted on sec.gov, got {raw_sec_url!r}.",
+            )
+            sec_dt = _parse_iso_calendar_date(raw_sec_dt)
+            require(
+                sec_dt is not None,
+                f"Invalid calendar date in sec_first_sale_date on {deal_tag}: {raw_sec_dt!r}.",
+            )
+            require(
+                sec_dt <= round_month_end,
+                f"Chronology violation on {deal_tag}: sec_first_sale_date ({sec_dt}) occurs after recorded round month ({row['date']}).",
+            )
+        else:
+            sec_dt = None
+
+        raw_tech_dt = (
+            None if pd.isna(row["prior_technical_disclosure_date"]) else str(row["prior_technical_disclosure_date"]).strip()
+        )
+        raw_tech_url = (
+            None if pd.isna(row["prior_technical_evidence_url"]) else str(row["prior_technical_evidence_url"]).strip()
+        )
+        has_tech_dt = bool(raw_tech_dt)
+        has_tech_url = bool(raw_tech_url)
+        is_pre_tech = bool(row["pre_technical_evidence"])
+
+        require(
+            has_tech_dt == has_tech_url,
+            f"Technical-evidence provenance mismatch on {deal_tag}: prior_technical_disclosure_date and prior_technical_evidence_url must either both be present or both be empty.",
+        )
+        require(
+            (not is_pre_tech) == has_tech_dt,
+            f"Technical-evidence classification mismatch on {deal_tag}: pre_technical_evidence={is_pre_tech} conflicts with presence of prior_technical_disclosure_date ({raw_tech_dt!r}).",
+        )
+        if has_tech_dt:
+            tech_dt = _parse_iso_calendar_date(raw_tech_dt)
+            require(
+                tech_dt is not None,
+                f"Invalid calendar date in prior_technical_disclosure_date on {deal_tag}: {raw_tech_dt!r}.",
+            )
+            require(
+                _is_valid_https_source_url(raw_tech_url),
+                f"Invalid https:// URL in prior_technical_evidence_url on {deal_tag}: {raw_tech_url!r}.",
+            )
+            require(
+                tech_dt <= round_month_end,
+                f"Chronology violation on {deal_tag}: prior_technical_disclosure_date ({tech_dt}) occurs after recorded round month ({row['date']}).",
+            )
+            if sec_dt is not None:
+                require(
+                    tech_dt <= sec_dt,
+                    f"Chronology violation on {deal_tag}: prior_technical_disclosure_date ({tech_dt}) must not postdate sec_first_sale_date ({sec_dt}).",
+                )
 
     df["valuation_missing"] = df["valuation_usd_millions"].isna().astype(int)
     df["valuation_to_round_multiple"] = np.where(
@@ -922,6 +1013,102 @@ def estimate_historical_nvca_trajectory(
     return traj_df, sensitivity_and_uncertainty
 
 
+def lognormal_kingmakers_n(
+    F: float | np.ndarray,
+    mu_log_m: float,
+    sigma_log: float,
+    kappa: float = 1.0,
+    n_ref: float = 100.0,
+    F_ref: float = 100.0,
+) -> float | np.ndarray:
+    """
+    Lognormal allocator eligibility count n_LN(F; kappa) anchored at n_LN(F_ref; kappa) = n_ref:
+        n_LN(F; kappa) = n_ref * [1 - Phi((ln(F/kappa) - mu_log_m)/sigma_log)]
+                               / [1 - Phi((ln(F_ref/kappa) - mu_log_m)/sigma_log)]
+    where an experiment of cost F requires fund size K >= F / kappa.
+    """
+    require(
+        math.isfinite(float(mu_log_m))
+        and math.isfinite(float(sigma_log))
+        and float(sigma_log) > 0.0
+        and math.isfinite(float(kappa))
+        and 0.0 < float(kappa) <= 1.0
+        and math.isfinite(float(n_ref))
+        and float(n_ref) > 0.0
+        and math.isfinite(float(F_ref))
+        and float(F_ref) > 0.0,
+        "Invalid parameters in lognormal_kingmakers_n.",
+    )
+    F_arr = np.asarray(F, dtype=float)
+    require(bool(np.all(np.isfinite(F_arr)) and np.all(F_arr > 0.0)), "F must be finite and > 0 in lognormal_kingmakers_n.")
+    sf_ref = float(stats.norm.sf((math.log(float(F_ref) / float(kappa)) - float(mu_log_m)) / float(sigma_log)))
+    require(sf_ref > 0.0, "Reference survival probability under lognormal specification underflowed to 0.")
+    z_F = (np.log(F_arr / float(kappa)) - float(mu_log_m)) / float(sigma_log)
+    out = float(n_ref) * (stats.norm.sf(z_F) / sf_ref)
+    return float(out) if np.ndim(F) == 0 else out
+
+
+def lognormal_local_elasticity_alpha(
+    F: float | np.ndarray,
+    mu_log_m: float,
+    sigma_log: float,
+    kappa: float = 1.0,
+) -> float | np.ndarray:
+    """
+    Local upper-tail thinning elasticity alpha_loc(F; kappa) = -d ln n_LN(F; kappa) / d ln F
+        = phi(z) / [sigma_log * (1 - Phi(z))],   z = (ln(F/kappa) - mu_log_m) / sigma_log.
+    """
+    require(
+        math.isfinite(float(mu_log_m))
+        and math.isfinite(float(sigma_log))
+        and float(sigma_log) > 0.0
+        and math.isfinite(float(kappa))
+        and 0.0 < float(kappa) <= 1.0,
+        "Invalid parameters in lognormal_local_elasticity_alpha.",
+    )
+    F_arr = np.asarray(F, dtype=float)
+    require(bool(np.all(np.isfinite(F_arr)) and np.all(F_arr > 0.0)), "F must be finite and > 0.")
+    z_F = (np.log(F_arr / float(kappa)) - float(mu_log_m)) / float(sigma_log)
+    sf_F = np.maximum(stats.norm.sf(z_F), 1e-300)
+    out = stats.norm.pdf(z_F) / (float(sigma_log) * sf_F)
+    return float(out) if np.ndim(F) == 0 else out
+
+
+def lognormal_threshold_F_star(
+    mu_log_m: float,
+    sigma_log: float,
+    rho: float = 0.20,
+    kappa: float = 1.0,
+    n_ref: float = 100.0,
+    F_ref: float = 100.0,
+) -> float:
+    """
+    Distribution-free Proposition 3 critical threshold F*_LN solving n_LN(F*_LN; kappa) * rho = 1
+    (i.e. n_LN(F*_LN; kappa) = 1 / rho, where effective judgments sit halfway along their decay):
+        F*_LN(kappa) = kappa * exp(mu_log_m + sigma_log * Phi^{-1}(1 - sf_ref / (n_ref * rho))).
+    """
+    require(
+        math.isfinite(float(mu_log_m))
+        and math.isfinite(float(sigma_log))
+        and float(sigma_log) > 0.0
+        and math.isfinite(float(rho))
+        and 0.0 < float(rho) < 1.0
+        and math.isfinite(float(kappa))
+        and 0.0 < float(kappa) <= 1.0
+        and math.isfinite(float(n_ref))
+        and float(n_ref) > 0.0
+        and math.isfinite(float(F_ref))
+        and float(F_ref) > 0.0,
+        "Invalid parameters in lognormal_threshold_F_star.",
+    )
+    sf_ref = float(stats.norm.sf((math.log(float(F_ref) / float(kappa)) - float(mu_log_m)) / float(sigma_log)))
+    target_sf = sf_ref / (float(n_ref) * float(rho))
+    if target_sf >= 1.0:
+        return 0.0
+    z_star = float(stats.norm.isf(target_sf))
+    return float(kappa) * math.exp(float(mu_log_m) + float(sigma_log) * z_star)
+
+
 def run_independent_empirical_diagnostics(
     alpha_baseline: float = 1.25,
     rho: float = 0.20,
@@ -983,8 +1170,17 @@ def run_independent_empirical_diagnostics(
     lightspeed_sum_m = float(
         sum(item["size_usd_m"] for item in nvca_2025_top10_funds if item["firm"] == "Lightspeed Venture Partners")
     )
+    top10_check_capacity_1bn = []
+    for kappa_chk in (0.10, 0.20, 0.25, 0.50, 1.00):
+        elig_items = [it for it in nvca_2025_top10_funds if float(it["size_usd_m"]) * kappa_chk >= 1000.0 - 1e-9]
+        top10_check_capacity_1bn.append({
+            "max_deal_allocation_share_kappa": float(kappa_chk),
+            "required_fund_size_for_1bn_m": float(1000.0 / kappa_chk),
+            "eligible_top10_vehicles": int(len(elig_items)),
+            "eligible_top10_distinct_firms": int(len({it["firm"] for it in elig_items})),
+        })
 
-    # 2. Fitted Full Pareto vs. Lognormal median comparison (under both aggregate mean and published disclosed-sample mean)
+    # 2. Fitted Full Pareto vs. Lognormal 4-moment comparison (median + 3 out-of-sample 2025 NVCA capital brackets)
     nvca_official_median_m = 26.00
     nvca_aggregate_mean_m = total_2025_cap_m / float(total_2025_funds)
     nvca_reported_disclosed_mean_m = 127.40
@@ -999,6 +1195,31 @@ def run_independent_empirical_diagnostics(
     lognormal_sigma = float(stats.norm.ppf(s_2025) - stats.norm.ppf(p_2025))
     lognormal_median_agg_m = float(nvca_aggregate_mean_m * math.exp(-0.5 * (lognormal_sigma ** 2)))
     lognormal_median_pub_m = float(nvca_reported_disclosed_mean_m * math.exp(-0.5 * (lognormal_sigma ** 2)))
+    mu_log_agg = float(math.log(lognormal_median_agg_m))
+    mu_log_pub = float(math.log(lognormal_median_pub_m))
+
+    # Out-of-sample 2025 NVCA Yearbook capital-by-size brackets: [$250m,$500m)=$11.6B, [$500m,$1B)=$11.9B, >=$1B=$23.1B
+    obs_bracket_totals_bn = {250.0: 46.6, 500.0: 35.0, 1000.0: 23.1}
+    bracket_moment_rows = []
+    par_abs_errs_pp = []
+    ln_abs_errs_pp = []
+    for cutoff_m, cap_bn in obs_bracket_totals_bn.items():
+        obs_pct = (cap_bn / (total_2025_cap_m / 1000.0)) * 100.0
+        par_agg_pct = float(((pareto_kmin_agg_m / cutoff_m) ** (alpha_2025_lorenz - 1.0)) * 100.0)
+        par_pub_pct = float(((pareto_kmin_pub_m / cutoff_m) ** (alpha_2025_lorenz - 1.0)) * 100.0)
+        ln_agg_pct = float(stats.norm.cdf((mu_log_agg + lognormal_sigma ** 2 - math.log(cutoff_m)) / lognormal_sigma) * 100.0)
+        ln_pub_pct = float(stats.norm.cdf((mu_log_pub + lognormal_sigma ** 2 - math.log(cutoff_m)) / lognormal_sigma) * 100.0)
+        par_abs_errs_pp.append(abs(par_agg_pct - obs_pct))
+        ln_abs_errs_pp.append(abs(ln_agg_pct - obs_pct))
+        bracket_moment_rows.append({
+            "threshold_usd_m": float(cutoff_m),
+            "observed_capital_usd_bn": float(cap_bn),
+            "observed_share_pct": float(obs_pct),
+            "pareto_pred_share_agg_mean_pct": par_agg_pct,
+            "lognormal_pred_share_agg_mean_pct": ln_agg_pct,
+            "pareto_pred_share_pub_mean_pct": par_pub_pct,
+            "lognormal_pred_share_pub_mean_pct": ln_pub_pct,
+        })
 
     # Descriptive local upper-tail bracket slopes from NVCA 2026 Yearbook p. 16 ($46.6B >= $250m, $35.0B >= $500m, $23.1B >= $1bn)
     alpha_bucket_250_500 = float(1.0 + math.log(46.6 / 35.0) / math.log(2.0))
@@ -1013,6 +1234,8 @@ def run_independent_empirical_diagnostics(
         "full_pareto": {
             "alpha_lorenz": alpha_2025_lorenz,
             "k_min_m": pareto_kmin_agg_m,
+            "k_min_published_mean_basis_m": pareto_kmin_pub_m,
+            "k_min_exceeds_observed_median": bool(pareto_kmin_agg_m > nvca_official_median_m),
             "implied_median_m": pareto_median_agg_m,
             "implied_median_published_mean_basis_m": pareto_median_pub_m,
             "median_rel_error_pct": (pareto_median_agg_m / nvca_official_median_m - 1.0) * 100.0,
@@ -1020,11 +1243,25 @@ def run_independent_empirical_diagnostics(
         },
         "lognormal": {
             "sigma": lognormal_sigma,
-            "mu_log_m": float(math.log(lognormal_median_agg_m)),
+            "mu_log_m": mu_log_agg,
+            "mu_log_published_mean_basis_m": mu_log_pub,
             "implied_median_m": lognormal_median_agg_m,
             "implied_median_published_mean_basis_m": lognormal_median_pub_m,
             "median_rel_error_pct": (lognormal_median_agg_m / nvca_official_median_m - 1.0) * 100.0,
             "median_published_basis_rel_error_pct": (lognormal_median_pub_m / nvca_official_median_m - 1.0) * 100.0,
+        },
+        "four_moment_out_of_sample_comparison": {
+            "capital_brackets": bracket_moment_rows,
+            "pareto_bracket_mae_pp": float(np.mean(par_abs_errs_pp)),
+            "lognormal_bracket_mae_pp": float(np.mean(ln_abs_errs_pp)),
+            "lognormal_dominates_all_four_moments": bool(
+                abs(lognormal_median_agg_m - nvca_official_median_m) < abs(pareto_median_agg_m - nvca_official_median_m)
+                and all(
+                    abs(r["lognormal_pred_share_agg_mean_pct"] - r["observed_share_pct"])
+                    < abs(r["pareto_pred_share_agg_mean_pct"] - r["observed_share_pct"])
+                    for r in bracket_moment_rows
+                )
+            ),
         },
         "upper_tail_bucket_slopes_2025": {
             "is_formal_distribution_fit": False,
@@ -1034,14 +1271,46 @@ def run_independent_empirical_diagnostics(
             "local_alpha_250_to_500m": alpha_bucket_250_500,
             "local_alpha_500_to_1000m": alpha_bucket_500_1000,
             "interpretation": (
-                "Only Full Pareto and Lognormal moments are fitted here: Lognormal fits the $26.0m "
-                "published median substantially better ($28.16m aggregate-mean basis, $31.32m published-mean "
-                "basis) than a global Pareto ($51.78m / $57.60m). The adjacent upper-tail bracket slopes "
-                "(1.41 and 1.60 above $250m) are descriptive tail diagnostics motivating—rather than formally "
-                "estimating—composite body-plus-tail specifications."
+                "Across all four out-of-sample 2025 NVCA moments ($26.0m median and capital shares >= $250m, "
+                ">= $500m, >= $1bn), Lognormal fits substantially closer than a global Pareto (whose implied "
+                "minimum fund size $31.29m exceeds the observed $26.0m median). Replacing global Pareto with "
+                "Lognormal upper-tail eligibility preserves and sharpens Proposition 3's effective-judgment collapse."
             ),
         },
     }
+
+    # 2b. Lognormal eligibility n_LN(F; kappa), effective judgments, local elasticity & critical F*_LN robustness
+    eval_F_points = (100.0, 300.0, 1000.0, 2000.0)
+    lognormal_specs = {}
+    for kappa_val in (1.00, 0.50, 0.25):
+        key_k = f"kappa_{kappa_val:.2f}"
+        fstar_ln_k = lognormal_threshold_F_star(
+            mu_log_agg, lognormal_sigma, rho=rho, kappa=kappa_val, n_ref=n_ref, F_ref=F_ref
+        )
+        by_F = {}
+        for fv in eval_F_points:
+            n_ln_raw = float(
+                lognormal_kingmakers_n(fv, mu_log_agg, lognormal_sigma, kappa=kappa_val, n_ref=n_ref, F_ref=F_ref)
+            )
+            n_ln_floored = max(1.0, n_ln_raw)
+            neff_ln_floored = float(effective_judgments(n_ln_floored, rho))
+            pois_ln = poisson_stochastic_neff(max(1e-12, n_ln_raw), rho)
+            alpha_loc = float(lognormal_local_elasticity_alpha(fv, mu_log_agg, lognormal_sigma, kappa=kappa_val))
+            elast_ln = float(alpha_loc * (1.0 - rho) / (1.0 + (n_ln_floored - 1.0) * rho))
+            by_F[f"${int(fv)}m" if fv < 1000.0 else f"${int(fv // 1000)}bn"] = {
+                "F_millions": float(fv),
+                "n_kingmakers_raw": n_ln_raw,
+                "n_eff_floored_ge1": neff_ln_floored,
+                "n_eff_poisson_expected": float(pois_ln["poisson_expected_neff"]),
+                "local_thinning_alpha": alpha_loc,
+                "abs_elasticity_eps": elast_ln,
+            }
+        lognormal_specs[key_k] = {
+            "kappa": float(kappa_val),
+            "F_star_solo_millions": float(fstar_ln_k),
+            "F_star_syndicate_active_millions": float(c_synd * gamma_synd * fstar_ln_k),
+            "by_round_size": by_F,
+        }
 
     # 3. Active-alpha cross-vintage predictive check derived directly from annual fund rows in nvca_observed_moments.csv
     predictive_checks = {}
@@ -1088,6 +1357,14 @@ def run_independent_empirical_diagnostics(
     )
     fstar_2025_lorenz = float(threshold_F_star(alpha_2025_lorenz, rho, n_ref=n_ref, F_ref=F_ref))
     fstar_2025_fs = float(threshold_F_star(alpha_2025_fs, rho, n_ref=n_ref, F_ref=F_ref))
+    ssi_seed_m = 1000.0
+    ssi_switches = bool((ssi_seed_m >= fstar_2025_lorenz) != (ssi_seed_m >= fstar_2025_fs))
+    if ssi_switches:
+        ssi_2025_regime = "switches_sides"
+    elif fstar_2025_lorenz > ssi_seed_m and fstar_2025_fs > ssi_seed_m:
+        ssi_2025_regime = "both_thresholds_above_ssi_1bn"
+    else:
+        ssi_2025_regime = "both_thresholds_at_or_below_ssi_1bn"
 
     # 54-combination threshold sensitivity grid across (alpha estimator, rho, n_ref, solo vs syndicated capacity)
     grid_54_cases = []
@@ -1120,15 +1397,19 @@ def run_independent_empirical_diagnostics(
             "n_distinct_firms": distinct_firms_in_top10,
             "lightspeed_vehicles_in_top10": 3,
             "lightspeed_combined_usd_m": lightspeed_sum_m,
+            "top10_check_capacity_at_1bn": top10_check_capacity_1bn,
             "funds": nvca_2025_top10_funds,
         },
         "distribution_comparison_2025": distribution_comparison,
+        "lognormal_eligibility_robustness": lognormal_specs,
         "fixed_alpha_predictive_checks": predictive_checks,
         "poisson_stochastic_availability": poisson_by_F,
         "threshold_identification_and_syndication": {
             "F_star_solo_millions": fstar_base,
             "F_star_2025_lorenz_millions": fstar_2025_lorenz,
             "F_star_2025_fs_millions": fstar_2025_fs,
+            "ssi_1bn_2025_estimator_switches_sides": ssi_switches,
+            "ssi_1bn_2025_estimator_regime": ssi_2025_regime,
             "c_syndicate_evaluated": float(c_synd),
             "gamma_syndicate_evaluated": float(gamma_synd),
             "F_star_syndicate_active_millions": fstar_synd,

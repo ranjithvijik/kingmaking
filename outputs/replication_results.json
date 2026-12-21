@@ -1,5 +1,5 @@
 {
-  "run_id": "28c24ae19f91",
+  "run_id": "2e4655056603",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,9 +38,9 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "28c24ae19f91",
+    "run_id": "2e4655056603",
     "config_fingerprint": "9b627e2f73851d60",
-    "git_revision": "9811f025692f",
+    "git_revision": "893170f56806",
     "git_dirty": true,
     "python_version": "3.12.8",
     "packages": {
@@ -52,7 +52,7 @@
       "PyMuPDF": "1.26.4"
     },
     "dataset_sha256": {
-      "frontier_ai_rounds.csv": "e7ab7bf0f7dd2d6912f51faca60521c662d0c18a49e53be8ab95628c86d86da1",
+      "frontier_ai_rounds.csv": "9cb1b7c3945730583001d5743be0abde69eea43a559d79284b092639c289ec5f",
       "nvca_observed_moments.csv": "3be27d4a2ddf75ca3a77d89e05a016af32823bdf114c71c5e82726f65b64cad4",
       "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920"
     },
@@ -4437,8 +4437,8 @@
       "n_overlay_featured": 6,
       "n_pre_technical_evidence": 10,
       "n_with_partner_or_private_testing": 1,
-      "n_with_public_model_announcement": 1,
-      "n_with_public_demo_or_paper": 3,
+      "n_with_public_model_announcement": 2,
+      "n_with_public_demo_or_paper": 2,
       "n_with_prior_technical_evidence": 5,
       "n_disclosed_priced_valuations": 10,
       "n_present_https_source_urls": 17,
@@ -4623,7 +4623,7 @@
         "round_type": "Series B",
         "date": "2024-02",
         "date_precision": "close_month",
-        "sec_first_sale_date": "2024-02-09",
+        "sec_first_sale_date": "2024-02-12",
         "sec_form_d_sold_usd_millions": 117.33,
         "sec_filing_url": "https://www.sec.gov/Archives/edgar/data/1959571/000195957124000001/xslFormDX01/primary_doc.xml",
         "prior_technical_disclosure_date": "2023-06-06",
@@ -4641,7 +4641,7 @@
         "overlay_featured": false,
         "data_provenance": "public_press_and_sec_form_d",
         "source_url": "https://news.crunchbase.com/ai/venture-magic-cognition-builder-unicorn/",
-        "audit_note": "Feb 2024 SEC Form D confirms $117.33m sold ($117m announced at $500m valuation); preceded by Magic's June 6, 2023 official LTM-1 (5M-token trained model) disclosure.",
+        "audit_note": "Feb 2024 SEC Form D (first sale 2024-02-12) confirms $117,332,923 ($117.33m) sold ($117m announced at $500m valuation); preceded by Magic's June 6, 2023 official LTM-1 (5M-token trained model) disclosure.",
         "valuation_missing": 0,
         "valuation_to_round_multiple": 4.273504273504273,
         "implied_n_kingmakers": 82.18029063178889,
@@ -4726,21 +4726,21 @@
         "sec_form_d_sold_usd_millions": 320.75,
         "sec_filing_url": "https://www.sec.gov/Archives/edgar/data/1959571/000195957124000006/xslFormDX01/primary_doc.xml",
         "prior_technical_disclosure_date": "2023-06-06",
-        "prior_technical_evidence_url": "https://magic.dev/blog/100m-token-context-windows",
+        "prior_technical_evidence_url": "https://magic.dev/blog/ltm-1",
         "amount_usd_millions": 320.0,
         "valuation_usd_millions": null,
         "category": "Long-Context Code Model",
         "instrument_type": "priced_equity",
         "pre_product": true,
         "pre_technical_evidence": false,
-        "technical_evidence_status": "public_demo_or_paper_pre_round",
+        "technical_evidence_status": "public_model_announcement_pre_round",
         "single_round": true,
         "cited_in_paper": false,
         "lead_or_key_backers": "Eric Schmidt, Jane Street, Sequoia, Atlassian",
         "overlay_featured": false,
         "data_provenance": "public_press_and_sec_form_d",
         "source_url": "https://magic.dev/blog/100m-token-context-windows",
-        "audit_note": "SEC Form D records $320.75m sold with first sale 2024-03-29 prior to Aug 2024 LTM-2-mini announcement (June 2023 LTM-1 disclosure predates first sale; $1.5bn valuation rumor withheld).",
+        "audit_note": "SEC Form D records $320,749,651 ($320.75m) sold with first sale 2024-03-29 prior to Aug 29, 2024 LTM-2-mini announcement; classified under prior June 6, 2023 LTM-1 model disclosure predating initial commitment ($1.5bn valuation rumor withheld).",
         "valuation_missing": 1,
         "valuation_to_round_multiple": null,
         "implied_n_kingmakers": 23.36482470658157,
@@ -4758,8 +4758,8 @@
         "sec_first_sale_date": null,
         "sec_form_d_sold_usd_millions": null,
         "sec_filing_url": null,
-        "prior_technical_disclosure_date": "2024-03-20",
-        "prior_technical_evidence_url": "https://sakana.ai/evolutionary-model-merge/",
+        "prior_technical_disclosure_date": "2024-03-19",
+        "prior_technical_evidence_url": "https://arxiv.org/abs/2403.13187",
         "amount_usd_millions": 214.0,
         "valuation_usd_millions": 1500.0,
         "category": "Evolutionary Model Merging",
@@ -4773,7 +4773,7 @@
         "overlay_featured": false,
         "data_provenance": "public_press_verified",
         "source_url": "https://sakana.ai/series-a/",
-        "audit_note": "~JPY 30bn across Series A closes; pre-commercial product, but March 2024 evolutionary model-merge paper preceded financing.",
+        "audit_note": "~JPY 30bn across Series A closes; pre-commercial product, but March 19, 2024 evolutionary model-merge arXiv paper (arXiv:2403.13187; company blog post March 21) preceded financing.",
         "valuation_missing": 0,
         "valuation_to_round_multiple": 7.009345794392523,
         "implied_n_kingmakers": 38.63516606557704,
@@ -5405,6 +5405,38 @@
         "n_distinct_firms": 8,
         "lightspeed_vehicles_in_top10": 3,
         "lightspeed_combined_usd_m": 7207.03,
+        "top10_check_capacity_at_1bn": [
+          {
+            "max_deal_allocation_share_kappa": 0.1,
+            "required_fund_size_for_1bn_m": 10000.0,
+            "eligible_top10_vehicles": 0,
+            "eligible_top10_distinct_firms": 0
+          },
+          {
+            "max_deal_allocation_share_kappa": 0.2,
+            "required_fund_size_for_1bn_m": 5000.0,
+            "eligible_top10_vehicles": 0,
+            "eligible_top10_distinct_firms": 0
+          },
+          {
+            "max_deal_allocation_share_kappa": 0.25,
+            "required_fund_size_for_1bn_m": 4000.0,
+            "eligible_top10_vehicles": 1,
+            "eligible_top10_distinct_firms": 1
+          },
+          {
+            "max_deal_allocation_share_kappa": 0.5,
+            "required_fund_size_for_1bn_m": 2000.0,
+            "eligible_top10_vehicles": 5,
+            "eligible_top10_distinct_firms": 4
+          },
+          {
+            "max_deal_allocation_share_kappa": 1.0,
+            "required_fund_size_for_1bn_m": 1000.0,
+            "eligible_top10_vehicles": 10,
+            "eligible_top10_distinct_firms": 8
+          }
+        ],
         "funds": [
           {
             "fund": "Founders Fund Growth III",
@@ -5474,6 +5506,8 @@
         "full_pareto": {
           "alpha_lorenz": 1.3759126709448255,
           "k_min_m": 31.290682165502925,
+          "k_min_published_mean_basis_m": 34.80691419571295,
+          "k_min_exceeds_observed_median": true,
           "implied_median_m": 51.784610718889894,
           "implied_median_published_mean_basis_m": 57.60380973534544,
           "median_rel_error_pct": 99.17157968803805,
@@ -5482,10 +5516,45 @@
         "lognormal": {
           "sigma": 1.6751707758056913,
           "mu_log_m": 3.337737487084526,
+          "mu_log_published_mean_basis_m": 3.4442331790813423,
           "implied_median_m": 28.15535273869063,
           "implied_median_published_mean_basis_m": 31.31925797405782,
           "median_rel_error_pct": 8.289818225733203,
           "median_published_basis_rel_error_pct": 20.458684515606997
+        },
+        "four_moment_out_of_sample_comparison": {
+          "capital_brackets": [
+            {
+              "threshold_usd_m": 250.0,
+              "observed_capital_usd_bn": 46.6,
+              "observed_share_pct": 69.55223880597016,
+              "pareto_pred_share_agg_mean_pct": 45.78565433116442,
+              "lognormal_pred_share_agg_mean_pct": 64.49002628834627,
+              "pareto_pred_share_pub_mean_pct": 47.65577875949036,
+              "lognormal_pred_share_pub_mean_pct": 66.82773021459643
+            },
+            {
+              "threshold_usd_m": 500.0,
+              "observed_capital_usd_bn": 35.0,
+              "observed_share_pct": 52.23880597014925,
+              "pareto_pred_share_agg_mean_pct": 35.283238101271046,
+              "lognormal_pred_share_agg_mean_pct": 48.31740863223905,
+              "pareto_pred_share_pub_mean_pct": 36.72438918773078,
+              "lognormal_pred_share_pub_mean_pct": 50.85304165776432
+            },
+            {
+              "threshold_usd_m": 1000.0,
+              "observed_capital_usd_bn": 23.1,
+              "observed_share_pct": 34.47761194029851,
+              "pareto_pred_share_agg_mean_pct": 27.189889695725668,
+              "lognormal_pred_share_agg_mean_pct": 32.42072684032381,
+              "pareto_pred_share_pub_mean_pct": 28.30046630899586,
+              "lognormal_pred_share_pub_mean_pct": 34.73839980265732
+            }
+          ],
+          "pareto_bracket_mae_pp": 16.003291529418927,
+          "lognormal_bracket_mae_pp": 3.680164985169597,
+          "lognormal_dominates_all_four_moments": true
         },
         "upper_tail_bucket_slopes_2025": {
           "is_formal_distribution_fit": false,
@@ -5494,7 +5563,126 @@
           "capital_ge_1000m_usd_bn": 23.1,
           "local_alpha_250_to_500m": 1.4129750328219515,
           "local_alpha_500_to_1000m": 1.5994620704162712,
-          "interpretation": "Only Full Pareto and Lognormal moments are fitted here: Lognormal fits the $26.0m published median substantially better ($28.16m aggregate-mean basis, $31.32m published-mean basis) than a global Pareto ($51.78m / $57.60m). The adjacent upper-tail bracket slopes (1.41 and 1.60 above $250m) are descriptive tail diagnostics motivating\u2014rather than formally estimating\u2014composite body-plus-tail specifications."
+          "interpretation": "Across all four out-of-sample 2025 NVCA moments ($26.0m median and capital shares >= $250m, >= $500m, >= $1bn), Lognormal fits substantially closer than a global Pareto (whose implied minimum fund size $31.29m exceeds the observed $26.0m median). Replacing global Pareto with Lognormal upper-tail eligibility preserves and sharpens Proposition 3's effective-judgment collapse."
+        }
+      },
+      "lognormal_eligibility_robustness": {
+        "kappa_1.00": {
+          "kappa": 1.0,
+          "F_star_solo_millions": 1288.433262835899,
+          "F_star_syndicate_active_millions": 4509.516419925647,
+          "by_round_size": {
+            "$100m": {
+              "F_millions": 100.0,
+              "n_kingmakers_raw": 100.0,
+              "n_eff_floored_ge1": 4.8076923076923075,
+              "n_eff_poisson_expected": 4.805881200000293,
+              "local_thinning_alpha": 0.7962508313953219,
+              "abs_elasticity_eps": 0.030625031976743156
+            },
+            "$300m": {
+              "F_millions": 300.0,
+              "n_kingmakers_raw": 35.1279247419679,
+              "n_eff_floored_ge1": 4.488856101316603,
+              "n_eff_poisson_expected": 4.47658633558863,
+              "local_thinning_alpha": 1.1130327540871456,
+              "abs_elasticity_eps": 0.11378398025728433
+            },
+            "$1bn": {
+              "F_millions": 1000.0,
+              "n_kingmakers_raw": 7.36225650832162,
+              "n_eff_floored_ge1": 3.239786262055238,
+              "n_eff_poisson_expected": 3.1305035884868944,
+              "local_thinning_alpha": 1.4863331657216197,
+              "abs_elasticity_eps": 0.5232528114932248
+            },
+            "$2bn": {
+              "F_millions": 2000.0,
+              "n_kingmakers_raw": 2.4328327939175978,
+              "n_eff_floored_ge1": 1.8909498131351254,
+              "n_eff_poisson_expected": 1.7075497247000118,
+              "local_thinning_alpha": 1.7095004225923247,
+              "abs_elasticity_eps": 1.06298452166125
+            }
+          }
+        },
+        "kappa_0.50": {
+          "kappa": 0.5,
+          "F_star_solo_millions": 942.2972368012914,
+          "F_star_syndicate_active_millions": 3298.04032880452,
+          "by_round_size": {
+            "$100m": {
+              "F_millions": 100.0,
+              "n_kingmakers_raw": 100.0,
+              "n_eff_floored_ge1": 4.8076923076923075,
+              "n_eff_poisson_expected": 4.805881200000293,
+              "local_thinning_alpha": 0.9928680194995226,
+              "abs_elasticity_eps": 0.03818723151921241
+            },
+            "$300m": {
+              "F_millions": 300.0,
+              "n_kingmakers_raw": 28.04244990760203,
+              "n_eff_floored_ge1": 4.375828001364682,
+              "n_eff_poisson_expected": 4.357847006716762,
+              "local_thinning_alpha": 1.3253615145972326,
+              "abs_elasticity_eps": 0.16545070909609721
+            },
+            "$1bn": {
+              "F_millions": 1000.0,
+              "n_kingmakers_raw": 4.519533896306332,
+              "n_eff_floored_ge1": 2.652453732395964,
+              "n_eff_poisson_expected": 2.496778107276369,
+              "local_thinning_alpha": 1.7095004225923247,
+              "abs_elasticity_eps": 0.8026262673048269
+            },
+            "$2bn": {
+              "F_millions": 2000.0,
+              "n_kingmakers_raw": 1.2774426500211495,
+              "n_eff_floored_ge1": 1.2102856769234909,
+              "n_eff_poisson_expected": 1.048170337743549,
+              "local_thinning_alpha": 1.9369554464250796,
+              "abs_elasticity_eps": 1.4681015596956357
+            }
+          }
+        },
+        "kappa_0.25": {
+          "kappa": 0.25,
+          "F_star_solo_millions": 725.3073387583187,
+          "F_star_syndicate_active_millions": 2538.575685654115,
+          "by_round_size": {
+            "$100m": {
+              "F_millions": 100.0,
+              "n_kingmakers_raw": 100.0,
+              "n_eff_floored_ge1": 4.8076923076923075,
+              "n_eff_poisson_expected": 4.805881200000293,
+              "local_thinning_alpha": 1.2001966675222295,
+              "abs_elasticity_eps": 0.04616141028931652
+            },
+            "$300m": {
+              "F_millions": 300.0,
+              "n_kingmakers_raw": 22.174661404170408,
+              "n_eff_floored_ge1": 4.235902245642291,
+              "n_eff_poisson_expected": 4.2095822056175916,
+              "local_thinning_alpha": 1.5445517077274493,
+              "abs_elasticity_eps": 0.23603769827278165
+            },
+            "$1bn": {
+              "F_millions": 1000.0,
+              "n_kingmakers_raw": 2.730223794347065,
+              "n_eff_floored_ge1": 2.028330615573489,
+              "n_eff_poisson_expected": 1.8462902028497425,
+              "local_thinning_alpha": 1.9369554464250796,
+              "abs_elasticity_eps": 1.1511982398279188
+            },
+            "$2bn": {
+              "F_millions": 2000.0,
+              "n_kingmakers_raw": 0.6583471775429626,
+              "n_eff_floored_ge1": 1.0,
+              "n_eff_poisson_expected": 0.5923834571605326,
+              "local_thinning_alpha": 2.167728589291481,
+              "abs_elasticity_eps": 1.7341828714331848
+            }
+          }
         }
       },
       "fixed_alpha_predictive_checks": {
@@ -5559,6 +5747,8 @@
         "F_star_solo_millions": 1098.560543306118,
         "F_star_2025_lorenz_millions": 882.218167672875,
         "F_star_2025_fs_millions": 1202.5610605974614,
+        "ssi_1bn_2025_estimator_switches_sides": true,
+        "ssi_1bn_2025_estimator_regime": "switches_sides",
         "c_syndicate_evaluated": 5.0,
         "gamma_syndicate_evaluated": 0.7,
         "F_star_syndicate_active_millions": 3844.961901571413,

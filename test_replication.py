@@ -630,8 +630,8 @@ class TestKingmakingReplication(unittest.TestCase):
         self.assertEqual(audit["n_present_https_source_urls"], 17)
         self.assertEqual(audit["n_pre_technical_evidence"], 10)
         self.assertEqual(audit["n_with_partner_or_private_testing"], 1)
-        self.assertEqual(audit["n_with_public_model_announcement"], 1)
-        self.assertEqual(audit["n_with_public_demo_or_paper"], 3)
+        self.assertEqual(audit["n_with_public_model_announcement"], 2)
+        self.assertEqual(audit["n_with_public_demo_or_paper"], 2)
         self.assertEqual(audit["n_with_prior_technical_evidence"], 5)
         self.assertEqual(audit["null_counts_by_column"]["amount_usd_millions"], 0)
         self.assertIn("valuation_missing", deals_df.columns)
@@ -1881,6 +1881,11 @@ process.stdout.write(JSON.stringify(out));
 
                 for item in r9["selectedF"]:
                     self.assertAlmostEqual(item["actualF"], item["requested"], places=9)
+                self.assertEqual(r9["selectedF"][0]["valFText"], "$25m")
+                self.assertEqual(r9["selectedF"][1]["valFText"], "$56.5m")
+                self.assertEqual(r9["selectedF"][2]["valFText"], "$70m")
+                self.assertEqual(r9["selectedF"][3]["valFText"], "$113m")
+                self.assertEqual(r9["selectedF"][4]["valFText"], "$5.00bn")
                 self.assertIn("below the calibrated frontier domain", r9["selectedF"][0]["desc"])
                 self.assertEqual(r9["selectedF"][4]["kpiN"], "0.75")
                 self.assertIn("Π uses n≥1 floor (1.00)", r9["selectedF"][4]["kpiNSub"])
@@ -1891,6 +1896,165 @@ process.stdout.write(JSON.stringify(out));
                 self.assertIn("Provenance Gate", r9["afterQ1Desc"])
                 self.assertAlmostEqual(r9["after2025Alpha"], 1.3759126709448255, places=12)
                 self.assertIn("Observed NVCA 2026 Yearbook", r9["after2025Desc"])
+
+    def test_round10_ssi_conditional_calendar_chronology_and_lognormal_robustness(self):
+        """Covers 893170f re-audit: conditional SSI prose (all 3 branches), calendar/chronology validation, and 4-moment Lognormal robustness."""
+        import copy
+
+        # 1. All 3 branches of conditional SSI $1bn threshold interpretation + custom scenario LaTeX macro check
+        reg_sw, tex_sw = s4.format_ssi_threshold_comparison_tex(882.22, 1202.56, ssi_amount_m=1000.0)
+        self.assertEqual(reg_sw, "switches_sides")
+        self.assertIn("switch sides", tex_sw)
+
+        reg_hi, tex_hi = s4.format_ssi_threshold_comparison_tex(1037.55, 1447.31, ssi_amount_m=1000.0)
+        self.assertEqual(reg_hi, "both_thresholds_above_ssi_1bn")
+        self.assertIn("leaving both 2025 thresholds above", tex_hi)
+        self.assertNotIn("switch sides", tex_hi)
+
+        reg_lo, tex_lo = s4.format_ssi_threshold_comparison_tex(322.11, 380.44, ssi_amount_m=1000.0)
+        self.assertEqual(reg_lo, "both_thresholds_at_or_below_ssi_1bn")
+        self.assertIn("at or above both 2025 thresholds", tex_lo)
+        self.assertNotIn("switch sides", tex_lo)
+
+        diag_rho25 = empirical.run_independent_empirical_diagnostics(
+            alpha_baseline=1.375, rho=0.25, n_ref=100.0, n_pred_sims=200, seed=2026
+        )
+        tid_25 = diag_rho25["threshold_identification_and_syndication"]
+        self.assertFalse(tid_25["ssi_1bn_2025_estimator_switches_sides"])
+        self.assertEqual(tid_25["ssi_1bn_2025_estimator_regime"], "both_thresholds_above_ssi_1bn")
+
+        custom_manifest = copy.deepcopy(core.load_results_manifest())
+        custom_manifest["mode"] = "scenario"
+        custom_manifest["active_config"] = KingmakingConfig(
+            mode="scenario", alpha=1.375, rho=0.25, r_risk=0.30, pilot_boost=0.60
+        ).to_dict()
+        if not any(
+            r.get("Metric") == "Share of ceiling, rho * n_eff"
+            and r.get("alpha_numeric") is not None
+            and abs(float(r["alpha_numeric"]) - 1.375) <= 1e-9
+            for r in custom_manifest["table1_records"]
+        ):
+            custom_manifest["table1_records"].append({
+                "alpha": "1.375",
+                "alpha_numeric": 1.375,
+                "Metric": "Share of ceiling, rho * n_eff",
+                "$100m": 0.25 * float(core.effective_judgments(core.kingmakers_n(100.0, 1.375), 0.25)),
+                "$300m": 0.25 * float(core.effective_judgments(core.kingmakers_n(300.0, 1.375), 0.25)),
+                "$1bn": 0.25 * float(core.effective_judgments(core.kingmakers_n(1000.0, 1.375), 0.25)),
+                "$2bn": 0.25 * float(core.effective_judgments(core.kingmakers_n(2000.0, 1.375), 0.25)),
+                "Threshold F*": "",
+            })
+        custom_manifest["formalized_extensions"]["independent_empirical_diagnostics"] = diag_rho25
+        custom_macros = s4.build_macros_tex(custom_manifest)
+        self.assertIn("leaving both 2025 thresholds above", custom_macros)
+        self.assertNotIn("switch sides", custom_macros)
+
+        # 2. Magic Feb 12, 2024 SEC date, Magic Aug 2024 LTM-1 provenance, and Sakana AI Mar 19, 2024 arXiv URL
+        deals_df, aud = empirical.load_and_audit_frontier_deals()
+        magic_b = deals_df[(deals_df["company"] == "Magic") & (deals_df["amount_usd_millions"] == 117.0)].iloc[0]
+        self.assertEqual(str(magic_b["sec_first_sale_date"]), "2024-02-12")
+        magic_s = deals_df[(deals_df["company"] == "Magic") & (deals_df["amount_usd_millions"] == 320.0)].iloc[0]
+        self.assertEqual(str(magic_s["sec_first_sale_date"]), "2024-03-29")
+        self.assertEqual(str(magic_s["prior_technical_disclosure_date"]), "2023-06-06")
+        self.assertEqual(str(magic_s["prior_technical_evidence_url"]), "https://magic.dev/blog/ltm-1")
+        self.assertEqual(str(magic_s["technical_evidence_status"]), "public_model_announcement_pre_round")
+        sakana = deals_df[deals_df["company"] == "Sakana AI"].iloc[0]
+        self.assertEqual(str(sakana["prior_technical_disclosure_date"]), "2024-03-19")
+        self.assertEqual(str(sakana["prior_technical_evidence_url"]), "https://arxiv.org/abs/2403.13187")
+        self.assertEqual(aud["n_with_public_model_announcement"], 2)
+        self.assertEqual(aud["n_with_public_demo_or_paper"], 2)
+
+        # 3. Strict calendar-date parsing, cross-field SEC/evidence URL requirements, and chronological consistency
+        raw_deals = pd.read_csv(empirical.DEALS_CSV_PATH)
+        with tempfile.TemporaryDirectory() as tmp_d:
+            # (a) Impossible calendar date (February 31, 2024)
+            bad_cal = raw_deals.copy()
+            bad_cal.loc[bad_cal["deal_id"] == 4, "sec_first_sale_date"] = "2024-02-31"
+            p_cal = os.path.join(tmp_d, "bad_cal.csv")
+            bad_cal.to_csv(p_cal, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(p_cal)
+
+            # (b) SEC first-sale date without SEC source URL (and non-sec.gov URL)
+            no_sec_url = raw_deals.copy()
+            no_sec_url.loc[no_sec_url["deal_id"] == 3, "sec_filing_url"] = np.nan
+            p_nsec = os.path.join(tmp_d, "no_sec_url.csv")
+            no_sec_url.to_csv(p_nsec, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(p_nsec)
+
+            non_sec_host = raw_deals.copy()
+            non_sec_host.loc[non_sec_host["deal_id"] == 3, "sec_filing_url"] = "https://example.com/formd.xml"
+            p_hsec = os.path.join(tmp_d, "non_sec_host.csv")
+            non_sec_host.to_csv(p_hsec, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(p_hsec)
+
+            # (c) Future October 2026 technical disclosure classified as preceding a 2024 financing
+            bad_future = raw_deals.copy()
+            bad_future.loc[bad_future["deal_id"] == 8, "prior_technical_disclosure_date"] = "2026-10-15"
+            p_fut = os.path.join(tmp_d, "bad_future.csv")
+            bad_future.to_csv(p_fut, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(p_fut)
+
+            # (d) Technical disclosure dated Aug 2024 after March 29, 2024 SEC first-sale commitment
+            bad_after_sec = raw_deals.copy()
+            bad_after_sec.loc[bad_after_sec["deal_id"] == 7, "prior_technical_disclosure_date"] = "2024-08-29"
+            p_asec = os.path.join(tmp_d, "bad_after_sec.csv")
+            bad_after_sec.to_csv(p_asec, index=False)
+            with self.assertRaises(ValidationError):
+                empirical.load_and_audit_frontier_deals(p_asec)
+
+        # 4. Four-moment 2025 NVCA Pareto vs. Lognormal comparison, Lognormal eligibility, and Top-10 check capacity
+        diag_base = empirical.run_independent_empirical_diagnostics(n_pred_sims=200, seed=2026)
+        dist = diag_base["distribution_comparison_2025"]
+        self.assertTrue(dist["full_pareto"]["k_min_exceeds_observed_median"])
+        self.assertAlmostEqual(dist["full_pareto"]["k_min_m"], 31.2907, places=3)
+        fm = dist["four_moment_out_of_sample_comparison"]
+        self.assertTrue(fm["lognormal_dominates_all_four_moments"])
+        self.assertLess(fm["lognormal_bracket_mae_pp"], 4.0)
+        self.assertGreater(fm["pareto_bracket_mae_pp"], 15.0)
+        br_map = {int(b["threshold_usd_m"]): b for b in fm["capital_brackets"]}
+        self.assertAlmostEqual(br_map[250]["observed_share_pct"], 69.552239, places=4)
+        self.assertAlmostEqual(br_map[250]["pareto_pred_share_agg_mean_pct"], 45.785654, places=4)
+        self.assertAlmostEqual(br_map[250]["lognormal_pred_share_agg_mean_pct"], 64.490026, places=4)
+        self.assertAlmostEqual(br_map[500]["observed_share_pct"], 52.238806, places=4)
+        self.assertAlmostEqual(br_map[500]["pareto_pred_share_agg_mean_pct"], 35.283238, places=4)
+        self.assertAlmostEqual(br_map[500]["lognormal_pred_share_agg_mean_pct"], 48.317409, places=4)
+        self.assertAlmostEqual(br_map[1000]["observed_share_pct"], 34.477612, places=4)
+        self.assertAlmostEqual(br_map[1000]["pareto_pred_share_agg_mean_pct"], 27.189890, places=4)
+        self.assertAlmostEqual(br_map[1000]["lognormal_pred_share_agg_mean_pct"], 32.420727, places=4)
+
+        ln_rob = diag_base["lognormal_eligibility_robustness"]
+        self.assertAlmostEqual(ln_rob["kappa_1.00"]["F_star_solo_millions"], 1288.43, places=1)
+        self.assertAlmostEqual(ln_rob["kappa_0.50"]["F_star_solo_millions"], 942.30, places=1)
+        self.assertAlmostEqual(ln_rob["kappa_0.25"]["F_star_solo_millions"], 725.31, places=1)
+        self.assertGreater(
+            ln_rob["kappa_0.50"]["by_round_size"]["$2bn"]["local_thinning_alpha"],
+            ln_rob["kappa_0.50"]["by_round_size"]["$100m"]["local_thinning_alpha"] + 0.8,
+        )
+
+        # Scalar/array broadcasting on lognormal_kingmakers_n and lognormal_local_elasticity_alpha
+        mu_ln = dist["lognormal"]["mu_log_m"]
+        sig_ln = dist["lognormal"]["sigma"]
+        arr_n = empirical.lognormal_kingmakers_n(np.array([100.0, 1000.0]), mu_ln, sig_ln, kappa=0.50)
+        self.assertEqual(arr_n.shape, (2,))
+        self.assertAlmostEqual(float(arr_n[0]), 100.0, places=9)
+        self.assertAlmostEqual(
+            float(arr_n[1]),
+            empirical.lognormal_kingmakers_n(1000.0, mu_ln, sig_ln, kappa=0.50),
+            places=12,
+        )
+
+        chk_cap = diag_base["nvca_2025_top10_reconstruction"]["top10_check_capacity_at_1bn"]
+        self.assertEqual([c["eligible_top10_vehicles"] for c in chk_cap], [0, 0, 1, 5, 10])
+        self.assertEqual([c["eligible_top10_distinct_firms"] for c in chk_cap], [0, 0, 1, 4, 8])
+
+        d4_tex = s4.build_table_D4_distributional_robustness_tex(custom_manifest)
+        self.assertIn("Panel A: Out-of-Sample 2025 NVCA Empirical Moments", d4_tex)
+        self.assertIn("64.49\\%", d4_tex)
+        self.assertIn("Lognormal ($\\kappa = 0.50$", d4_tex)
 
 
 if __name__ == "__main__":
