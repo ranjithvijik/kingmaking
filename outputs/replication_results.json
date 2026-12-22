@@ -1,5 +1,5 @@
 {
-  "run_id": "0643fd058c15",
+  "run_id": "96c44976694a",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,12 +38,12 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "0643fd058c15",
+    "run_id": "96c44976694a",
     "config_fingerprint": "9b627e2f73851d60",
     "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
-    "git_revision": "77efe05b019e",
+    "git_revision": "df2c951506f6",
     "git_dirty": true,
-    "source_git_dirty": true,
+    "source_git_dirty": false,
     "python_version": "3.12.8",
     "packages": {
       "numpy": "1.26.4",
