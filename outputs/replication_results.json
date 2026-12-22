@@ -1,5 +1,5 @@
 {
-  "run_id": "96c44976694a",
+  "run_id": "cd4c126fb54d",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,10 +38,10 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "96c44976694a",
+    "run_id": "cd4c126fb54d",
     "config_fingerprint": "9b627e2f73851d60",
     "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
-    "git_revision": "df2c951506f6",
+    "git_revision": "2c68417ddc59",
     "git_dirty": true,
     "source_git_dirty": false,
     "python_version": "3.12.8",
@@ -59,18 +59,18 @@
       "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920",
       "nvca_historical_brackets_2015_2025.csv": "645a8c1ed5b68fa5d34248e421857856541bad88dfdc79bfb582660e2c5e2f84"
     },
-    "source_tree_sha256": "a2cbeb3fc9f20b3318ea94a3f0e215c7de50408c0f1a05c37a284db7c822dc10",
+    "source_tree_sha256": "e420a23f808fea16a1c2a75bdc845ddd3e68596c8059d3b20359b4fc5a0027b6",
     "simulator_template_code_sha256": "afe8c90b578966c7dd96425d6ff0129e073b432f8322baa362dd671d0fad5fec",
     "source_file_sha256": {
       "kingmaking/__init__.py": "f895f43de4525cc08c8f53f78f76ca4fb1a7b53c0a853fba206adb4085370a20",
-      "kingmaking/bibtex_db.py": "5adb070ecc9108bd79f065ebd73fea7835251793c6a9864e95f5127089698c02",
+      "kingmaking/bibtex_db.py": "c458d280246fdeaca188128a7b4982e99707f0d9e1bdd357a6bff728b25e4918",
       "kingmaking/core.py": "fd778a95e2b2d95df756a4c191a0801e1ac98fed977b50ac0e002f005ac2a8cd",
       "kingmaking/empirical.py": "19963d31fac4918c9f35e6d33eeb7b2282f923de162c1f4f6098db692a9b777f",
       "kingmaking/extensions.py": "6c074c0758f41e4baab24c4168b5c06728177c4bfa8276119ab9f7cf78613c6c",
       "kingmaking/networks.py": "f9756fd8db6a723c6452d25d3d3c603750719d327a053c2b4a8066f3cb58e6a7",
       "kingmaking/plotting.py": "b7d9ca8eb8cafe1e4142b52b5243b4d7b9292bf6851a42df4b1b2a953a17dddd",
       "kingmaking/quadrature.py": "46f706662cb5fc82d626f663a487a725c4cd4dd8c37d67117801149796737768",
-      "kingmaking/readme_diagrams.py": "bc6ab8d7e19f00d0f3e5a86374f6ad85a633388a7b2875b5a1ed0c01ca02e78b",
+      "kingmaking/readme_diagrams.py": "289fa50425850e8183b0eb801dd630de869887d279057520e3ce90f90a88ee68",
       "main.py": "39735addb285998cd86334beceac9c4b4f55cc6a94ef94cf0ec249ee4752f1e8",
       "requirements.txt": "139b707e957862b60a84ead351a1701f2be7535385a2194d7e046b590638f07f",
       "run_all.py": "b9ac5db78c89c3b94921b27963cb0cc1178bff122c568f9e3941b1c30a829829",
@@ -78,9 +78,9 @@
       "script1_propositions_and_calibration.py": "c5e9c941d49731be3ccfeb70148e4d64b353a599efca7073a85431b039d224ca",
       "script2_figures_1_to_4.py": "db4317e76413beedd3faf8ac4259888a4415985fe2ae3a0b84d6accfa2a1f4e1",
       "script3_network_and_figure5.py": "e9383988071ecb51b491ae9e72c2b2dffce7f59b11d9d99d6b5c8fdc5b58e7a2",
-      "script4_generate_pdf.py": "b5f82ed283c76ef0e1e6f7feec283303a35868dd77dd1257e9e281cab420611a",
+      "script4_generate_pdf.py": "0c44d02b16cfb737ce8030d30e163ab0753f02e96e043c2c683fc992f9918963",
       "script5_extensions_networks_empirical.py": "22f7f4b626bd076a2299bc221a1a17be0d25c4a04c9206c378b30bd8b8ec11d3",
-      "test_replication.py": "b930920bf5939e4b655b95ab1be47e3fd27d4f52ce05de89b60ade96ce43d88a"
+      "test_replication.py": "7c9142a034ff86c161f75967b0e941c491fcb1548107eedcc090ac60c78b0db4"
     },
     "optimized_bytecode": true,
     "force_pdf_fallback": false
