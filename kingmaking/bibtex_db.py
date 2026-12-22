@@ -456,7 +456,7 @@ def build_references_bib() -> str:
 
 @techreport{JangKaplan2025,
   author      = {Jang, Young Soo and Kaplan, Steven N.},
-  title       = {How Do Venture Capitalists Really Make Decisions? {Evidence} from Sourced Deals},
+  title       = {Venture Capital Start-up Selection},
   institution = {National Bureau of Economic Research},
   type        = {NBER Working Paper},
   number      = {33483},

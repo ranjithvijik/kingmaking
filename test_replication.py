@@ -3716,25 +3716,17 @@ process.stdout.write(JSON.stringify({
                 runpy.run_path(os.path.join(BASE_DIR, "run_all.py"), run_name="__main__")
                 mocked_main.assert_called_once()
 
-    def test_readme_completeness_links_cli_flags_and_counts_accuracy(self):
+    def _audit_readme_and_diagrams(self, readme_txt: str, diagram_dir: str, raw_manifest: dict) -> None:
         """
-        Programmatically audits README.md and outputs/diagrams/*.svg against the live codebase:
-          1. Every relative file/image link in README.md resolves to an existing non-empty file,
-             and every internal #section-anchor link matches an actual Markdown heading.
-          2. Every CLI option registered on main.build_arg_parser() is documented in README.md.
-          3. All citation keys used in script4_generate_pdf.py exist in bibtex_db.py (56 entries),
-             and test suite counts (28 suites), dataset counts (17 deals = 15 single + 2 quarantined;
-             11 NVCA Yearbook vintages = 121 cells), and PDF page counts (38 pages) match README.md.
+        Strict programmatic verifier reconciling README.md and saved outputs/diagrams/*.svg
+        against live codebase AST/statement counts, CSV datasets, BibTeX entries, CLI flags,
+        saved SVG contents on disk, and CommonMark/GitHub/KaTeX math rendering rules.
         """
         import re
+        import string
         import main as main_mod
         import script4_generate_pdf as s4
         from kingmaking import bibtex_db, readme_diagrams
-
-        readme_path = os.path.join(BASE_DIR, "README.md")
-        self.assertTrue(os.path.isfile(readme_path))
-        with open(readme_path, "r", encoding="utf-8") as rf:
-            readme_txt = rf.read()
 
         # 1. Verify every relative file link & heading anchor in README.md
         headings = re.findall(r"^#{1,6}\s+(.+)$", readme_txt, flags=re.MULTILINE)
@@ -3770,9 +3762,9 @@ process.stdout.write(JSON.stringify({
         for flag in cli_flags:
             self.assertIn(f"`{flag}`", readme_txt, f"CLI flag {flag} missing from README.md documentation!")
 
-        # 3. Verify live test-suite count, BibTeX count & citation integrity, dataset counts, and PDF page count
+        # 3. Verify live test-suite count & byte-for-byte parity of ALL THREE saved SVG files on disk
         n_test_suites = sum(1 for attr in dir(self.__class__) if attr.startswith("test_"))
-        self.assertEqual(n_test_suites, 28)
+        self.assertEqual(n_test_suites, 29)
         for expected_phrase in (
             f"{n_test_suites}-suite",
             f"{n_test_suites} Unit Suites",
@@ -3780,20 +3772,159 @@ process.stdout.write(JSON.stringify({
             f"The {n_test_suites} test suites",
         ):
             self.assertIn(expected_phrase, readme_txt)
-        for stale_n in (25, 26, 27):
+        for stale_n in (25, 26, 27, 28):
             self.assertNotIn(f"{stale_n}-suite", readme_txt)
             self.assertNotIn(f"The {stale_n} test suites", readme_txt)
 
-        svg_flow = readme_diagrams.build_pipeline_process_flow_svg()
-        svg_arch = readme_diagrams.build_architecture_tiers_svg()
-        self.assertIn(f"{n_test_suites} unittest suites", svg_flow)
-        self.assertIn(f"{n_test_suites} unittest suites", svg_arch)
+        expected_svgs = {
+            "pipeline_process_flow.svg": readme_diagrams.build_pipeline_process_flow_svg(),
+            "architecture_tiers.svg": readme_diagrams.build_architecture_tiers_svg(),
+            "code_to_pdf_sequence.svg": readme_diagrams.build_code_to_pdf_sequence_svg(),
+        }
+        self.assertIn(f"{n_test_suites} unittest suites", expected_svgs["pipeline_process_flow.svg"])
+        self.assertIn(f"{n_test_suites} unittest suites", expected_svgs["architecture_tiers.svg"])
+        for svg_fn, live_svg_txt in expected_svgs.items():
+            disk_svg_path = os.path.join(diagram_dir, svg_fn)
+            self.assertTrue(os.path.isfile(disk_svg_path), f"Missing saved diagram SVG: {disk_svg_path}")
+            with open(disk_svg_path, "r", encoding="utf-8") as sf:
+                disk_svg_txt = sf.read()
+            self.assertEqual(
+                disk_svg_txt,
+                live_svg_txt,
+                f"Saved SVG {svg_fn} on disk is stale/corrupted relative to live generator!",
+            )
 
+        # 4. Reconcile ALL documented dataset counts in README.md directly against live CSV datasets
+        _, deals_aud = empirical.load_and_audit_frontier_deals()
+        n_deals_live = int(deals_aud["n_deals"])
+        n_single_live = int(deals_aud["n_verified_single_rounds"])
+        n_quar_live = int(deals_aud["n_quarantined_multi_round"])
+        n_pre_live = int(deals_aud["n_pre_technical_evidence"])
+        n_pre_cos_live = int(deals_aud["n_distinct_companies_strict_pre_tech"])
+
+        deal_total_tokens = (
+            re.findall(r"\b(\d+)-record\s+(?:frontier\s+AI|pre-commercial)", readme_txt)
+            + re.findall(r"\b(\d+)\s+(?:pre-commercial\s+)?frontier\s+AI\s+(?:financing\s+)?records", readme_txt)
+        )
+        self.assertGreaterEqual(len(deal_total_tokens), 4, "Expected >=4 total deal-count references in README.md")
+        for tok in deal_total_tokens:
+            self.assertEqual(int(tok), n_deals_live, f"README total deal count {tok} != live {n_deals_live}")
+        url_ratio_tokens = re.findall(
+            r"\b(\d+)/(\d+)\s+(?:open-access\s+(?:\*\*HTTP\s+200\*\*|HTTP-200)|HTTP-200)",
+            readme_txt,
+        )
+        self.assertGreaterEqual(len(url_ratio_tokens), 3)
+        for num_t, den_t in url_ratio_tokens:
+            self.assertEqual((int(num_t), int(den_t)), (n_deals_live, n_deals_live))
+        single_tokens = re.findall(
+            r"(?:Overlays\s+(\d+)\s+verified\s+single-round|(\d+)\s+verified\s+`single_round=True`|`(\d+)`\s+verified\s+single\s+rounds|\((\d+)\s+single\s+rounds)",
+            readme_txt,
+        )
+        flat_single = [int(x) for grp in single_tokens for x in grp if x]
+        self.assertGreaterEqual(len(flat_single), 4)
+        for v_s in flat_single:
+            self.assertEqual(v_s, n_single_live)
+        quar_tokens = re.findall(
+            r"(?:quarantining\s+(\d+)\s+combined|(\d+)\s+quarantined\s+`single_round=False`|`(\d+)`\s+quarantined\s+multi-round|\+\s+(\d+)\s+quarantined)",
+            readme_txt,
+        )
+        flat_quar = [int(x) for grp in quar_tokens for x in grp if x]
+        self.assertGreaterEqual(len(flat_quar), 4)
+        for v_q in flat_quar:
+            self.assertEqual(v_q, n_quar_live)
+        pre_pairs = re.findall(
+            r"separating\s+(\d+)\s+strict\s+pre-technical-evidence\s+rounds\s+across\s+(\d+)\s+companies",
+            readme_txt,
+        )
+        self.assertEqual(pre_pairs, [(str(n_pre_live), str(n_pre_cos_live))])
+
+        bdf_nvca = empirical.load_and_validate_historical_nvca_brackets()
+        obs_nvca = pd.read_csv(empirical.NVCA_OBSERVED_CSV_PATH)
+        syn_nvca = pd.read_csv(empirical.NVCA_BENCHMARKS_CSV_PATH)
+        n_nvca_vintages = int(len(bdf_nvca))
+        num_obs_cols = [
+            c for c in bdf_nvca.columns if c != "year" and pd.api.types.is_numeric_dtype(bdf_nvca[c])
+        ]
+        n_nvca_cells = int(n_nvca_vintages * len(num_obs_cols))
+        n_obs_moments = int(len(obs_nvca))
+        n_syn_bench = int(len(syn_nvca))
+
+        nvca_yr_tokens = (
+            re.findall(r"\b(\d+)-year\s+(?:chronologically\s+sorted|row-order-invariant)", readme_txt)
+            + re.findall(r"\b(\d+)\s+official\s+NVCA\s+2026\s+Yearbook\s+annual\s+(?:vintages|medians)", readme_txt)
+        )
+        self.assertGreaterEqual(len(nvca_yr_tokens), 4, "Expected >=4 NVCA 11-vintage references in README.md")
+        for tok in nvca_yr_tokens:
+            self.assertEqual(int(tok), n_nvca_vintages, f"README NVCA vintage count {tok} != live {n_nvca_vintages}")
+        nvca_cell_tokens = re.findall(r"\b(\d+)(?:\s+source-verified\s+numerical\s+cells|-cell\s+Yearbook)", readme_txt)
+        self.assertGreaterEqual(len(nvca_cell_tokens), 2)
+        for tok in nvca_cell_tokens:
+            self.assertEqual(int(tok), n_nvca_cells)
+        obs_toks = re.findall(r"\b(\d+)\s+(?:versioned,\s+cell-guarded\s+empirical|published\s+empirical)\s+NVCA", readme_txt)
+        self.assertGreaterEqual(len(obs_toks), 2)
+        for tok in obs_toks:
+            self.assertEqual(int(tok), n_obs_moments)
+        syn_toks = re.findall(
+            r"\b(\d+)\s+(?:official\s+NVCA\s+2026\s+Yearbook\s+annual\s+fund\s+counts|synthetic\s+historical\s+VC)",
+            readme_txt,
+        )
+        self.assertGreaterEqual(len(syn_toks), 2)
+        for tok in syn_toks:
+            self.assertEqual(int(tok), n_syn_bench)
+
+        # 5. Reconcile ALL coverage percentages & statement totals against live production Python AST/parser
+        cov_pct_matches = re.findall(
+            r"`?(\d+\.\d+)%`?\s*(?:`coverage\.py`\s*)?(?:statement\s+coverage|cov\))",
+            readme_txt,
+        )
+        self.assertGreaterEqual(len(cov_pct_matches), 4, "Expected >=4 coverage percentage tokens in README.md")
+        self.assertEqual(len(set(cov_pct_matches)), 1, f"Inconsistent coverage percentages in README.md: {cov_pct_matches}")
+        doc_cov_pct = float(cov_pct_matches[0])
+        self.assertGreaterEqual(doc_cov_pct, 97.0)
+        self.assertLessEqual(doc_cov_pct, 100.0)
+
+        stmt_pair_matches = re.findall(r"`([\d,]+)\s*/\s*([\d,]+)`\s*statements", readme_txt)
+        self.assertGreaterEqual(len(stmt_pair_matches), 2)
+        self.assertEqual(len(set(stmt_pair_matches)), 1)
+        doc_cov_hit = int(stmt_pair_matches[0][0].replace(",", ""))
+        doc_cov_tot = int(stmt_pair_matches[0][1].replace(",", ""))
+        self.assertEqual(
+            round(100.0 * float(doc_cov_hit) / float(doc_cov_tot), 1),
+            doc_cov_pct,
+            f"README coverage percentage {doc_cov_pct}% does not match ratio {doc_cov_hit}/{doc_cov_tot}!",
+        )
+        self.assertIn(f"({cov_pct_matches[0]}% cov)", expected_svgs["architecture_tiers.svg"])
+
+        prov_files = main_mod.compute_source_code_provenance()["source_file_sha256"]
+        prod_py_rel = sorted(k for k in prov_files if k.endswith(".py") and k != "test_replication.py")
+        py_cnt_matches = re.findall(r"all\s+(\d+)\s+Python\s+files", readme_txt)
+        self.assertGreaterEqual(len(py_cnt_matches), 2)
+        for p_tok in py_cnt_matches:
+            self.assertEqual(int(p_tok), len(prod_py_rel))
+        try:
+            import coverage as _cov_pkg
+        except ImportError:
+            _cov_pkg = None
+        if _cov_pkg is not None:
+            cov_analyzer = _cov_pkg.Coverage.current() or _cov_pkg.Coverage(data_file=None)
+            live_stmt_tot = sum(
+                len(cov_analyzer.analysis2(os.path.join(BASE_DIR, rp))[1]) for rp in prod_py_rel
+            )
+            # Under python -O (__debug__ is False), CPython retains `if not __debug__:` (+1 statement in main.py).
+            expected_doc_stmt_tot = live_stmt_tot if __debug__ else (live_stmt_tot - 1)
+            self.assertEqual(
+                doc_cov_tot,
+                expected_doc_stmt_tot,
+                f"README statement total {doc_cov_tot} != live coverage.py analysis2 total {expected_doc_stmt_tot}!",
+            )
+
+        # 6. Verify BibTeX count, citation integrity, Jang-Kaplan NBER title, and Gompers Table 4 reference
         bib_txt = bibtex_db.build_references_bib()
         bib_keys = set(re.findall(r"@\w+\{([^,\s]+),", bib_txt))
         self.assertEqual(len(bib_keys), 56)
         self.assertIn("56-entry", readme_txt)
-        raw_manifest = core.load_results_manifest(core.RESULTS_JSON_PATH)
+        self.assertIn("Venture Capital Start-up Selection", bib_txt)
+        self.assertNotIn("Evidence} from Sourced Deals", bib_txt)
         all_report_tex = "\n".join([
             s4.build_main_report_tex(),
             s4.build_macros_tex(raw_manifest),
@@ -3811,6 +3942,8 @@ process.stdout.write(JSON.stringify({
             s4.build_table_D5_dispersion_sensitivity_tex(raw_manifest),
             s4.build_table_D6_parameter_substantiation_tex(raw_manifest),
         ])
+        self.assertIn("Tab.~4", all_report_tex)
+        self.assertNotIn("Tab.~3", all_report_tex)
         cited_groups = re.findall(r"\\cite[a-zA-Z]*\*?(?:\[[^\]]*\]){0,2}\{([^}]+)\}", all_report_tex)
         self.assertGreaterEqual(len(cited_groups), 15)
         for grp in cited_groups:
@@ -3823,12 +3956,14 @@ process.stdout.write(JSON.stringify({
             import fitz
 
             with fitz.open(s4.FINAL_PDF_PATH) as doc:
-                self.assertEqual(len(doc), 38)
-            self.assertIn("38-page", readme_txt)
+                n_pdf_pages = len(doc)
+            self.assertGreaterEqual(n_pdf_pages, 37)
+            pdf_page_toks = re.findall(r"\b(\d+)-[pP]age\b", readme_txt)
+            self.assertGreaterEqual(len(pdf_page_toks), 5)
+            for p_tk in pdf_page_toks:
+                self.assertEqual(int(p_tk), n_pdf_pages, f"README page count {p_tk}-page != live PDF {n_pdf_pages} pages")
 
-        # 4. Enforce GitHub (cmark-gfm + MathJax) & KaTeX Markdown math rendering invariants across README.md
-        import string
-
+        # 7. Enforce GitHub (cmark-gfm + MathJax) & KaTeX Markdown math rendering invariants across README.md
         def _assert_clean_readme_tex(expr: str, loc: str) -> None:
             self.assertTrue(bool(expr), f"Empty math block at {loc}")
             self.assertFalse(expr[0].isspace() or expr[-1].isspace(), f"Whitespace-padded math at {loc}: {expr!r}")
@@ -3946,6 +4081,254 @@ process.stdout.write(JSON.stringify({
         self.assertFalse(in_fence, "Unclosed fenced code block in README.md")
         self.assertFalse(in_display, "Unclosed '$$' display math block in README.md")
         self.assertGreaterEqual(validated_math_spans, 210)
+
+    def test_readme_completeness_links_cli_flags_and_counts_accuracy(self):
+        """
+        Programmatically audits README.md and saved outputs/diagrams/*.svg against live CSV datasets,
+        coverage.py statement totals, BibTeX entries, CLI flags, and GFM/KaTeX math rendering invariants.
+        """
+        readme_path = os.path.join(BASE_DIR, "README.md")
+        self.assertTrue(os.path.isfile(readme_path))
+        with open(readme_path, "r", encoding="utf-8") as rf:
+            readme_txt = rf.read()
+        raw_manifest = core.load_results_manifest(core.RESULTS_JSON_PATH)
+        self._audit_readme_and_diagrams(
+            readme_txt,
+            os.path.join(BASE_DIR, "outputs", "diagrams"),
+            raw_manifest,
+        )
+
+    def test_round17_independent_audit_fixes(self):
+        """
+        Round 17 Audit Regression Suite:
+          1. P1: Exact analytical & domain-aware numerical log-elasticities across all boundary probes
+                 (alpha=1.01, rho=0.99/phi=0.005, psi_pilot=0.99, r_risk=0.98 -> +1.729) + JS parity.
+          2. P1: Analytical inverse-survival Weibull/Lognormal/Pareto/Truncated-Pareto thresholds down
+                 to sub-$1m ($6,561, $325,428, $870,438 at n_ref=1, rho=0.22/0.25/0.27).
+          3. P1: Standardized Python/JS half-up funded-project rounding parity (M=25, 10% -> 3/25 = 12%,
+                 15.33% unfunded) + realized funded proportion reporting.
+          4. P2: Frozen-2021 out-of-sample 2022-2025 forward distribution validation, Jang-Kaplan (2025)
+                 NBER WP 33483 title & Gompers et al. (2020) Table 4 reference, and Sakana AI FX sensitivity.
+          5. P2/P3: Controlled negative mutation tests rejecting corrupted README counts/coverage/math &
+                 obsolete SVGs on disk, plus unavailable-Git archive vs. clean-Git checkout provenance.
+        """
+        import copy
+        import math
+        from unittest import mock
+        import main as main_mod
+        import script4_generate_pdf as s4
+
+        # 1. All four Table DVI boundary configurations succeed and r_risk=0.98 gives ~ +1.729 (not 0.0!)
+        for b_kw in (
+            dict(mode="scenario", alpha=1.01),
+            dict(mode="scenario", rho=0.99, phi=0.005),
+            dict(mode="scenario", psi_pilot=0.99),
+            dict(mode="scenario", r_risk=0.98),
+        ):
+            b_cfg = KingmakingConfig(**b_kw)
+            sub_res = empirical.substantiate_economic_calibration_parameters(cfg=b_cfg)
+            el_map = {r["parameter"]: float(r["local_log_elasticity"]) for r in sub_res["parameter_substantiation_rows"]}
+            for pv in el_map.values():
+                self.assertTrue(math.isfinite(pv))
+            self.assertAlmostEqual(
+                el_map["alpha"],
+                -math.log(b_cfg.n_ref * b_cfg.rho) / b_cfg.alpha,
+                places=12,
+            )
+            if "r_risk" in b_kw:
+                self.assertAlmostEqual(el_map["r_risk"], 1.7285, places=3)
+
+        # 2. Sub-$1m analytical Weibull inverse-survival roots & 2021->2022-2025 forward OOS validation
+        bdf = empirical.load_and_validate_historical_nvca_brackets()
+        _, obs_lu = empirical.load_and_validate_nvca_observed_moments()
+        r25_br = bdf[bdf["year"] == 2025].iloc[0]
+        r25_obs = obs_lu["2025"]
+        tot25_m = float(r25_obs["total_commitments_usd_bn"]) * 1000.0
+        n25 = int(r25_obs["total_funds"])
+        k25 = int(r25_obs["top_k_count"])
+        s25 = float(r25_obs["top_k_capital_share"])
+        a25 = float(core.pareto_alpha_from_top_share(k25 / n25, s25))
+        mu25 = tot25_m / n25
+        km25 = mu25 * (1.0 - 1.0 / a25)
+        med_p25 = km25 * (2.0 ** (1.0 / a25))
+        from scipy import stats as sp_stats
+        sig25 = float(sp_stats.norm.ppf(s25) - sp_stats.norm.ppf(k25 / n25))
+        med_l25 = mu25 * math.exp(-0.5 * sig25 * sig25)
+        mu_l25 = math.log(med_l25)
+
+        expected_weibull_fstar_usd = {
+            0.10: None,
+            0.22: 6561.12,
+            0.25: 325428.35,
+            0.27: 870437.98,
+            0.28: 1246348.32,
+        }
+        out_alt = None
+        for rh_probe, exp_usd in expected_weibull_fstar_usd.items():
+            out_alt = empirical.fit_alternative_2025_fund_distributions(
+                r25_br, tot25_m, n25, k25, s25, a25, km25, med_p25, mu_l25, sig25, med_l25,
+                rho=rh_probe, n_ref=1.0, F_ref=100.0,
+            )
+            fs_w_m = out_alt["families"]["weibull"]["F_star_solo_ref_anchored_usd_m"]
+            if exp_usd is None:
+                self.assertIsNone(fs_w_m)
+            else:
+                self.assertIsNotNone(fs_w_m)
+                self.assertAlmostEqual(fs_w_m * 1e6, exp_usd, delta=1.0)
+
+        fwd_oos = out_alt["forward_2021_to_2025_three_family_validation"]
+        self.assertEqual(fwd_oos["excluded_family"], "upper_truncated_pareto")
+        self.assertEqual(fwd_oos["best_median_mae_family"], "weibull")
+        self.assertEqual(fwd_oos["best_capital_share_mae_family"], "weibull")
+        self.assertEqual(fwd_oos["best_6bracket_kl_family"], "weibull")
+        f_by = fwd_oos["by_family"]
+        self.assertAlmostEqual(f_by["full_pareto"]["median_mae_usd_m"], 38.63, places=2)
+        self.assertAlmostEqual(f_by["lognormal"]["median_mae_usd_m"], 15.63, places=2)
+        self.assertAlmostEqual(f_by["weibull"]["median_mae_usd_m"], 4.20, places=2)
+        self.assertAlmostEqual(f_by["full_pareto"]["capital_share_mae_pp"], 37.31, places=2)
+        self.assertAlmostEqual(f_by["lognormal"]["capital_share_mae_pp"], 23.74, places=2)
+        self.assertAlmostEqual(f_by["weibull"]["capital_share_mae_pp"], 14.16, places=2)
+        self.assertAlmostEqual(f_by["full_pareto"]["mean_6bracket_kl_divergence"], 0.5116, places=4)
+        self.assertAlmostEqual(f_by["lognormal"]["mean_6bracket_kl_divergence"], 0.2093, places=4)
+        self.assertAlmostEqual(f_by["weibull"]["mean_6bracket_kl_divergence"], 0.1123, places=4)
+        self.assertAlmostEqual(f_by["full_pareto"]["predicted_2025_top10_share_pct"], 19.56, places=2)
+        self.assertAlmostEqual(f_by["lognormal"]["predicted_2025_top10_share_pct"], 22.91, places=2)
+        self.assertAlmostEqual(f_by["weibull"]["predicted_2025_top10_share_pct"], 24.80, places=2)
+
+        # 3. Python-JS parity on M=25 half-up rounding (25 * 0.10 = 2.5 -> 3 funded -> 15.33% unfunded) & r_risk=0.98
+        cfg_m25 = KingmakingConfig(mode="scenario", M_candidates=25, m_funded=2, r_risk=0.98)
+        sub_m25 = empirical.substantiate_economic_calibration_parameters(cfg=cfg_m25)
+        rows_m25 = {r["parameter"]: r for r in sub_m25["parameter_substantiation_rows"]}
+        m_row_25 = rows_m25["m_over_M"]
+        self.assertEqual(m_row_25["funded_counts_at_range_bounds"], [1, 3])
+        self.assertEqual(m_row_25["realized_funded_shares_at_range_bounds"], [0.04, 0.12])
+        # Verify M=25, r_risk=0 in Python & JS both give 15.33% (NOT 25.55%) at 10% selection rate
+        cfg_m25_r0 = KingmakingConfig(mode="scenario", M_candidates=25, m_funded=2, r_risk=0.0)
+        sub_m25_r0 = empirical.substantiate_economic_calibration_parameters(cfg=cfg_m25_r0)
+        m_row_25_r0 = {r["parameter"]: r for r in sub_m25_r0["parameter_substantiation_rows"]}["m_over_M"]
+        self.assertAlmostEqual(m_row_25_r0["target_at_range_bounds"][1], 15.33, places=2)
+
+        node_bin = shutil.which("node")
+        if node_bin:
+            base_m = copy.deepcopy(core.load_results_manifest(core.RESULTS_JSON_PATH))
+            base_m["mode"] = "scenario"
+            base_m["active_config"] = cfg_m25_r0.to_dict()
+            tpl_path = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+            sim_m25_html = s4.build_simulator_html(base_m, tpl_path)
+            with tempfile.TemporaryDirectory() as td_js:
+                hp = os.path.join(td_js, "sim_r17.html")
+                with open(hp, "w", encoding="utf-8") as hf:
+                    hf.write(sim_m25_html)
+                js_probe = f"""
+const fs = require("fs");
+const vm = require("vm");
+const html = fs.readFileSync({json.dumps(hp)}, "utf8");
+const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)[1];
+const elements = new Map();
+function makeEl(id, initProps = {{}}) {{
+  const el = Object.assign({{
+    id, value: "1.25", min: "", max: "", step: "", innerHTML: "", textContent: "",
+    style: {{ setProperty(){{}} }}, dataset: {{}},
+    setAttribute(k, v){{ this[k] = String(v); }}, getAttribute(k){{ return this[k] || ""; }},
+    appendChild(){{}}, remove(){{}},
+    classList: {{ toggle(){{}}, add(){{}}, remove(){{}}, contains(){{ return false; }} }},
+    addEventListener(){{}}, querySelector(){{ return makeEl("c"); }}, querySelectorAll(){{ return []; }},
+    getBoundingClientRect(){{ return {{ width: 640, height: 320, left: 0, top: 0 }}; }}
+  }}, initProps);
+  elements.set(id, el);
+  return el;
+}}
+for (const [id, defVal] of [["sl-F","3.0"],["sl-alpha","1.25"],["sl-rho0","0.20"],["sl-phi","0.30"],["sl-r","0.00"],["sl-piy","0.25"],["sl-delta","0.50"],["sl-nref","100"]]) {{
+  const m = html.match(new RegExp('<input id="' + id + '"[^>]*value="([^"]+)"'));
+  makeEl(id, {{ min: "0.01", max: "250", step: "any", value: m ? m[1] : defVal }});
+}}
+const ctx = {{
+  console, HTMLElement: function(){{}}, Math, Number, String, Boolean, Array, Object, JSON,
+  RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+  setTimeout: (fn)=>fn(), clearTimeout(){{}}, requestAnimationFrame: (fn)=>fn(),
+  navigator: {{ clipboard: {{ writeText: async()=>{{}} }} }},
+  window: {{ addEventListener(){{}}, innerWidth: 1440 }},
+  document: {{
+    createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelector: (s) => makeEl(s), querySelectorAll(){{ return []; }}, addEventListener(){{}}
+  }}
+}};
+ctx.window.document = ctx.document;
+ctx.globalThis = ctx;
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+process.stdout.write(elements.get("tbody-table-dvi").innerHTML);
+"""
+                proc = subprocess.run([node_bin, "-e", js_probe], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, f"Node Round-17 probe failed: {proc.stderr}")
+                dvi_html = proc.stdout
+                self.assertIn("15.33", dvi_html)
+                self.assertNotIn("25.55", dvi_html)
+                self.assertIn("Table 4", dvi_html)
+                self.assertNotIn("Table 3", dvi_html)
+                self.assertIn("0.08 [0.04, 0.12]", dvi_html)
+
+        # 4. Sakana AI 3-convention FX sensitivity & archive vs. Git checkout provenance separation
+        _, deals_aud = empirical.load_and_audit_frontier_deals()
+        sak_fx = deals_aud["sakana_ai_fx_conversion_sensitivity"]
+        self.assertTrue(sak_fx["full_sample_median_invariant"])
+        self.assertTrue(sak_fx["strict_pre_tech_median_invariant"])
+        self.assertTrue(sak_fx["above_F_star_count_invariant"])
+        first_meds = [round(c["first_round_per_company_median_usd_m"], 2) for c in sak_fx["conventions"]]
+        self.assertEqual(first_meds, [200.0, 211.61, 214.0])
+
+        with tempfile.TemporaryDirectory() as no_git_dir:
+            gp_arch = main_mod.get_git_provenance(repo_dir=no_git_dir)
+            self.assertFalse(gp_arch["git_available"])
+            self.assertEqual(gp_arch["git_revision"], "unavailable")
+            self.assertIsNone(gp_arch["git_dirty"])
+            self.assertIsNone(gp_arch["source_git_dirty"])
+            self.assertEqual(gp_arch["git_status_state"], "unavailable_no_git_metadata")
+
+        with mock.patch("main.subprocess.check_output", side_effect=FileNotFoundError("no git")):
+            gp_nogit_bin = main_mod.get_git_provenance()
+            self.assertFalse(gp_nogit_bin["git_available"])
+            self.assertIsNone(gp_nogit_bin["source_git_dirty"])
+
+        # 5. Controlled negative mutation tests on README.md and saved outputs/diagrams/*.svg
+        with open(os.path.join(BASE_DIR, "README.md"), "r", encoding="utf-8") as rf:
+            valid_readme = rf.read()
+        raw_m = core.load_results_manifest(core.RESULTS_JSON_PATH)
+        live_diag_dir = os.path.join(BASE_DIR, "outputs", "diagrams")
+
+        # Mutation A: 17 financing observations -> 97
+        mut_deals = valid_readme.replace("17 frontier AI records", "97 frontier AI records", 1)
+        self.assertNotEqual(mut_deals, valid_readme)
+        with self.assertRaises(AssertionError):
+            self._audit_readme_and_diagrams(mut_deals, live_diag_dir, raw_m)
+
+        # Mutation B: 11 NVCA vintages -> 111
+        mut_nvca = valid_readme.replace("11 official NVCA 2026 Yearbook annual vintages", "111 official NVCA 2026 Yearbook annual vintages", 1)
+        self.assertNotEqual(mut_nvca, valid_readme)
+        with self.assertRaises(AssertionError):
+            self._audit_readme_and_diagrams(mut_nvca, live_diag_dir, raw_m)
+
+        # Mutation C: Coverage percentage -> 11.3%
+        import re as _re
+        mut_cov = _re.sub(r"\d+\.\d+%(?=`?\s*`coverage\.py`\s*statement\s+coverage)", "11.3%", valid_readme, count=1)
+        self.assertNotEqual(mut_cov, valid_readme)
+        with self.assertRaises(AssertionError):
+            self._audit_readme_and_diagrams(mut_cov, live_diag_dir, raw_m)
+
+        # Mutation D: Replace saved SVGs on disk with obsolete diagrams
+        with tempfile.TemporaryDirectory() as bad_svg_dir:
+            for fn_s in ("pipeline_process_flow.svg", "architecture_tiers.svg", "code_to_pdf_sequence.svg"):
+                with open(os.path.join(bad_svg_dir, fn_s), "w", encoding="utf-8") as sf:
+                    sf.write('<svg xmlns="http://www.w3.org/2000/svg"><text>obsolete</text></svg>\n')
+            with self.assertRaises(AssertionError):
+                self._audit_readme_and_diagrams(valid_readme, bad_svg_dir, raw_m)
+
+        # Mutation E: Broken Markdown equation ($F^*(\alpha, \rho)$)
+        mut_math = valid_readme.replace("$F^{\\ast}(\\alpha, \\rho)$", "$F^*(\\alpha, \\rho)$", 1)
+        self.assertNotEqual(mut_math, valid_readme)
+        with self.assertRaises(AssertionError):
+            self._audit_readme_and_diagrams(mut_math, live_diag_dir, raw_m)
 
 
 if __name__ == "__main__":

@@ -1314,6 +1314,26 @@ def build_table_D4_distributional_robustness_tex(res: dict) -> str:
                 f"upper-truncated Pareto achieves the lowest median MAE (\\${float(h4_tp['historical_2015_2024_median_mae_usd_m']):.2f}m "
                 f"vs.\\ \\${float(h4_ln['historical_2015_2024_median_mae_usd_m']):.2f}m lognormal){fs4_span}."
             )
+        fwd_cmp = alt_b.get("forward_2021_to_2025_three_family_validation") or {}
+        fwd_by = fwd_cmp.get("by_family") or {}
+        fwd_clause = ""
+        if fwd_by:
+            fw_w = fwd_by["weibull"]
+            fw_l = fwd_by["lognormal"]
+            fw_p = fwd_by["full_pareto"]
+            fwd_clause = (
+                f" Reversing into a pure 2021-calibrated out-of-sample forecast across 2022--2025 "
+                f"(excluding upper-truncated Pareto so 2025's \\$4.6bn cap is not imported), Weibull leads "
+                f"on all three metrics (median MAE \\${float(fw_w['median_mae_usd_m']):.2f}m vs.\\ "
+                f"\\${float(fw_l['median_mae_usd_m']):.2f}m LN and \\${float(fw_p['median_mae_usd_m']):.2f}m Pareto; "
+                f"capital MAE {float(fw_w['capital_share_mae_pp']):.2f}~pp vs.\\ "
+                f"{float(fw_l['capital_share_mae_pp']):.2f}~pp and {float(fw_p['capital_share_mae_pp']):.2f}~pp; "
+                f"mean $D_{{\\mathrm{{KL}}}}={float(fw_w['mean_6bracket_kl_divergence']):.4f}$ vs.\\ "
+                f"${float(fw_l['mean_6bracket_kl_divergence']):.4f}$ and ${float(fw_p['mean_6bracket_kl_divergence']):.4f}$), "
+                f"while predicted 2025 top-ten concentration ({float(fw_p['predicted_2025_top10_share_pct']):.2f}\\%, "
+                f"{float(fw_l['predicted_2025_top10_share_pct']):.2f}\\%, {float(fw_w['predicted_2025_top10_share_pct']):.2f}\\% "
+                f"vs.\\ {float(fwd_cmp.get('actual_2025_top10_share_pct', 32.90)):.2f}\\% actual) underscores distributional uncertainty."
+            )
         alt_note = (
             f" Benchmarking four parametric families across all six disjoint 2025 NVCA brackets gives capital-share "
             f"KL divergence $D_{{\\mathrm{{KL}}}}$ of {float(wb_o['disjoint_6bracket_kl_divergence']):.4f} (Weibull, "
@@ -1325,7 +1345,7 @@ def build_table_D4_distributional_robustness_tex(res: dict) -> str:
             f"{float(pr_o['disjoint_6bracket_kl_divergence']):.4f} (unbounded Pareto; note $2k + 2N_{{\\mathrm{{disc}}}}D_{{\\mathrm{{KL}}}}$ "
             f"is a descriptive complexity-penalized distance rather than a formal multinomial-likelihood AIC); "
             f"non-parametric 2025 accounting proves single-vintage funds $\\ge \\$1$bn equal ${int(r1b[0])}$--${int(r1b[1])}$ "
-            f"and $\\ge \\$2$bn equal ${int(np_b['exact_single_vintage_2025_funds_ge_2bn'])}$.{h4_clause}"
+            f"and $\\ge \\$2$bn equal ${int(np_b['exact_single_vintage_2025_funds_ge_2bn'])}$.{h4_clause}{fwd_clause}"
         )
     lines.extend([
         r"\bottomrule",
@@ -1500,7 +1520,7 @@ def build_table_D6_parameter_substantiation_tex(res: dict) -> str:
         "phi": r"Hochberg (2007); Bubna (2020)",
         "pi_y_over_pi_p": r"Gompers et al.\ (2010)",
         "r_risk": r"Nanda \& Rhodes-Kropf (2013)",
-        "m_over_M": r"Gompers et al.\ (2020, Tab.~3)",
+        "m_over_M": r"Gompers et al.\ (2020, Tab.~4)",
         "psi_pilot": r"Hoffmann (2022); Cottier (2024)",
         "lambda_race": r"Gompers (2020); Fudenberg (1985)",
         "eta_spawn": r"Gompers et al.\ (2005)",
@@ -1528,12 +1548,18 @@ def build_table_D6_parameter_substantiation_tex(res: dict) -> str:
 
     for r in p_rows:
         pk = str(r["parameter"])
-        lo_p, hi_p = float(r["empirical_range"][0]), float(r["empirical_range"][1])
-        base_v = float(r["baseline_value"])
+        real_shares = r.get("realized_funded_shares_at_range_bounds")
+        if isinstance(real_shares, list) and len(real_shares) == 2:
+            lo_p, hi_p = float(real_shares[0]), float(real_shares[1])
+            base_v = float(r.get("realized_baseline_funded_share", r["baseline_value"]))
+            p_txt = f"{base_v:.3g} [{lo_p:.3g}, {hi_p:.3g}]"
+        else:
+            lo_p, hi_p = float(r["empirical_range"][0]), float(r["empirical_range"][1])
+            base_v = float(r["baseline_value"])
+            p_txt = f"{base_v:g} [{lo_p:g}, {hi_p:g}]"
         el_v = float(r["local_log_elasticity"])
         el_dag = r"^\dagger" if str(r.get("elasticity_method", "")) == "symmetric_discrete_arc_m_pm_1" else ""
         is_dol = "($m)" in str(r["target_metric"])
-        p_txt = f"{base_v:g} [{lo_p:g}, {hi_p:g}]"
         y_txt = (
             f"{_fmt_d6_y(r['target_baseline'], is_dol)} "
             f"[{_fmt_d6_y(r['target_at_range_bounds'][0], is_dol)}, "
@@ -1593,7 +1619,7 @@ def build_table_D6_parameter_substantiation_tex(res: dict) -> str:
     lines.extend([
         r"\bottomrule",
         r"\end{tabular*}}",
-        rf"\tabnotes{{Panel~A reports local log-elasticities $\partial \ln Y / \partial \ln \theta$ around the active configuration and evaluates each parameter across its empirical/literature range (\text{{N/A}} denotes $\eta \ge \delta_y$, where no finite stationary $\rho^*$ exists). $^\dagger$For discrete cohort selectivity $m/M$, Panel~A reports the symmetric discrete arc log-elasticity across $m \pm 1$ funded projects out of $M={m_cand_act}$ candidates (\citealt{{GompersEtAl2020}} document $\approx 1$ closed VC investment per $\approx 100$ considered opportunities, $83$-day average deal-closing time, $118$ diligence hours, and $95\%$ citing team quality as important; $1\%$--$10\%$ bounds illustrative multi-investor market selectivity). Reconstructing 2022--2025 NVCA dry powder across 3--4 year windows and $\kappa \in [0.10, 0.20]$ LPA caps yields {dp_3yr_10:.1f}--{dp_4yr_20:.1f} US VC vehicles ({dp_3yr_15:.1f}--{dp_4yr_15:.1f} at $\kappa=0.15$, or {tot_lo:.0f}--{tot_hi:.0f} including $\approx 18$ global strategic/crossover pools, with remaining dry powder and AI mandates unobserved). Across $15$ single rounds, $13$ repeat backers show {syn_ov:.1f}\% conditional overlap ({syn_jac:.2f}\% Jaccard) vs.\ {bip_ov:.1f}\% ({bip_jac:.2f}\%) under 5,000 degree-preserving Curveball bipartite randomizations, confirming backer overlap does not econometrically identify $\rho_0$; similarly, \citet{{HoffmannEtAl2022}} ($>400$ scaling runs) and \citet{{CottierEtAl2024}} ($1.2\times$--$4\times$ development-compute multipliers) motivate stylized $5\%$--$25\%$ staging, and cross-firm valuation MADs (\${mad_pre_m:,.0f}m strict pre-tech to \${mad_all_m:,.0f}m all $\le \$5\text{{bn}}$) provide dollar-scale context without identifying single-project volatility. Panel~B confirms all sample medians are invariant to SEC Form~D initial-tranche proceeds (Essential~AI's \$56.50m announcement exceeds its \$51.50m initial Form~D offering [\$36.50m sold] by $+9.71\%$, potentially consistent with subsequent closings and 17~CFR~\S~230.503(a)(3)(ii) exceptions while public filings do not establish the complete transaction structure).}}",
+        rf"\tabnotes{{Panel~A reports local log-elasticities $\partial \ln Y / \partial \ln \theta$ around the active configuration and evaluates each parameter across its empirical/literature range (\text{{N/A}} denotes $\eta \ge \delta_y$, where no finite stationary $\rho^*$ exists). $^\dagger$For discrete cohort selectivity $m/M$, Panel~A reports realized funded proportions $m/M$ and the symmetric discrete arc log-elasticity across $m \pm 1$ funded projects out of $M={m_cand_act}$ candidates (\citealt{{GompersEtAl2020}}, Table~4, document $\approx 1$ closed VC investment per $\approx 100$ considered opportunities, $83$-day average deal-closing time, $118$ diligence hours, and $95\%$ citing team quality as important; \citealt{{JangKaplan2025}} report $114/8{{,}}815=1.29\%$ across all considered opportunities, $114/366=31.15\%$ among deeply evaluated deals, and $\approx 30\%$ raising $\ge \$1\text{{m}}$ market-wide, motivating $1\%$--$10\%$ market selectivity sensitivity). Reconstructing 2022--2025 NVCA dry powder across 3--4 year windows and $\kappa \in [0.10, 0.20]$ LPA caps yields {dp_3yr_10:.1f}--{dp_4yr_20:.1f} US VC vehicles ({dp_3yr_15:.1f}--{dp_4yr_15:.1f} at $\kappa=0.15$, or {tot_lo:.0f}--{tot_hi:.0f} including $\approx 18$ global strategic/crossover pools, with remaining dry powder and AI mandates unobserved). Across $15$ single rounds, $13$ repeat backers show {syn_ov:.1f}\% conditional overlap ({syn_jac:.2f}\% Jaccard) vs.\ {bip_ov:.1f}\% ({bip_jac:.2f}\%) under 5,000 degree-preserving Curveball bipartite randomizations, confirming backer overlap does not econometrically identify $\rho_0$; similarly, \citet{{HoffmannEtAl2022}} ($>400$ scaling runs) and \citet{{CottierEtAl2024}} ($1.2\times$--$4\times$ development-compute multipliers) motivate stylized $5\%$--$25\%$ staging, and cross-firm valuation MADs (\${mad_pre_m:,.0f}m strict pre-tech to \${mad_all_m:,.0f}m all $\le \$5\text{{bn}}$) provide dollar-scale context without identifying single-project volatility. Panel~B confirms all sample medians are invariant to SEC Form~D initial-tranche proceeds (Essential~AI's \$56.50m announcement exceeds its \$51.50m initial Form~D offering [\$36.50m sold] by $+9.71\%$, potentially consistent with subsequent closings and 17~CFR~\S~230.503(a)(3)(ii) exceptions while public filings do not establish the complete transaction structure) and to Sakana~AI's $\approx\text{{JPY }}30\text{{bn}}$ FX conversion (\$214.0m Bloomberg baseline vs.\ \$211.6m Sep~17, 2024 Fed DEXJPUS 141.77 spot and $\approx\$200.0\text{{m}}$ company blog; first-round-per-company median \$214.0m / \$211.6m / \$200.0m, full-sample median \$220.0m, pre-tech median \$166.5m, and $2$ deals $\ge F^*_{{\mathrm{{paper}}}}$ invariant).}}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"

@@ -575,6 +575,36 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
             "sec_authorized_reg_d_ceiling": st_auth,
         }
 
+    # Sakana AI ~JPY 30bn Series A currency-conversion sensitivity across 3 public conventions
+    sakana_fx_conventions = []
+    for conv_key, conv_label, sak_amt_m in (
+        ("company_announcement_approx", "Sakana AI announcement (~$200m rounded)", 200.0),
+        ("fed_dexjpus_2024_09_17_spot", "Federal Reserve H.10 DEXJPUS 2024-09-17 (141.77 JPY/USD on JPY 30bn)", 30000.0 / 141.77),
+        ("bloomberg_reported_baseline", "Bloomberg reported USD equivalent ($214m baseline)", 214.0),
+    ):
+        s_fx = single_df.copy()
+        if bool((s_fx["company"].astype(str) == "Sakana AI").any()):
+            s_fx.loc[s_fx["company"].astype(str) == "Sakana AI", "amount_usd_millions"] = float(sak_amt_m)
+        s_fx_first = s_fx.drop_duplicates("company", keep="first")
+        s_fx_pre = s_fx[s_fx["pre_technical_evidence"]]
+        sakana_fx_conventions.append({
+            "convention_key": conv_key,
+            "convention_label": conv_label,
+            "sakana_series_a_usd_m": float(sak_amt_m),
+            "all_single_rounds_median_usd_m": float(np.median(s_fx["amount_usd_millions"].to_numpy(dtype=float))),
+            "first_round_per_company_median_usd_m": float(np.median(s_fx_first["amount_usd_millions"].to_numpy(dtype=float))),
+            "strict_pre_tech_median_usd_m": float(np.median(s_fx_pre["amount_usd_millions"].to_numpy(dtype=float))),
+            "n_above_paper_F_star": int(np.sum(s_fx["amount_usd_millions"].to_numpy(dtype=float) >= fstar_paper_ref)),
+        })
+    sakana_fx_sensitivity = {
+        "jpy_headline_amount_bn": 30.0,
+        "fed_dexjpus_spot_2024_09_17": 141.77,
+        "full_sample_median_invariant": len({round(x["all_single_rounds_median_usd_m"], 6) for x in sakana_fx_conventions}) == 1,
+        "strict_pre_tech_median_invariant": len({round(x["strict_pre_tech_median_usd_m"], 6) for x in sakana_fx_conventions}) == 1,
+        "above_F_star_count_invariant": len({x["n_above_paper_F_star"] for x in sakana_fx_conventions}) == 1,
+        "conventions": sakana_fx_conventions,
+    }
+
     n_single = int(len(single_df))
     n_quarantined = int(len(df) - n_single)
     n_single_pre_tech = int(single_df["pre_technical_evidence"].sum())
@@ -605,6 +635,7 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
         "n_present_https_source_urls": int(df["source_url"].notna().sum()),
         "sample_restriction_robustness": sample_robustness,
         "sec_vs_announced_proceeds_sensitivity": sec_vs_announced_sensitivity,
+        "sakana_ai_fx_conversion_sensitivity": sakana_fx_sensitivity,
         "pre_product_classification_rule": (
             "Records pre-commercial frontier AI financings with mandatory single_round, instrument_type, "
             "date_precision, SEC Form D first-sale / amount-sold fields, prior technical disclosure dates, "
@@ -1962,7 +1993,49 @@ def fit_alternative_2025_fund_distributions(
     q_obs = obs_disjoint_bn / obs_bsum_bn
     cutoffs = (0.0, 50.0, 100.0, 250.0, 500.0, 1000.0, float("inf"))
 
-    def _eval_family(name: str, n_params: int, med_pred: float, cap_above_fn, surv_fn) -> dict:
+    def _weibull_inv_threshold_fstar() -> float | None:
+        nr_f = float(n_ref)
+        rh_f = float(rho)
+        fref_f = float(F_ref)
+        if nr_f * rh_f <= 0.0:
+            return None
+        neg_log_s_target = ((fref_f / lambda_w_m) ** beta_w) + math.log(nr_f * rh_f)
+        if neg_log_s_target <= 0.0:
+            return None
+        return float(lambda_w_m * (neg_log_s_target ** (1.0 / beta_w)))
+
+    def _pareto_inv_threshold_fstar() -> float | None:
+        nr_f = float(n_ref)
+        rh_f = float(rho)
+        fref_f = float(F_ref)
+        if nr_f * rh_f <= 0.0:
+            return None
+        s_ref = 1.0 if fref_f <= pareto_kmin_agg_m else float((pareto_kmin_agg_m / fref_f) ** alpha_2025_lorenz)
+        target_sf = s_ref / (nr_f * rh_f)
+        if target_sf >= 1.0:
+            return None
+        return float(pareto_kmin_agg_m * (target_sf ** (-1.0 / alpha_2025_lorenz)))
+
+    def _tp_inv_threshold_fstar() -> float | None:
+        nr_f = float(n_ref)
+        rh_f = float(rho)
+        fref_f = float(F_ref)
+        s_ref = _tp_survival(fref_f)
+        if s_ref <= 0.0 or nr_f * rh_f <= 0.0:
+            return None
+        target_sf = s_ref / (nr_f * rh_f)
+        if target_sf <= 0.0 or target_sf >= 1.0:
+            return None
+        k_max_pow = k_max_obs_m ** (-alpha_tp)
+        k_0_pow = k0_tp_m ** (-alpha_tp)
+        return float((k_max_pow + target_sf * (k_0_pow - k_max_pow)) ** (-1.0 / alpha_tp))
+
+    def _ln_inv_threshold_fstar() -> float | None:
+        return lognormal_threshold_F_star(
+            mu_log_agg, lognormal_sigma, rho=float(rho), kappa=1.0, n_ref=float(n_ref), F_ref=float(F_ref)
+        )
+
+    def _eval_family(name: str, n_params: int, med_pred: float, cap_above_fn, surv_fn, inv_fstar_fn) -> dict:
         above_vals = [1.0 if c == 0.0 else (0.0 if math.isinf(c) else cap_above_fn(c)) for c in cutoffs]
         q_pred = np.array([max(1e-12, above_vals[j] - above_vals[j + 1]) for j in range(6)], dtype=float)
         q_pred = q_pred / float(np.sum(q_pred))
@@ -1972,19 +2045,9 @@ def fit_alternative_2025_fund_distributions(
             abs(100.0 * cap_above_fn(c_m) - 100.0 * float(np.sum(obs_disjoint_bn[idx_c:]) / (total_2025_cap_m / 1000.0)))
             for idx_c, c_m in ((3, 250.0), (4, 500.0), (5, 1000.0))
         ]
-        # Reference-anchored critical threshold F* solving n_model(F*) = n_ref * S(F*) / S(F_ref) = 1 / rho
+        # Exact analytical inverse-survival critical threshold F* solving n_model(F*) = n_ref * S(F*) / S(F_ref) = 1 / rho
         s_fref = surv_fn(float(F_ref))
-        target_sf = s_fref / (float(n_ref) * float(rho))
-        if s_fref <= 0.0 or target_sf >= 1.0:
-            fstar_m = None
-        elif name == "upper_truncated_pareto" and target_sf <= 0.0:
-            fstar_m = None
-        else:
-            hi_b = k_max_obs_m - 1e-6 if name == "upper_truncated_pareto" else 1e6
-            if surv_fn(hi_b) > target_sf:
-                fstar_m = None
-            else:
-                fstar_m = float(optimize.brentq(lambda fv: surv_fn(fv) - target_sf, 1.0, hi_b))
+        fstar_m = inv_fstar_fn()
         n_at_1bn = float(n_ref) * (surv_fn(1000.0) / s_fref) if s_fref > 0.0 else 0.0
         neff_at_1bn = float(effective_judgments(max(1.0, n_at_1bn), rho))
         return {
@@ -2009,15 +2072,16 @@ def fit_alternative_2025_fund_distributions(
             pareto_median_agg_m,
             _pareto_cap_share_above,
             lambda kv: 1.0 if kv <= pareto_kmin_agg_m else float((pareto_kmin_agg_m / kv) ** alpha_2025_lorenz),
+            _pareto_inv_threshold_fstar,
         ),
         "upper_truncated_pareto": {
-            **_eval_family("upper_truncated_pareto", 3, median_tp_m, _tp_cap_share_above, _tp_survival),
+            **_eval_family("upper_truncated_pareto", 3, median_tp_m, _tp_cap_share_above, _tp_survival, _tp_inv_threshold_fstar),
             "alpha_truncated": alpha_tp,
             "k_min_usd_m": k0_tp_m,
             "k_max_usd_m": k_max_obs_m,
         },
         "weibull": {
-            **_eval_family("weibull", 2, median_w_m, _weibull_cap_share_above, _weibull_survival),
+            **_eval_family("weibull", 2, median_w_m, _weibull_cap_share_above, _weibull_survival, _weibull_inv_threshold_fstar),
             "beta_shape": beta_w,
             "lambda_scale_usd_m": lambda_w_m,
         },
@@ -2027,6 +2091,7 @@ def fit_alternative_2025_fund_distributions(
             lognormal_median_agg_m,
             _ln_cap_share_above,
             lambda kv: float(stats.norm.sf((math.log(max(kv, 1e-9)) - mu_log_agg) / lognormal_sigma)),
+            _ln_inv_threshold_fstar,
         ),
     }
 
@@ -2156,6 +2221,101 @@ def fit_alternative_2025_fund_distributions(
     best_hist_cap_fam = min(hist_4_summary, key=lambda k: hist_4_summary[k]["historical_2015_2024_capital_share_mae_pp"])
     best_hist_med_fam = min(hist_4_summary, key=lambda k: hist_4_summary[k]["historical_2015_2024_median_mae_usd_m"])
 
+    # Out-of-sample forward 2021 -> 2022-2025 validation (calibrated strictly on 2021 mean & top-10 share;
+    # upper-truncated Pareto excluded to avoid importing 2025's $4,600m max vehicle into 2021 calibration).
+    _, obs_moments_map = load_and_validate_nvca_observed_moments(enforce_versioned_source_reference=False)
+    r21_obs = obs_moments_map["2021"]
+    n_2021_f = int(r21_obs["total_funds"])
+    k_2021_f = int(r21_obs["top_k_count"])
+    s_2021_f = float(r21_obs["top_k_capital_share"])
+    p_2021_f = float(k_2021_f) / float(n_2021_f)
+    mu_2021_m = (float(r21_obs["total_commitments_usd_bn"]) * 1000.0) / float(n_2021_f)
+
+    alpha_21_f = float(pareto_alpha_from_top_share(p_2021_f, s_2021_f))
+    sigma_21_f = float(stats.norm.ppf(s_2021_f) - stats.norm.ppf(p_2021_f))
+    beta_21_f = float(
+        optimize.brentq(
+            lambda bv: float(special.gammaincc(1.0 + 1.0 / bv, -math.log(p_2021_f))) - s_2021_f,
+            0.15,
+            3.5,
+        )
+    )
+    gamma_w21_f = float(special.gamma(1.0 + 1.0 / beta_21_f))
+
+    km_p21 = mu_2021_m * (1.0 - 1.0 / alpha_21_f)
+    med_p21 = float(km_p21 * (2.0 ** (1.0 / alpha_21_f)))
+    cf_p21 = lambda c: 1.0 if c <= km_p21 else float((km_p21 / c) ** (alpha_21_f - 1.0))
+
+    med_l21 = float(mu_2021_m * math.exp(-0.5 * (sigma_21_f ** 2)))
+    mu_l21 = math.log(med_l21)
+    cf_l21 = lambda c: 1.0 if c <= 0.0 else float(stats.norm.cdf((mu_l21 + sigma_21_f ** 2 - math.log(c)) / sigma_21_f))
+
+    lam_w21 = mu_2021_m / gamma_w21_f
+    med_w21 = float(lam_w21 * (math.log(2.0) ** (1.0 / beta_21_f)))
+    cf_w21 = lambda c: 1.0 if c <= 0.0 else float(special.gammaincc(1.0 + 1.0 / beta_21_f, (c / lam_w21) ** beta_21_f))
+
+    fwd_4yr = bdf_hist_4[(bdf_hist_4["year"] >= 2022) & (bdf_hist_4["year"] <= 2025)].sort_values("year", ascending=True)
+    fwd_acc: dict[str, dict[str, list[float]]] = {
+        fk: {"med_err": [], "cap_err_bsum": [], "cap_err_ann": [], "kl_6br": []}
+        for fk in ("full_pareto", "lognormal", "weibull")
+    }
+    for _, frw in fwd_4yr.iterrows():
+        tot_f_bn = float(frw["total_commitments_usd_bn"])
+        obs_med_f = float(frw["reported_median_fund_size_usd_m"])
+        b_vec_f = np.array([float(frw[c]) for c in br_cols_6], dtype=float)
+        bsum_f_bn = float(np.sum(b_vec_f))
+        q_obs_f = b_vec_f / bsum_f_bn
+        obs_cum_bsum = [100.0 * float(np.sum(b_vec_f[idx_b:])) / bsum_f_bn for idx_b in (3, 4, 5)]
+        obs_cum_ann = [100.0 * float(np.sum(b_vec_f[idx_b:])) / tot_f_bn for idx_b in (3, 4, 5)]
+        for fk_f, mf_f, cf_f in (
+            ("full_pareto", med_p21, cf_p21),
+            ("lognormal", med_l21, cf_l21),
+            ("weibull", med_w21, cf_w21),
+        ):
+            fwd_acc[fk_f]["med_err"].append(abs(mf_f - obs_med_f))
+            for idx_c, cm in enumerate((250.0, 500.0, 1000.0)):
+                fwd_acc[fk_f]["cap_err_bsum"].append(abs(100.0 * cf_f(cm) - obs_cum_bsum[idx_c]))
+                fwd_acc[fk_f]["cap_err_ann"].append(abs(100.0 * cf_f(cm) - obs_cum_ann[idx_c]))
+            abv_f = [1.0 if c == 0.0 else (0.0 if math.isinf(c) else cf_f(c)) for c in cutoffs]
+            qp_f = np.array([max(1e-6, abv_f[j] - abv_f[j + 1]) for j in range(6)], dtype=float)
+            qp_f /= float(np.sum(qp_f))
+            kl_f = float(np.sum(q_obs_f * np.log(np.where(q_obs_f > 0.0, q_obs_f / qp_f, 1.0))))
+            fwd_acc[fk_f]["kl_6br"].append(kl_f)
+
+    pred_2025_top10_pct = {
+        "full_pareto": float((p10 ** (1.0 - 1.0 / alpha_21_f)) * 100.0),
+        "lognormal": float(stats.norm.cdf(stats.norm.ppf(p10) + sigma_21_f) * 100.0),
+        "weibull": float(special.gammaincc(1.0 + 1.0 / beta_21_f, -math.log(p10)) * 100.0),
+    }
+    fwd_by_family = {}
+    for fk_f, d_f in fwd_acc.items():
+        fwd_by_family[fk_f] = {
+            "median_mae_usd_m": float(np.mean(d_f["med_err"])),
+            "capital_share_mae_pp": float(np.mean(d_f["cap_err_bsum"])),
+            "capital_share_mae_annual_total_basis_pp": float(np.mean(d_f["cap_err_ann"])),
+            "mean_6bracket_kl_divergence": float(np.mean(d_f["kl_6br"])),
+            "predicted_2025_top10_share_pct": pred_2025_top10_pct[fk_f],
+            "predicted_minus_actual_2025_top10_pp": float(pred_2025_top10_pct[fk_f] - 100.0 * s_2025),
+        }
+    forward_2021_to_2025_validation = {
+        "calibration_vintage": 2021,
+        "evaluation_vintages": [2022, 2023, 2024, 2025],
+        "excluded_family": "upper_truncated_pareto",
+        "exclusion_rationale": "Upper-truncated Pareto requires 2025's observed $4,600m maximum vehicle size and is excluded from the pure 2021-calibrated forward forecast.",
+        "calibrated_2021_parameters": {
+            "mean_fund_size_usd_m": mu_2021_m,
+            "pareto_alpha_2021": alpha_21_f,
+            "lognormal_sigma_2021": sigma_21_f,
+            "weibull_beta_2021": beta_21_f,
+            "weibull_lambda_2021_usd_m": lam_w21,
+        },
+        "actual_2025_top10_share_pct": float(100.0 * s_2025),
+        "best_median_mae_family": min(fwd_by_family, key=lambda k: fwd_by_family[k]["median_mae_usd_m"]),
+        "best_capital_share_mae_family": min(fwd_by_family, key=lambda k: fwd_by_family[k]["capital_share_mae_pp"]),
+        "best_6bracket_kl_family": min(fwd_by_family, key=lambda k: fwd_by_family[k]["mean_6bracket_kl_divergence"]),
+        "by_family": fwd_by_family,
+    }
+
     return {
         "disjoint_6bracket_observed_shares_pct": (100.0 * q_obs).tolist(),
         "best_6bracket_kl_family": best_kl_family,
@@ -2179,6 +2339,7 @@ def fit_alternative_2025_fund_distributions(
             ),
             "by_family": hist_4_summary,
         },
+        "forward_2021_to_2025_three_family_validation": forward_2021_to_2025_validation,
         "nonparametric_2025_single_vintage_bounds": nonparametric_2025_bounds,
     }
 
@@ -2675,6 +2836,10 @@ def substantiate_economic_calibration_parameters(
     tot_alloc_10_to_20_hi = float(dp_4yr["kappa_0.20"]["including_global_strategic_crossover_allocators"])
 
     # 4. Exact 11-parameter local elasticity & literature-range sensitivity tornado
+    def _half_up_round_pos(val: float) -> int:
+        """Deterministic half-up rounding matching JavaScript Math.floor(x + 0.5 + 1e-12)."""
+        return int(math.floor(float(val) + 0.5 + 1e-12))
+
     def _eval_fstar(a=None, r0=None, nr=None) -> float:
         return float(
             threshold_F_star(
@@ -2695,18 +2860,18 @@ def substantiate_economic_calibration_parameters(
                 c_obj.r_risk if r_rk is None else r_rk,
             )
         )
-        m_cand = int(c_obj.M_candidates)
+        m_cand = max(2, _half_up_round_pos(float(c_obj.M_candidates)))
         if sel_share is not None:
-            m_use = min(m_cand - 1, max(1, int(round(float(sel_share) * m_cand))))
+            m_use = min(m_cand - 1, max(1, _half_up_round_pos(float(sel_share) * m_cand)))
         elif m_sel is not None:
-            m_use = min(m_cand - 1, max(1, int(round(m_sel))))
+            m_use = min(m_cand - 1, max(1, _half_up_round_pos(float(m_sel))))
         else:
-            m_use = int(c_obj.m_funded)
+            m_use = min(m_cand - 1, max(1, _half_up_round_pos(float(c_obj.m_funded))))
         return float((1.0 - exact_prob_winner_funded(pi_v, m=m_use, M=m_cand)) * 100.0)
 
     def _eval_selectivity_discrete_arc_elasticity() -> float:
-        m_cand = int(c_obj.M_candidates)
-        m_cur = int(c_obj.m_funded)
+        m_cand = max(2, _half_up_round_pos(float(c_obj.M_candidates)))
+        m_cur = min(m_cand - 1, max(1, _half_up_round_pos(float(c_obj.m_funded))))
         m_lo_d = max(1, m_cur - 1)
         m_hi_d = min(m_cand - 1, m_cur + 1)
         if m_hi_d <= m_lo_d:
@@ -2785,14 +2950,26 @@ def substantiate_economic_calibration_parameters(
         )
         return float(equilibrium_rho(py_st, c_obj.pi_p, c_obj.r_risk))
 
-    def _log_elast(fn, base_x: float, upper_limit: float | None = None) -> float:
+    def _log_elast(
+        fn,
+        base_x: float,
+        lower_limit: float | None = 0.0,
+        upper_limit: float | None = None,
+    ) -> float:
         if base_x <= 0.0:
             return 0.0
+        if lower_limit is not None and base_x <= lower_limit:
+            return 0.0
+        if upper_limit is not None and base_x >= upper_limit:
+            return 0.0
         h = 0.02
+        if lower_limit is not None:
+            gap_lo = max(0.0, (base_x - lower_limit) / base_x)
+            h = min(h, 0.45 * gap_lo)
         if upper_limit is not None:
-            gap_frac = max(0.0, (upper_limit - base_x) / base_x)
-            h = min(h, 0.45 * gap_frac)
-        if h <= 1e-8:
+            gap_hi = max(0.0, (upper_limit - base_x) / base_x)
+            h = min(h, 0.45 * gap_hi)
+        if h <= 1e-13:
             return 0.0
         y_hi_raw = fn(base_x * (1.0 + h))
         y_lo_raw = fn(base_x * (1.0 - h))
@@ -2802,12 +2979,19 @@ def substantiate_economic_calibration_parameters(
         y_lo_f = float(y_lo_raw)
         if y_hi_f <= 1e-12 or y_lo_f <= 1e-12:
             return 0.0
-        return float((math.log(y_hi_f) - math.log(y_lo_f)) / (math.log(1.0 + h) - math.log(1.0 - h)))
+        return float((math.log(y_hi_f) - math.log(y_lo_f)) / (math.log1p(h) - math.log1p(-h)))
 
     a_lo_rng = float(round(alpha_2026q1_lorenz_cal, 2))
     a_hi_rng = float(round(alpha_2021_fs_cal, 2))
     eta_hi_rng = 0.22
     eta_hi_val = _eval_rho_inf(eta=eta_hi_rng)
+    eta_pos_lb = max(0.0, float(c_obj.delta_y_decay) * (1.0 - float(c_obj.r_risk)) / max(float(c_obj.n_core), 1.0))
+    m_cand_int = max(2, _half_up_round_pos(float(c_obj.M_candidates)))
+    m_base_int = min(m_cand_int - 1, max(1, _half_up_round_pos(float(c_obj.m_funded))))
+    m_lo_int = min(m_cand_int - 1, max(1, _half_up_round_pos(0.01 * m_cand_int)))
+    m_hi_int = min(m_cand_int - 1, max(1, _half_up_round_pos(0.10 * m_cand_int)))
+    tau_base_mos = _eval_tau_mos()
+    d4_sel_base_m = _eval_d4_sel_gain()
     tornado_rows = [
         {
             "parameter": "alpha",
@@ -2817,8 +3001,8 @@ def substantiate_economic_calibration_parameters(
             "target_metric": "F* ($m)",
             "target_baseline": _eval_fstar(),
             "target_at_range_bounds": [_eval_fstar(a=a_lo_rng), _eval_fstar(a=a_hi_rng)],
-            "local_log_elasticity": _log_elast(lambda x: _eval_fstar(a=x), float(c_obj.alpha)),
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": float(-math.log(float(c_obj.n_ref) * float(c_obj.rho)) / float(c_obj.alpha)),
+            "elasticity_method": "exact_analytical",
             "empirical_substantiation": (
                 f"NVCA 2026 Yearbook 2025 Lorenz ({alpha_2025_lorenz_cal:.2f}) & finite-sample unbiased "
                 f"({alpha_2025_fs_cal:.2f}); 2021 finite-sample ({alpha_2021_fs_cal:.2f}); Q1 2026 descriptive "
@@ -2834,8 +3018,8 @@ def substantiate_economic_calibration_parameters(
             "target_metric": "F* ($m)",
             "target_baseline": _eval_fstar(),
             "target_at_range_bounds": [_eval_fstar(nr=50.0), _eval_fstar(nr=200.0)],
-            "local_log_elasticity": _log_elast(lambda x: _eval_fstar(nr=x), float(c_obj.n_ref)),
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": float(1.0 / float(c_obj.alpha)),
+            "elasticity_method": "exact_analytical",
             "empirical_substantiation": (
                 f"2022-2025 NVCA 3-4 yr active US VC funds under 10%-20% LPA caps ({us_vc_10_to_20_lo:.1f}-"
                 f"{us_vc_10_to_20_hi:.1f} US vehicles; {us_vc_15_lo:.1f}-{us_vc_15_hi:.1f} at 15% cap; "
@@ -2852,8 +3036,8 @@ def substantiate_economic_calibration_parameters(
             "target_metric": "F* ($m)",
             "target_baseline": _eval_fstar(),
             "target_at_range_bounds": [_eval_fstar(r0=0.10), _eval_fstar(r0=0.35)],
-            "local_log_elasticity": _log_elast(lambda x: _eval_fstar(r0=x), float(c_obj.rho)),
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": float(1.0 / float(c_obj.alpha)),
+            "elasticity_method": "exact_analytical",
             "empirical_substantiation": (
                 f"95% of VCs cite management team as important (47% most important, Gompers et al. 2020); "
                 f"observed AI repeat-backer overlap ({obs_core_ov*100:.1f}%) matches degree-preserving random "
@@ -2869,7 +3053,7 @@ def substantiate_economic_calibration_parameters(
             "empirical_range": [0.15, 0.45],
             "target_metric": "Core rho_c = rho_0 + phi",
             "target_baseline": float(c_obj.rho + c_obj.phi),
-            "target_at_range_bounds": [float(c_obj.rho + 0.15), min(0.99, float(c_obj.rho + 0.45))],
+            "target_at_range_bounds": [min(0.99, float(c_obj.rho + 0.15)), min(0.99, float(c_obj.rho + 0.45))],
             "local_log_elasticity": float(c_obj.phi / max(c_obj.rho + c_obj.phi, 1e-9)),
             "elasticity_method": "exact_analytical",
             "empirical_substantiation": "Persistent VC syndication cliques (Hochberg et al. 2007; Bubna et al. 2020) & strategic cloud compute-linked partnerships (FTC 2025).",
@@ -2883,8 +3067,12 @@ def substantiate_economic_calibration_parameters(
             "target_metric": "Winner unfunded at $1bn (%)",
             "target_baseline": _eval_unfunded_1bn(),
             "target_at_range_bounds": [_eval_unfunded_1bn(py=0.10 * c_obj.pi_p), _eval_unfunded_1bn(py=0.60 * c_obj.pi_p)],
-            "local_log_elasticity": _log_elast(lambda x: _eval_unfunded_1bn(py=x * c_obj.pi_p), float(c_obj.pi_y / c_obj.pi_p)),
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": _log_elast(
+                lambda x: _eval_unfunded_1bn(py=x * c_obj.pi_p),
+                float(c_obj.pi_y / c_obj.pi_p),
+                lower_limit=0.0,
+            ),
+            "elasticity_method": "domain_aware_symmetric_log_fd",
             "empirical_substantiation": "Observable serial-founder persistence (Gompers et al. 2010) relative to private team & technology evaluation (Gompers et al. 2020; Kaplan et al. 2009).",
             "citation_keys": ["GompersKovnerLernerScharfstein2010", "KaplanSensoyStromberg2009"],
         },
@@ -2896,19 +3084,31 @@ def substantiate_economic_calibration_parameters(
             "target_metric": "Winner unfunded at $1bn (%)",
             "target_baseline": _eval_unfunded_1bn(),
             "target_at_range_bounds": [_eval_unfunded_1bn(r_rk=0.00), _eval_unfunded_1bn(r_rk=0.60)],
-            "local_log_elasticity": 0.0 if c_obj.r_risk == 0.0 else _log_elast(lambda x: _eval_unfunded_1bn(r_rk=min(0.95, x)), float(c_obj.r_risk)),
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": (
+                0.0
+                if c_obj.r_risk == 0.0
+                else _log_elast(
+                    lambda x: _eval_unfunded_1bn(r_rk=x),
+                    float(c_obj.r_risk),
+                    lower_limit=0.0,
+                    upper_limit=1.0,
+                )
+            ),
+            "elasticity_method": "domain_aware_symmetric_log_fd",
             "empirical_substantiation": "Refinancing & hot-market staging risk in capital-intensive VC cycles (Nanda & Rhodes-Kropf 2013, 2017; Ewens et al. 2018).",
             "citation_keys": ["NandaRhodesKropf2013", "NandaRhodesKropf2017", "EwensNandaRhodesKropf2018"],
         },
         {
             "parameter": "m_over_M",
             "label": "Market cohort selectivity (m / M)",
-            "baseline_value": float(c_obj.m_funded / c_obj.M_candidates),
+            "baseline_value": float(m_base_int) / float(m_cand_int),
             "empirical_range": [0.01, 0.10],
-            "funded_counts_at_range_bounds": [
-                min(int(c_obj.M_candidates) - 1, max(1, int(round(0.01 * int(c_obj.M_candidates))))),
-                min(int(c_obj.M_candidates) - 1, max(1, int(round(0.10 * int(c_obj.M_candidates))))),
+            "realized_baseline_funded_count": m_base_int,
+            "realized_baseline_funded_share": float(m_base_int) / float(m_cand_int),
+            "funded_counts_at_range_bounds": [m_lo_int, m_hi_int],
+            "realized_funded_shares_at_range_bounds": [
+                float(m_lo_int) / float(m_cand_int),
+                float(m_hi_int) / float(m_cand_int),
             ],
             "target_metric": "Winner unfunded at $1bn (%)",
             "target_baseline": _eval_unfunded_1bn(),
@@ -2916,7 +3116,13 @@ def substantiate_economic_calibration_parameters(
             "target_at_2pct_and_10pct_shares": [_eval_unfunded_1bn(sel_share=0.02), _eval_unfunded_1bn(sel_share=0.10)],
             "local_log_elasticity": _eval_selectivity_discrete_arc_elasticity(),
             "elasticity_method": "symmetric_discrete_arc_m_pm_1",
-            "empirical_substantiation": "Single VCs close ~1 deal per ~100 considered opportunities (~1%, Gompers et al. 2020, Table 3); multi-investor search motivates 1%-10% market selectivity sensitivity.",
+            "empirical_substantiation": (
+                f"Single VCs close ~1 deal per ~100 considered opportunities (~1%, Gompers et al. 2020, Table 4; "
+                f"Jang & Kaplan 2025, NBER WP 33483: 114/8,815 = 1.29% all considered, 114/366 = 31.15% "
+                f"deep-diligence, ~30% raising >=$1m market-wide; realized m={m_base_int}/{m_cand_int} "
+                f"[{100.0*m_base_int/m_cand_int:.1f}%], range [{m_lo_int}/{m_cand_int} "
+                f"({100.0*m_lo_int/m_cand_int:.1f}%), {m_hi_int}/{m_cand_int} ({100.0*m_hi_int/m_cand_int:.1f}%)])."
+            ),
             "citation_keys": ["GompersEtAl2020", "JangKaplan2025"],
         },
         {
@@ -2927,8 +3133,13 @@ def substantiate_economic_calibration_parameters(
             "target_metric": "Staged real-options gain at $1bn ($m)",
             "target_baseline": _eval_d4_gain(),
             "target_at_range_bounds": [_eval_d4_gain(psi=0.05), _eval_d4_gain(psi=0.25)],
-            "local_log_elasticity": _log_elast(lambda x: _eval_d4_gain(psi=x), float(c_obj.psi_pilot)),
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": _log_elast(
+                lambda x: _eval_d4_gain(psi=x),
+                float(c_obj.psi_pilot),
+                lower_limit=0.0,
+                upper_limit=1.0,
+            ),
+            "elasticity_method": "domain_aware_symmetric_log_fd",
             "empirical_substantiation": "Scaling-law runs (>400 models, Hoffmann et al. 2022) & 1.2x-4x development-compute multipliers (Cottier et al. 2024) motivate staged de-risking (stylized 5%-25% pilot share).",
             "citation_keys": ["HoffmannEtAl2022", "CottierEtAl2024"],
         },
@@ -2938,10 +3149,10 @@ def substantiate_economic_calibration_parameters(
             "baseline_value": float(c_obj.lambda_race),
             "empirical_range": [0.15, 0.75],
             "target_metric": "Critical pilot duration tau* (mos)",
-            "target_baseline": _eval_tau_mos(),
+            "target_baseline": tau_base_mos,
             "target_at_range_bounds": [_eval_tau_mos(lam=0.15), _eval_tau_mos(lam=0.75)],
-            "local_log_elasticity": _log_elast(lambda x: _eval_tau_mos(lam=x), float(c_obj.lambda_race)),
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": -1.0 if tau_base_mos > 0.0 else 0.0,
+            "elasticity_method": "exact_analytical",
             "empirical_substantiation": "83-day (2.7-mo) average VC deal-closing time & 118-hr average diligence effort (Gompers et al. 2020) under preemptive competition (Fudenberg & Tirole 1985).",
             "citation_keys": ["GompersEtAl2020", "FudenbergTirole1985"],
         },
@@ -2958,9 +3169,10 @@ def substantiate_economic_calibration_parameters(
             "local_log_elasticity": _log_elast(
                 lambda x: _eval_rho_inf(eta=x),
                 float(c_obj.eta_spawn),
+                lower_limit=eta_pos_lb,
                 upper_limit=float(c_obj.delta_y_decay),
             ),
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "elasticity_method": "domain_aware_symmetric_log_fd",
             "empirical_substantiation": "Venture-backed incumbent spawning of serial tech founders (Gompers, Lerner & Scharfstein 2005) & frontier lab spinout lineage (requires eta < delta_y).",
             "citation_keys": ["GompersLernerScharfstein2005"],
         },
@@ -2970,10 +3182,10 @@ def substantiate_economic_calibration_parameters(
             "baseline_value": float(c_obj.sigma_V_scale),
             "empirical_range": [300.0, 1200.0],
             "target_metric": "Staged selection gain at $1bn ($m)",
-            "target_baseline": _eval_d4_sel_gain(),
+            "target_baseline": d4_sel_base_m,
             "target_at_range_bounds": [_eval_d4_sel_gain(sv=300.0), _eval_d4_sel_gain(sv=1200.0)],
-            "local_log_elasticity": _log_elast(lambda x: _eval_d4_sel_gain(sv=x), float(c_obj.sigma_V_scale)),
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": 1.0 if d4_sel_base_m > 0.0 else 0.0,
+            "elasticity_method": "exact_analytical",
             "empirical_substantiation": (
                 f"Scenario scale bracketed by cross-sectional valuation MAD-implied ${mad_pretech_sigma_equiv_m:.0f}m "
                 f"(n={int(early_pretech_vals_m.size)} strict pre-tech <=$5bn) and ${mad_sigma_equiv_m:.0f}m "
@@ -3353,6 +3565,7 @@ def run_independent_empirical_diagnostics(
         "four_moment_out_of_sample_comparison": within_vintage_4mom,
         "historical_2015_2024_validation": hist_2015_2024,
         "historical_2015_2024_bracket_capital_validation": hist_2015_2024_br_cap,
+        "forward_2021_to_2025_out_of_sample_validation": alt_dist_2025["forward_2021_to_2025_three_family_validation"],
         "disclosed_fund_denominator_sensitivity": disclosed_denom_sensitivity,
         "nvca_source_reconciliation_audit": nvca_source_reconciliation_audit,
         "upper_tail_bucket_slopes_2025": {

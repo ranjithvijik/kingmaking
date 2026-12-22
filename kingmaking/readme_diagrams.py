@@ -124,7 +124,7 @@ def build_pipeline_process_flow_svg() -> str:
         f'<text x="28" y="30" font-family="{FONT_SERIF}" font-size="17.5" font-weight="700" fill="#0f172a">'
         'End-to-End 7-Stage Execution Pipeline (main.py)</text>',
         f'<text x="28" y="52" font-family="{FONT_SANS}" font-size="11.5" fill="#475569">'
-        'Clean-room rebuild from SymPy proofs, quadrature, networks &amp; empirical bootstraps to compiled 38-page PDF and interactive HTML simulator</text>',
+        'Clean-room rebuild from SymPy proofs, quadrature, networks &amp; empirical bootstraps to compiled 39-page PDF and interactive HTML simulator</text>',
     ]
 
     # Legend pills cleanly aligned top-right (starting around x=520..1074, zero overlap with title ending at x~445)
@@ -219,7 +219,7 @@ def build_pipeline_process_flow_svg() -> str:
     p.append(_card(
         424, 486, 306, 96, "#be123c", "#fff1f2",
         "FINAL PAPER REPORT", "Kingmaking_Replication_Report.pdf",
-        ["38-page journal-formatted PDF (0 TeX/BibTeX warnings)", "Embeds vector Figures 1-9 & all 13 auto-built tables"],
+        ["39-page journal-formatted PDF (0 TeX/BibTeX warnings)", "Embeds vector Figures 1-9 & all 13 auto-built tables"],
         title_mono=True,
     ))
     p.append(_card(
@@ -234,7 +234,7 @@ def build_pipeline_process_flow_svg() -> str:
         130, 626, 840, 94, "#008B65", "#ecfdf5",
         "STAGE 7 · AUTOMATED VERIFICATION & FRESHNESS AUDIT", "test_replication.py  +  verify_final_artifacts()",
         [
-            "28 unittest suites: SymPy proofs, AST zero-assert/const check, 2,500 property draws, exact 24-node Shapley & Table DVI",
+            "29 unittest suites: SymPy proofs, AST zero-assert/const check, 2,500 property draws, exact 24-node Shapley & Table DVI",
             "Inspects compiled PDF via PyMuPDF (zero '??' citations, Eqs. 1-20, Figs. 1-9) & verifies PDF+PNG freshness",
         ],
         title_mono=True,
@@ -296,7 +296,7 @@ def build_architecture_tiers_svg() -> str:
         "Backward-compatible CLI alias forwarding to main.py",
     ], title_mono=True))
     p.append(_card(748, 100, 312, 70, "#008B65", "#ffffff", "", "test_replication.py", [
-        "28 unittest suites (98.3% cov) + python -O",
+        "29 unittest suites (98.3% cov) + python -O",
     ], title_mono=True))
     p.append(_poly_arrow([(394, 135), (353, 135)], "#4338ca"))
 

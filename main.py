@@ -149,10 +149,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def get_git_provenance() -> dict:
-    rev = "unknown"
-    dirty = False
-    source_dirty = False
+def get_git_provenance(repo_dir: str = BASE_DIR) -> dict:
+    """
+    Queries Git work-tree metadata when running inside a Git checkout, explicitly
+    distinguishing an unverified source archive (missing ``.git`` metadata or ``git`` binary)
+    from a verified clean Git checkout.
+    """
+    rev = "unavailable"
+    git_available = False
+    dirty: Optional[bool] = None
+    source_dirty: Optional[bool] = None
+    git_status_state = "unavailable_no_git_metadata"
     tracked_source_paths = [
         "requirements.txt",
         "main.py",
@@ -168,34 +175,53 @@ def get_git_provenance() -> dict:
         "data",
     ]
     try:
-        out = subprocess.check_output(
-            ["git", "rev-parse", "--short=12", "HEAD"],
-            cwd=BASE_DIR,
+        inside = subprocess.check_output(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=repo_dir,
             stderr=subprocess.DEVNULL,
             text=True,
         ).strip()
-        if out:
-            rev = out
-        status = subprocess.check_output(
-            ["git", "status", "--porcelain"],
-            cwd=BASE_DIR,
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-        dirty = bool(status)
-        src_status = subprocess.check_output(
-            ["git", "status", "--porcelain", "--", *tracked_source_paths],
-            cwd=BASE_DIR,
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-        source_dirty = bool(src_status)
+        if inside.lower() == "true":
+            out = subprocess.check_output(
+                ["git", "rev-parse", "--short=12", "HEAD"],
+                cwd=repo_dir,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ).strip()
+            if out:
+                rev = out
+                git_available = True
+            status = subprocess.check_output(
+                ["git", "status", "--porcelain"],
+                cwd=repo_dir,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ).strip()
+            dirty = bool(status)
+            src_status = subprocess.check_output(
+                ["git", "status", "--porcelain", "--", *tracked_source_paths],
+                cwd=repo_dir,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ).strip()
+            source_dirty = bool(src_status)
+            git_status_state = (
+                "verified_clean_source_checkout"
+                if (git_available and source_dirty is False)
+                else "modified_source_working_tree"
+            )
     except Exception:
-        pass
+        git_available = False
+        rev = "unavailable"
+        dirty = None
+        source_dirty = None
+        git_status_state = "unavailable_no_git_metadata"
     return {
+        "git_available": git_available,
         "git_revision": rev,
         "git_dirty": dirty,
         "source_git_dirty": source_dirty,
+        "git_status_state": git_status_state,
         "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
     }
 
@@ -402,9 +428,11 @@ def prepare_clean_build(cfg: KingmakingConfig, run_id: str, force_pdf_fallback: 
                 "run_id": run_id,
                 "config_fingerprint": cfg.fingerprint,
                 "provenance_scheme": git_info["provenance_scheme"],
+                "git_available": git_info["git_available"],
                 "git_revision": git_info["git_revision"],
                 "git_dirty": git_info["git_dirty"],
                 "source_git_dirty": git_info["source_git_dirty"],
+                "git_status_state": git_info["git_status_state"],
                 "python_version": env_info["python_version"],
                 "packages": env_info["packages"],
                 "dataset_sha256": env_info["dataset_sha256"],

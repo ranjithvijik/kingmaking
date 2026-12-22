@@ -1783,9 +1783,13 @@
       return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1.0);
     }
 
+    function halfUpRoundPos(val) {
+      return Math.floor(Number(val) + 0.5 + 1e-12);
+    }
+
     function probWinnerFunded(Pi, mFunded = 5, mCand = 100) {
-      const MInt = Math.max(2, Math.round(mCand));
-      const mInt = Math.max(1, Math.min(MInt - 1, Math.round(mFunded)));
+      const MInt = Math.max(2, halfUpRoundPos(mCand));
+      const mInt = Math.max(1, Math.min(MInt - 1, halfUpRoundPos(mFunded)));
       if (Pi <= 0) return mInt / MInt;
       const tau = 1.0 / Math.sqrt(Pi);
       const invM = 1.0 / MInt;
@@ -4152,6 +4156,10 @@
             if (h4.weibull && h4.upper_truncated_pareto && h4.lognormal && h4.full_pareto) {
               extra.push(`<tr><th scope="row">2015–2024 4-family historical KL &amp; median MAE (10 yrs)</th><td class="num-data" style="text-align:right;">10 vintages</td><td class="num-data" style="text-align:right;">KL: Weib ${Number(h4.weibull.historical_2015_2024_mean_6bracket_kl).toFixed(4)} (${h4.weibull.historical_6bracket_kl_vintage_wins_of_10}/10) · LN ${Number(h4.lognormal.historical_2015_2024_mean_6bracket_kl).toFixed(4)}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">Med MAE: TruncPar $${Number(h4.upper_truncated_pareto.historical_2015_2024_median_mae_usd_m).toFixed(2)}m · LN $${Number(h4.lognormal.historical_2015_2024_median_mae_usd_m).toFixed(2)}m</td><td class="num-data" style="text-align:right;">Cap MAE: Weib ${Number(h4.weibull.historical_2015_2024_capital_share_mae_pp).toFixed(2)} pp</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">2025 F*: $882m–$1,820m</td><td style="text-align:right;">—</td></tr>`);
             }
+            const fwd3 = (altB.forward_2021_to_2025_three_family_validation || {}).by_family || {};
+            if (fwd3.weibull && fwd3.lognormal && fwd3.full_pareto) {
+              extra.push(`<tr><th scope="row">2021→2022–2025 forward out-of-sample forecast (frozen 2021)</th><td class="num-data" style="text-align:right;">4 yrs OOS</td><td class="num-data" style="text-align:right;">Med MAE: Weib $${Number(fwd3.weibull.median_mae_usd_m).toFixed(2)}m · LN $${Number(fwd3.lognormal.median_mae_usd_m).toFixed(2)}m · Par $${Number(fwd3.full_pareto.median_mae_usd_m).toFixed(2)}m</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">KL: Weib ${Number(fwd3.weibull.mean_6bracket_kl_divergence).toFixed(4)} · LN ${Number(fwd3.lognormal.mean_6bracket_kl_divergence).toFixed(4)} · Par ${Number(fwd3.full_pareto.mean_6bracket_kl_divergence).toFixed(4)}</td><td class="num-data" style="text-align:right;">2025 Top-10: Weib ${Number(fwd3.weibull.predicted_2025_top10_share_pct).toFixed(1)}% vs 32.9%</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Cap MAE: Weib ${Number(fwd3.weibull.capital_share_mae_pp).toFixed(2)} pp</td><td style="text-align:right;">—</td></tr>`);
+            }
             if (npB.exact_single_vintage_2025_funds_ge_1bn_range) {
               const r1 = npB.exact_single_vintage_2025_funds_ge_1bn_range;
               extra.push(`<tr><th scope="row">Non-parametric 2025 NVCA single-vintage bounds</th><td class="num-data" style="text-align:right;">N = 585</td><td class="num-data" style="text-align:right;">≥$1bn: ${r1[0]}–${r1[1]} funds (8–9 firms)</td><td class="num-data" style="text-align:right;font-weight:700;">≥$2bn: ${npB.exact_single_vintage_2025_funds_ge_2bn} funds (${npB.exact_single_vintage_2025_distinct_managers_ge_2bn} firms)</td><td class="num-data" style="text-align:right;">$2bn at κ=0.5: ${npB.exact_single_vintage_2025_funds_for_2bn_at_kappa_0p50}</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Exact accounting</td><td style="text-align:right;">—</td></tr>`);
@@ -4240,15 +4248,15 @@
         const evalUnf1bnD6 = ({ py = p.piY, rRk = p.r, mSel = null, selShare = null } = {}) => {
           const n1 = kingmakersN(1000.0, p.alpha, p.nRef);
           const piV = precisionPi(n1, py, p.piP, rRk);
-          const MC = Math.max(2, Math.round(p.mCandidates));
-          let mUse = Math.max(1, Math.min(MC - 1, Math.round(p.mFunded)));
-          if (selShare != null) mUse = Math.max(1, Math.min(MC - 1, Math.round(selShare * MC)));
-          else if (mSel != null) mUse = Math.max(1, Math.min(MC - 1, Math.round(mSel)));
+          const MC = Math.max(2, halfUpRoundPos(p.mCandidates));
+          let mUse = Math.max(1, Math.min(MC - 1, halfUpRoundPos(p.mFunded)));
+          if (selShare != null) mUse = Math.max(1, Math.min(MC - 1, halfUpRoundPos(selShare * MC)));
+          else if (mSel != null) mUse = Math.max(1, Math.min(MC - 1, halfUpRoundPos(mSel)));
           return (1.0 - probWinnerFunded(piV, mUse, MC)) * 100.0;
         };
         const evalDiscreteArcSelectivityElast = () => {
-          const MC = Math.max(2, Math.round(p.mCandidates));
-          const mCur = Math.max(1, Math.min(MC - 1, Math.round(p.mFunded)));
+          const MC = Math.max(2, halfUpRoundPos(p.mCandidates));
+          const mCur = Math.max(1, Math.min(MC - 1, halfUpRoundPos(p.mFunded)));
           const mLo = Math.max(1, mCur - 1);
           const mHi = Math.min(MC - 1, mCur + 1);
           if (mHi <= mLo) return 0.0;
@@ -4292,45 +4300,58 @@
           const pySt = (uSp * p.piP * (etaVal * nSp - p.deltaYDecay * uSp)) / (nSp * (p.deltaYDecay - etaVal));
           return rhoEq(pySt, p.piP, p.r);
         };
-        const logElastD6 = (fn, baseX, upperLimit = null) => {
+        const logElastD6 = (fn, baseX, lowerLimit = 0.0, upperLimit = null) => {
           if (baseX <= 0.0) return 0.0;
+          if (lowerLimit != null && baseX <= lowerLimit) return 0.0;
+          if (upperLimit != null && baseX >= upperLimit) return 0.0;
           let h = 0.02;
-          if (upperLimit != null) {
-            const gapFrac = Math.max(0.0, (upperLimit - baseX) / baseX);
-            h = Math.min(h, 0.45 * gapFrac);
+          if (lowerLimit != null) {
+            const gapLo = Math.max(0.0, (baseX - lowerLimit) / baseX);
+            h = Math.min(h, 0.45 * gapLo);
           }
-          if (h <= 1e-8) return 0.0;
+          if (upperLimit != null) {
+            const gapHi = Math.max(0.0, (upperLimit - baseX) / baseX);
+            h = Math.min(h, 0.45 * gapHi);
+          }
+          if (h <= 1e-13) return 0.0;
           const yHi = fn(baseX * (1.0 + h));
           const yLo = fn(baseX * (1.0 - h));
           if (yHi == null || yLo == null || yHi <= 1e-12 || yLo <= 1e-12) return 0.0;
-          return (Math.log(yHi) - Math.log(yLo)) / (Math.log(1.0 + h) - Math.log(1.0 - h));
+          return (Math.log(yHi) - Math.log(yLo)) / (Math.log1p(h) - Math.log1p(-h));
         };
 
         const aRowM = manifestRowsMap.get("alpha") || {};
         const aRange = Array.isArray(aRowM.empirical_range) ? aRowM.empirical_range : [1.10, 1.56];
         const getNote = (key, fallback) => (manifestRowsMap.get(key) || {}).empirical_substantiation || fallback;
-        const phiCap = Math.max(0.01, Math.min(p.phi, 0.99 - p.rho0));
+        const phiCap = Math.max(0.0, Math.min(p.phi, 0.9999 - p.rho0));
+        const MC_D6 = Math.max(2, halfUpRoundPos(p.mCandidates));
+        const mCurD6 = Math.max(1, Math.min(MC_D6 - 1, halfUpRoundPos(p.mFunded)));
+        const mLoD6 = Math.max(1, Math.min(MC_D6 - 1, halfUpRoundPos(0.01 * MC_D6)));
+        const mHiD6 = Math.max(1, Math.min(MC_D6 - 1, halfUpRoundPos(0.10 * MC_D6)));
+        const etaPosLbD6 = Math.max(0.0, (p.deltaYDecay * Math.max(0.0, 1.0 - p.r)) / Math.max(1.0, p.nCore));
+        const tauBaseD6 = evalTauMosD6(p.lambdaRace);
+        const d4BaseD6 = evalD4At1bnD6(p.psiPilot, p.sigmaVScale);
 
         const liveD6Rows = [
           {
             label: "Pareto tail exponent (alpha)",
             val: p.alpha, rng: aRange, metric: "F* ($m)", isM: true,
             baseY: evalFStarD6(), boundsY: [evalFStarD6(aRange[0], p.rho0, p.nRef), evalFStarD6(aRange[1], p.rho0, p.nRef)],
-            elast: logElastD6((x) => evalFStarD6(x, p.rho0, p.nRef), p.alpha),
+            elast: -Math.log(p.nRef * p.rho0) / p.alpha,
             note: getNote("alpha", "NVCA 2026 Yearbook 2025 Lorenz (1.38) & finite-sample unbiased (1.20); 2021 finite-sample (1.56); Q1 2026 descriptive Lorenz (1.10).")
           },
           {
             label: "Eligible $100m pool (n_ref)",
             val: p.nRef, rng: [50, 200], metric: "F* ($m)", isM: true,
             baseY: evalFStarD6(), boundsY: [evalFStarD6(p.alpha, p.rho0, 50.0), evalFStarD6(p.alpha, p.rho0, 200.0)],
-            elast: logElastD6((x) => evalFStarD6(p.alpha, p.rho0, x), p.nRef),
+            elast: 1.0 / p.alpha,
             note: getNote("n_ref", "2022–2025 NVCA 3–4 yr active US VC funds under 10%–20% LPA caps (36.0–182.9 US vehicles; 54–201 incl. ~18 strategic/crossover pools).")
           },
           {
             label: "Baseline judgment correlation (rho_0)",
             val: p.rho0, rng: [0.10, 0.35], metric: "F* ($m)", isM: true,
             baseY: evalFStarD6(), boundsY: [evalFStarD6(p.alpha, 0.10, p.nRef), evalFStarD6(p.alpha, 0.35, p.nRef)],
-            elast: logElastD6((x) => evalFStarD6(p.alpha, x, p.nRef), p.rho0),
+            elast: 1.0 / p.alpha,
             note: getNote("rho", "95% of VCs cite management team as important (Gompers et al. 2020); AI repeat-backer overlap matches degree-preserving random null, leaving rho_0 structural.")
           },
           {
@@ -4344,51 +4365,51 @@
             label: "Pedigree-to-diligence precision (pi_y/pi_p)",
             val: p.piY / p.piP, rng: [0.10, 0.60], metric: "Winner unfunded at $1bn (%)", isM: false,
             baseY: evalUnf1bnD6(), boundsY: [evalUnf1bnD6({ py: 0.10 * p.piP }), evalUnf1bnD6({ py: 0.60 * p.piP })],
-            elast: logElastD6((x) => evalUnf1bnD6({ py: x * p.piP }), p.piY / p.piP),
+            elast: logElastD6((x) => evalUnf1bnD6({ py: x * p.piP }), p.piY / p.piP, 0.0, null),
             note: getNote("pi_y_over_pi_p", "Observable serial-founder persistence (Gompers et al. 2010) relative to private team & technology evaluation (Gompers et al. 2020; Kaplan et al. 2009).")
           },
           {
             label: "Follow-on beauty-contest weight (r)",
             val: p.r, rng: [0.00, 0.60], metric: "Winner unfunded at $1bn (%)", isM: false,
             baseY: evalUnf1bnD6(), boundsY: [evalUnf1bnD6({ rRk: 0.00 }), evalUnf1bnD6({ rRk: 0.60 })],
-            elast: p.r === 0.0 ? 0.0 : logElastD6((x) => evalUnf1bnD6({ rRk: Math.min(0.95, x) }), p.r),
+            elast: p.r === 0.0 ? 0.0 : logElastD6((x) => evalUnf1bnD6({ rRk: x }), p.r, 0.0, 1.0),
             note: getNote("r_risk", "Refinancing & hot-market staging risk in capital-intensive VC cycles (Nanda & Rhodes-Kropf 2013, 2017; Ewens et al. 2018).")
           },
           {
             label: "Market cohort selectivity (m / M)",
-            val: p.mFunded / p.mCandidates, rng: [0.01, 0.10], metric: "Winner unfunded at $1bn (%)", isM: false,
+            val: mCurD6 / MC_D6, rng: [mLoD6 / MC_D6, mHiD6 / MC_D6], metric: "Winner unfunded at $1bn (%)", isM: false,
             baseY: evalUnf1bnD6(), boundsY: [evalUnf1bnD6({ selShare: 0.01 }), evalUnf1bnD6({ selShare: 0.10 })],
             elast: evalDiscreteArcSelectivityElast(), isArc: true,
-            note: getNote("m_over_M", "Single VCs close ~1 deal per ~100 considered opportunities (~1%, Gompers et al. 2020, Table 3); multi-investor search motivates 1%–10% market selectivity sensitivity.")
+            note: `Single VCs close ~1 deal per ~100 considered opportunities (~1%, Gompers et al. 2020, Table 4; Jang & Kaplan 2025, NBER WP 33483: 114/8,815 = 1.29% all considered, 114/366 = 31.15% deep-diligence, ~30% raising >=$1m market-wide; realized m=${mCurD6}/${MC_D6} [${(100 * mCurD6 / MC_D6).toFixed(1)}%], range [${mLoD6}/${MC_D6} (${(100 * mLoD6 / MC_D6).toFixed(1)}%), ${mHiD6}/${MC_D6} (${(100 * mHiD6 / MC_D6).toFixed(1)}%)]).`
           },
           {
             label: "Pilot compute cost share (psi)",
             val: p.psiPilot, rng: [0.05, 0.25], metric: "Staged real-options gain at $1bn ($m)", isM: true,
-            baseY: evalD4At1bnD6(p.psiPilot, p.sigmaVScale).tot,
+            baseY: d4BaseD6.tot,
             boundsY: [evalD4At1bnD6(0.05, p.sigmaVScale).tot, evalD4At1bnD6(0.25, p.sigmaVScale).tot],
-            elast: logElastD6((x) => evalD4At1bnD6(x, p.sigmaVScale).tot, p.psiPilot),
+            elast: logElastD6((x) => evalD4At1bnD6(x, p.sigmaVScale).tot, p.psiPilot, 0.0, 1.0),
             note: getNote("psi_pilot", "Scaling-law runs (>400 models, Hoffmann et al. 2022) & 1.2x–4x development-compute multipliers (Cottier et al. 2024) motivate staged de-risking (stylized 5%–25% pilot share).")
           },
           {
             label: "Annual preemption hazard (lambda_race)",
             val: p.lambdaRace, rng: [0.15, 0.75], metric: "Critical pilot duration tau* (mos)", isM: false,
-            baseY: evalTauMosD6(p.lambdaRace), boundsY: [evalTauMosD6(0.15), evalTauMosD6(0.75)],
-            elast: logElastD6((x) => evalTauMosD6(x), p.lambdaRace),
+            baseY: tauBaseD6, boundsY: [evalTauMosD6(0.15), evalTauMosD6(0.75)],
+            elast: tauBaseD6 > 0.0 ? -1.0 : 0.0,
             note: getNote("lambda_race", "83-day (2.7-mo) average VC deal-closing time & 118-hr average diligence effort (Gompers et al. 2020) under preemptive competition (Fudenberg & Tirole 1985).")
           },
           {
             label: "Incumbent lab spawning rate (eta)",
             val: p.etaSpawn, rng: [0.05, 0.22], metric: "Steady-state correlation rho*", isM: false,
             baseY: evalRhoInfD6(p.etaSpawn), boundsY: [evalRhoInfD6(0.05), evalRhoInfD6(0.22)],
-            elast: logElastD6((x) => evalRhoInfD6(x), p.etaSpawn, p.deltaYDecay),
+            elast: logElastD6((x) => evalRhoInfD6(x), p.etaSpawn, etaPosLbD6, p.deltaYDecay),
             note: getNote("eta_spawn", "Venture-backed incumbent spawning of serial tech founders (Gompers, Lerner & Scharfstein 2005) & frontier lab spinout lineage (requires eta < delta_y).")
           },
           {
             label: "Payoff dispersion scale (sigma_V, $m)",
             val: p.sigmaVScale, rng: [300, 1200], metric: "Staged selection gain at $1bn ($m)", isM: true,
-            baseY: evalD4At1bnD6(p.psiPilot, p.sigmaVScale).sel,
+            baseY: d4BaseD6.sel,
             boundsY: [evalD4At1bnD6(p.psiPilot, 300.0).sel, evalD4At1bnD6(p.psiPilot, 1200.0).sel],
-            elast: logElastD6((x) => evalD4At1bnD6(p.psiPilot, x).sel, p.sigmaVScale),
+            elast: d4BaseD6.sel > 0.0 ? 1.0 : 0.0,
             note: getNote("sigma_V_scale", "Scenario scale bracketed by cross-sectional valuation MAD-implied $219m (strict pre-tech <=$5bn) and $1,034m (all <=$5bn; cross-firm valuations do not identify single-project uncertainty).")
           }
         ];
