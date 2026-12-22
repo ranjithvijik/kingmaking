@@ -3826,6 +3826,127 @@ process.stdout.write(JSON.stringify({
                 self.assertEqual(len(doc), 38)
             self.assertIn("38-page", readme_txt)
 
+        # 4. Enforce GitHub (cmark-gfm + MathJax) & KaTeX Markdown math rendering invariants across README.md
+        import string
+
+        def _assert_clean_readme_tex(expr: str, loc: str) -> None:
+            self.assertTrue(bool(expr), f"Empty math block at {loc}")
+            self.assertFalse(expr[0].isspace() or expr[-1].isspace(), f"Whitespace-padded math at {loc}: {expr!r}")
+            self.assertNotIn("*", expr, f"Literal '*' inside math breaks Markdown emphasis at {loc}: {expr!r}")
+            self.assertNotIn("|", expr, f"Literal '|' inside math breaks GFM tables at {loc}: {expr!r}")
+            self.assertNotIn("$", expr, f"Dollar sign inside math breaks delimiter pairing at {loc}: {expr!r}")
+            self.assertIsNone(
+                re.search(r"\\([^A-Za-z])", expr),
+                f"Backslash-escaped punctuation inside math breaks CommonMark/TeX at {loc}: {expr!r}",
+            )
+            self.assertIsNone(
+                re.search(r"<[^\s]", expr),
+                f"Unspaced '<' inside math risks HTML-tag parsing at {loc}: {expr!r}",
+            )
+            depth = 0
+            for j, ec in enumerate(expr):
+                if ec == "{":
+                    depth += 1
+                elif ec == "}":
+                    depth -= 1
+                    self.assertGreaterEqual(depth, 0, f"Unbalanced closing brace at {loc}: {expr!r}")
+                elif ec == "_":
+                    prev_c = expr[j - 1] if j > 0 else " "
+                    next_c = expr[j + 1] if j + 1 < len(expr) else " "
+                    if prev_c.isspace() or prev_c in string.punctuation:
+                        self.assertTrue(
+                            prev_c == " " and next_c == " ",
+                            f"Emphasis-prone '_' at {loc} ({prev_c!r}_{next_c!r}); wrap with spaces ' _ ': {expr!r}",
+                        )
+            self.assertEqual(depth, 0, f"Unbalanced braces in math at {loc}: {expr!r}")
+
+        in_fence = False
+        in_display = False
+        display_buf = []
+        display_start = 0
+        validated_math_spans = 0
+        for line_no, raw_line in enumerate(readme_txt.splitlines(), 1):
+            stripped_line = raw_line.strip()
+            if stripped_line.startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            if stripped_line == "$$":
+                if not in_display:
+                    in_display = True
+                    display_buf = []
+                    display_start = line_no
+                else:
+                    in_display = False
+                    validated_math_spans += 1
+                    _assert_clean_readme_tex(
+                        " ".join(x.strip() for x in display_buf).strip(),
+                        f"README.md:L{display_start}",
+                    )
+                continue
+            if in_display:
+                display_buf.append(raw_line)
+                continue
+            for code_m in re.finditer(r"`([^`]+)`", raw_line):
+                self.assertNotIn(
+                    "\\$",
+                    code_m.group(1),
+                    f"Literal '\\$' inside inline code span at README.md:L{line_no}: {code_m.group(0)}",
+                )
+            masked_line = re.sub(r"`[^`]+`", lambda m: "C" * len(m.group(0)), raw_line)
+            self.assertNotIn("$$", masked_line, f"Single-line '$$' display math at README.md:L{line_no}")
+            for bold_m in re.finditer(r"\*\*([^*]+)\*\*", masked_line):
+                self.assertNotIn(
+                    "$",
+                    bold_m.group(1),
+                    f"Inline math nested inside '**...**' bold span at README.md:L{line_no}: {bold_m.group(0)}",
+                )
+            idx_c = 0
+            n_chars = len(masked_line)
+            in_inline_math = False
+            math_buf = []
+            while idx_c < n_chars:
+                ch = masked_line[idx_c]
+                if not in_inline_math:
+                    if ch == "\\" and idx_c + 1 < n_chars and masked_line[idx_c + 1] == "$":
+                        idx_c += 2
+                        continue
+                    if ch == "$":
+                        if idx_c > 0:
+                            self.assertFalse(
+                                masked_line[idx_c - 1].isalnum() or masked_line[idx_c - 1] in ("*", "_", "$", "`"),
+                                f"Invalid char before opening '$' at README.md:L{line_no}",
+                            )
+                        in_inline_math = True
+                        math_buf = []
+                        idx_c += 1
+                        continue
+                    idx_c += 1
+                else:
+                    self.assertFalse(
+                        ch == "\\" and idx_c + 1 < n_chars and masked_line[idx_c + 1] == "$",
+                        f"Escaped '\\$' inside inline math at README.md:L{line_no}",
+                    )
+                    if ch == "$":
+                        expr_str = "".join(math_buf)
+                        validated_math_spans += 1
+                        _assert_clean_readme_tex(expr_str, f"README.md:L{line_no}")
+                        if idx_c + 1 < n_chars:
+                            self.assertFalse(
+                                masked_line[idx_c + 1].isalnum() or masked_line[idx_c + 1] in ("*", "_", "$", "`"),
+                                f"Invalid char after closing '$' at README.md:L{line_no}: ${expr_str}$",
+                            )
+                        in_inline_math = False
+                        idx_c += 1
+                        continue
+                    math_buf.append(ch)
+                    idx_c += 1
+            self.assertFalse(in_inline_math, f"Unclosed '$' inline math span at README.md:L{line_no}")
+        self.assertFalse(in_fence, "Unclosed fenced code block in README.md")
+        self.assertFalse(in_display, "Unclosed '$$' display math block in README.md")
+        self.assertGreaterEqual(validated_math_spans, 210)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
