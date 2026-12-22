@@ -1,5 +1,5 @@
 {
-  "run_id": "cd4c126fb54d",
+  "run_id": "af8053e6f3a4",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,10 +38,10 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "cd4c126fb54d",
+    "run_id": "af8053e6f3a4",
     "config_fingerprint": "9b627e2f73851d60",
     "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
-    "git_revision": "2c68417ddc59",
+    "git_revision": "846c0efdef02",
     "git_dirty": true,
     "source_git_dirty": false,
     "python_version": "3.12.8",
@@ -59,7 +59,7 @@
       "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920",
       "nvca_historical_brackets_2015_2025.csv": "645a8c1ed5b68fa5d34248e421857856541bad88dfdc79bfb582660e2c5e2f84"
     },
-    "source_tree_sha256": "e420a23f808fea16a1c2a75bdc845ddd3e68596c8059d3b20359b4fc5a0027b6",
+    "source_tree_sha256": "ae05cc020cafd30dcc5d512079d5b8f16c7b2f3c30805d99f5c24306b74f153c",
     "simulator_template_code_sha256": "afe8c90b578966c7dd96425d6ff0129e073b432f8322baa362dd671d0fad5fec",
     "source_file_sha256": {
       "kingmaking/__init__.py": "f895f43de4525cc08c8f53f78f76ca4fb1a7b53c0a853fba206adb4085370a20",
@@ -80,7 +80,7 @@
       "script3_network_and_figure5.py": "e9383988071ecb51b491ae9e72c2b2dffce7f59b11d9d99d6b5c8fdc5b58e7a2",
       "script4_generate_pdf.py": "0c44d02b16cfb737ce8030d30e163ab0753f02e96e043c2c683fc992f9918963",
       "script5_extensions_networks_empirical.py": "22f7f4b626bd076a2299bc221a1a17be0d25c4a04c9206c378b30bd8b8ec11d3",
-      "test_replication.py": "7c9142a034ff86c161f75967b0e941c491fcb1548107eedcc090ac60c78b0db4"
+      "test_replication.py": "3a7cfe1a92437f3d99996a629309877b2dfcc41d98586564b5e03b01def2a129"
     },
     "optimized_bytecode": true,
     "force_pdf_fallback": false
