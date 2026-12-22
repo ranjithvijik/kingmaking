@@ -3148,6 +3148,684 @@ process.stdout.write(JSON.stringify({
             self.assertNotIn("$1,099m [", r16["alpha15Dvi"])
             self.assertIn("N/A", r16["dy20Dvi"])
 
+    def test_full_module_and_stage_coverage_and_edge_branches(self):
+        """
+        Comprehensive module, boundary-branch, figure-engine, table-builder, BibTeX, SVG diagram,
+        and CLI orchestrator coverage suite driving statement coverage across kingmaking/*,
+        main.py, run_all.py, and script0..5.py to ~98-99% without mutating live outputs/.
+        """
+        import copy
+        import fcntl
+        import io
+        import re
+        import runpy
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest import mock
+        import xml.etree.ElementTree as ET
+        import matplotlib.pyplot as plt
+
+        import main as main_mod
+        import run_all as run_all_mod
+        import script0_symbolic_proofs as s0
+        import script1_propositions_and_calibration as s1
+        import script2_figures_1_to_4 as s2
+        import script3_network_and_figure5 as s3
+        import script4_generate_pdf as s4
+        import script5_extensions_networks_empirical as s5
+        from kingmaking import bibtex_db, plotting, readme_diagrams
+
+        self.assertIs(run_all_mod.main, main_mod.main)
+
+        # 1. KingmakingConfig env loader & replicate integer-deviation guards (kingmaking/__init__.py -> 100%)
+        with self.assertRaises(ValidationError):
+            KingmakingConfig(mode="replicate", M_candidates=50)
+        self.assertFalse(KingmakingConfig(mode="scenario", M_candidates=50).is_paper_model_params)
+
+        with mock.patch.dict(os.environ, {"KINGMAKING_CONFIG_JSON": ""}, clear=False):
+            self.assertEqual(KingmakingConfig.from_env_or_defaults(), KingmakingConfig())
+        valid_env_cfg = KingmakingConfig(mode="scenario", alpha=1.35, M_candidates=80)
+        with mock.patch.dict(os.environ, {"KINGMAKING_CONFIG_JSON": json.dumps(valid_env_cfg.to_dict())}, clear=False):
+            self.assertEqual(KingmakingConfig.from_env_or_defaults(), valid_env_cfg)
+        for bad_json in ('{"alpha": NaN}', '{"alpha": 1e999}', "{bad_json", "[1, 2, 3]", '{"unknown_field": 1}'):
+            with mock.patch.dict(os.environ, {"KINGMAKING_CONFIG_JSON": bad_json}, clear=False):
+                with self.assertRaises(ValidationError):
+                    KingmakingConfig.from_env_or_defaults()
+
+        # 2. BibTeX database, Matplotlib publication plotting, & SVG diagram generator (100% each)
+        bib_txt = bibtex_db.build_references_bib()
+        bib_keys = set(re.findall(r"@\w+\{([^,\s]+),", bib_txt))
+        self.assertEqual(len(bib_keys), 56)
+
+        with tempfile.TemporaryDirectory(prefix="km_cov_") as td:
+            plotting.configure_style()
+            fig_tmp, ax_tmp = plt.subplots(figsize=(3.2, 2.2))
+            plotting.style_axes(ax_tmp)
+            ax_tmp.plot([1.0, 2.0], [1.0, 4.0])
+            plotting.save_figure(fig_tmp, "cov_probe_fig", output_dir=td)
+            self.assertTrue(os.path.isfile(os.path.join(td, "cov_probe_fig.png")))
+            self.assertTrue(os.path.isfile(os.path.join(td, "cov_probe_fig.pdf")))
+
+            diag_dir = os.path.join(td, "diagrams")
+            svg_paths = readme_diagrams.export_all_readme_diagrams(diag_dir)
+            self.assertEqual(len(svg_paths), 3)
+            for sp in svg_paths:
+                with open(sp, "r", encoding="utf-8") as sf:
+                    svg_raw = sf.read()
+                ET.fromstring(svg_raw)
+                self.assertIn("#ffffff", svg_raw)
+                self.assertNotIn("<script", svg_raw.lower())
+                self.assertNotIn("foreignobject", svg_raw.lower())
+
+            # 3. Quadrature & Extensions boundary branches (100% each)
+            self.assertEqual(quadrature.exact_lambda_mM(8, 8), 0.0)
+            self.assertEqual(quadrature.exact_prob_winner_funded(1.0, m=8, M=8), 1.0)
+            self.assertAlmostEqual(quadrature.exact_prob_winner_funded(0.0, m=2, M=8), 0.25, places=12)
+            self.assertAlmostEqual(
+                quadrature.exact_expected_max_funded_quality(1.0, m=8, M=8),
+                quadrature.exact_lambda_mM(1, 8),
+                places=12,
+            )
+            self.assertAlmostEqual(
+                quadrature.exact_expected_max_funded_quality(0.0, m=3, M=8),
+                quadrature.exact_lambda_mM(1, 3),
+                places=12,
+            )
+            auc_custom_r = extensions.simulate_common_value_auction_across_F(
+                np.array([100.0, 500.0]), active_r=0.25, n_sims=200, seed=2026
+            )
+            self.assertIn("r=0.25", auc_custom_r["bg_price_variance_share_pct"])
+            self.assertAlmostEqual(extensions.bachelier_abandonment_put(100.0, 0.0, 140.0), 40.0, places=12)
+
+            # 4. Core locking, strict JSON normalization, manifest guards & extreme PGF limits
+            with self.assertRaises(ValidationError):
+                core._require_lt(np.array([1.0]), 1.0, "r")
+            lock_test = os.path.join(td, "contended.lock")
+            with open(lock_test, "a+b") as lf_hold:
+                fcntl.flock(lf_hold.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try:
+                    with self.assertRaises(ValidationError):
+                        with core.advisory_file_lock(lock_test, blocking=False):
+                            pass
+                finally:
+                    fcntl.flock(lf_hold.fileno(), fcntl.LOCK_UN)
+
+            with mock.patch.dict(os.environ, {"KINGMAKING_BUILD_LOCK_HELD": "held_tok"}, clear=False):
+                with core.stage_execution_guard(td):
+                    pass
+            env_unlocked = {k: v for k, v in os.environ.items() if k != "KINGMAKING_BUILD_LOCK_HELD"}
+            with mock.patch.dict(os.environ, env_unlocked, clear=True):
+                with core.stage_execution_guard(td):
+                    pass
+
+            norm_obj = core.normalize_for_strict_json({
+                "b": np.bool_(True),
+                "s": np.array(3.5),
+                "v": np.array([1.0, 2.0]),
+            })
+            self.assertIs(norm_obj["b"], True)
+            self.assertEqual(norm_obj["v"], [1.0, 2.0])
+            with self.assertRaises(ValidationError):
+                core.normalize_for_strict_json({"bad": object()})
+
+            tmp_man = os.path.join(td, "manifest_branch.json")
+            cfg_a = KingmakingConfig()
+            with open(tmp_man, "w", encoding="utf-8") as mf:
+                json.dump({"active_config": cfg_a.to_dict(), "run_id": "run_1"}, mf)
+            core.save_results_manifest(
+                {"config_fingerprint": cfg_a.fingerprint, "run_id": "run_1", "k1": 1},
+                json_path=tmp_man,
+            )
+            core.save_results_manifest(
+                {"active_config": cfg_a.to_dict(), "run_id": "run_1", "k2": 2},
+                json_path=tmp_man,
+            )
+            with self.assertRaises(ValidationError):
+                core.save_results_manifest(
+                    {"config_fingerprint": cfg_a.fingerprint, "run_id": "run_2", "k3": 3},
+                    json_path=tmp_man,
+                )
+            tmp_def_man = os.path.join(td, "def_manifest.json")
+            with mock.patch.object(core, "RESULTS_JSON_PATH", tmp_def_man):
+                with mock.patch.dict(os.environ, {"KINGMAKING_RUN_ID": "env_run_9", "KINGMAKING_CONFIG_JSON": ""}, clear=False):
+                    core.save_results_manifest({"hello": 1}, json_path=tmp_def_man)
+                    loaded_def = core.load_results_manifest(tmp_def_man)
+                    self.assertEqual(loaded_def["run_id"], "env_run_9")
+
+            self.assertAlmostEqual(core.discrete_concave_envelope_neff(1e16, 0.20), 5.0, places=9)
+            self.assertAlmostEqual(core.poisson_stochastic_neff(1e-5, 0.0)["poisson_expected_neff"], 1e-5, places=12)
+            self.assertAlmostEqual(core.poisson_stochastic_neff(1e-5, 1.0)["poisson_conditional_neff_ge1"], 1.0, places=12)
+            self.assertAlmostEqual(core.poisson_stochastic_neff(2.0, 1.0)["poisson_conditional_neff_ge1"], 1.0, places=12)
+            nb_huge = core.negative_binomial_stochastic_neff(1e10, 0.20, dispersion_r=1.0)
+            self.assertTrue(0.0 < nb_huge["negbin_expected_neff"] <= 5.0)
+            self.assertAlmostEqual(core.negative_binomial_stochastic_neff(1e-5, 0.0, dispersion_r=2.0)["negbin_expected_neff"], 1e-5, places=12)
+            self.assertAlmostEqual(core.negative_binomial_stochastic_neff(1e-5, 1.0, dispersion_r=2.0)["negbin_conditional_neff_ge1"], 1.0, places=12)
+            mm_low_r = core.compare_moment_matched_availability_models(2.4, 0.20, dispersion_r=0.5)
+            self.assertEqual(len(mm_low_r["models"]), 4)
+
+            # 5. Network empty/singleton/exact-fallback boundary branches
+            empty_R = networks.build_core_periphery_R(0, 0)
+            one_R = np.ones((1, 1), dtype=float)
+            self.assertEqual(empty_R.shape, (0, 0))
+            with self.assertRaises(ValidationError):
+                networks.validate_correlation_matrix(empty_R, allow_empty=False)
+            self.assertEqual(networks.gls_weights(empty_R).size, 0)
+            self.assertEqual(networks.neff_from_matrix(empty_R), 0.0)
+            self.assertEqual(networks.marginal_info_loss_eq16(empty_R).size, 0)
+            self.assertEqual(networks.marginal_info_loss_eq16(one_R).tolist(), [1.0])
+            self.assertEqual(networks.analytical_core_periphery_neff(0.0, 0.0), 0.0)
+            self.assertEqual(networks.average_off_diagonal_corr(empty_R), 0.0)
+            self.assertEqual(networks.average_off_diagonal_corr(one_R), 0.0)
+            self.assertEqual(networks.continuous_matrix_peeling_neff(empty_R, 3.0), 0.0)
+            self.assertEqual(networks.continuous_matrix_peeling_neff(one_R, 0.0), 0.0)
+            self.assertEqual(networks.continuous_matrix_peeling_neff(one_R, 1.0), 1.0)
+            self.assertEqual(networks.exact_shapley_neff(empty_R).size, 0)
+            self.assertEqual(networks.exact_symmetric_shapley_neff(empty_R).size, 0)
+            self.assertEqual(networks.exact_symmetric_shapley_neff(empty_R, return_diagnostics=True)[0].size, 0)
+            self.assertEqual(networks.exact_symmetric_shapley_neff(one_R).tolist(), [1.0])
+            self.assertEqual(networks.exact_symmetric_shapley_neff(one_R, return_diagnostics=True)[0].tolist(), [1.0])
+            self.assertEqual(networks.permutation_shapley_neff(empty_R).size, 0)
+            self.assertEqual(networks.permutation_shapley_neff(empty_R, return_diagnostics=True)[0].size, 0)
+            self.assertEqual(networks.permutation_shapley_neff(one_R).tolist(), [1.0])
+            self.assertEqual(networks.permutation_shapley_neff(one_R, return_diagnostics=True)[0].tolist(), [1.0])
+            r4 = networks.build_core_periphery_R(2, 2)
+            self.assertEqual(networks.permutation_shapley_neff(r4).size, 4)
+            self.assertTrue(networks.permutation_shapley_neff(r4, return_diagnostics=True)[1]["used_exact_solver"])
+            _, d_one_pair = networks.permutation_shapley_neff(
+                r4, n_perms=2, force_permutation=True, return_diagnostics=True
+            )
+            self.assertEqual(d_one_pair["antithetic_pairs"], 1)
+
+            # 6. Empirical helper & boundary branches
+            raw_manifest = core.load_results_manifest(core.RESULTS_JSON_PATH)
+            cached_idiag_full = raw_manifest["formalized_extensions"]["independent_empirical_diagnostics"]
+            deals_df, _ = empirical.load_and_audit_frontier_deals()
+            ann_df = empirical.annotate_deals_with_model_metrics(deals_df)
+            self.assertIn("implied_n_eff", ann_df.columns)
+            b_direct = empirical.bootstrap_pareto_alpha_ci(60, 5, 0.35, n_boot=10, seed=2026, direct_root_solve=True)
+            self.assertGreater(b_direct["alpha_ci95_hi"], b_direct["alpha_ci95_lo"])
+            with mock.patch.object(
+                empirical,
+                "run_formal_pooled_concentration_hypothesis_test",
+                return_value=cached_idiag_full["constant_alpha_concentration_jump_test"][
+                    "formal_pooled_null_hypothesis_test"
+                ],
+            ), mock.patch.object(
+                empirical,
+                "substantiate_economic_calibration_parameters",
+                return_value=cached_idiag_full["economic_calibration_substantiation"],
+            ):
+                diag_low_rho = empirical.run_independent_empirical_diagnostics(rho=0.05, n_pred_sims=60, seed=2026)
+            self.assertEqual(
+                diag_low_rho["threshold_identification_and_syndication"]["ssi_1bn_2025_estimator_regime"],
+                "both_thresholds_at_or_below_ssi_1bn",
+            )
+            sub_edge = empirical.substantiate_economic_calibration_parameters(
+                cfg=KingmakingConfig(mode="scenario", r_risk=0.25, eta_spawn=0.01, M_candidates=2, m_funded=1)
+            )
+            self.assertEqual(len(sub_edge["parameter_substantiation_rows"]), 11)
+
+            # 7. Stage scripts (script0..5) figure engines, table builders & main() entry points in isolated td
+            buf_out = io.StringIO()
+            s0_man = os.path.join(td, "s0.json")
+            with redirect_stdout(buf_out), mock.patch.object(s0, "OUTPUT_DIR", td), mock.patch.object(
+                s0, "verify_all_symbolic_proofs", return_value=raw_manifest["symbolic_proofs"]
+            ), mock.patch.object(
+                s0, "save_results_manifest", side_effect=lambda p, **kw: core.save_results_manifest(p, json_path=s0_man, **kw)
+            ):
+                s0.main()
+
+            l1_fast = s1.verify_lemma1_and_allocation_rules(KingmakingConfig(), n_sims=1500)
+            p2_fast = s1.verify_prop2_and_winner_takes_most(KingmakingConfig(), n_sims=1500)
+            self.assertIn("mc_error_var", l1_fast)
+            self.assertIn("Theoretical_Q", p2_fast)
+            s1_man = os.path.join(td, "s1.json")
+            with redirect_stdout(buf_out), mock.patch.object(s1, "OUTPUT_DIR", td), mock.patch.object(
+                s1, "RESULTS_JSON_PATH", s1_man
+            ), mock.patch.object(
+                s1, "verify_lemma1_and_allocation_rules", return_value=l1_fast
+            ), mock.patch.object(
+                s1, "verify_prop2_and_winner_takes_most", return_value=p2_fast
+            ), mock.patch.object(
+                s1, "save_results_manifest", side_effect=lambda p, **kw: core.save_results_manifest(p, json_path=s1_man, **kw)
+            ):
+                s1.main()
+            self.assertTrue(os.path.isfile(os.path.join(td, "table1_calibration.csv")))
+
+            def _save_to_td(fig, base, output_dir=td):
+                return plotting.save_figure(fig, base, output_dir=td)
+
+            # Custom deals subset without canonical landmark amounts to cover _featured_deal_points fallback
+            custom_deals_p = os.path.join(td, "sub_deals.csv")
+            raw_deals_csv = pd.read_csv(empirical.DEALS_CSV_PATH)
+            sub_deals_csv = raw_deals_csv[raw_deals_csv["deal_id"].isin([3, 4, 5, 6, 8])].copy()
+            sub_deals_csv.to_csv(custom_deals_p, index=False)
+            _, _, fb_landmarks = s2._featured_deal_points(deals_csv_path=custom_deals_p)
+            self.assertGreaterEqual(len(fb_landmarks), 1)
+
+            cfg_fig_scen = KingmakingConfig(
+                mode="scenario", alpha=1.35, rho=0.25, r_risk=0.30, c_syndicate=3.0, gamma_syndicate=0.60
+            )
+            with redirect_stdout(buf_out), mock.patch.object(s2, "OUTPUT_DIR", td), mock.patch.object(
+                s2, "save_figure", side_effect=_save_to_td
+            ):
+                s2.generate_figure1(cfg_fig_scen, show_overlays=True)
+                s2.generate_figure2(cfg_fig_scen, show_overlays=True)
+                s2.generate_figure3(cfg_fig_scen)
+                s2.generate_figure4(cfg_fig_scen)
+                s2.main()
+
+            s3_man = os.path.join(td, "s3.json")
+            p8_phi0 = s3.verify_proposition_8_and_frontier_numbers(KingmakingConfig(mode="scenario", phi=0.0))
+            self.assertEqual(p8_phi0["min_prop8_ii_gap"], 0.0)
+            with redirect_stdout(buf_out), mock.patch.object(s3, "OUTPUT_DIR", td), mock.patch.object(
+                s3, "save_figure", side_effect=_save_to_td
+            ), mock.patch.object(
+                s3, "verify_proposition_7", side_effect=lambda c, n_sims=2000: raw_manifest["prop7_network"]
+            ), mock.patch.object(
+                s3, "save_results_manifest", side_effect=lambda p, **kw: core.save_results_manifest(p, json_path=s3_man, **kw)
+            ):
+                s3.generate_figure5(cfg_fig_scen, show_overlays=True)
+                s3.main()
+
+            # Stage 5 figure engines + main() in isolated td
+            ext_scen = copy.deepcopy(raw_manifest["formalized_extensions"])
+            with redirect_stdout(buf_out), mock.patch.object(s5, "OUTPUT_DIR", td), mock.patch.object(
+                s5, "save_figure", side_effect=_save_to_td
+            ):
+                s5.generate_figures_6_to_9(ext_scen, KingmakingConfig())
+                ext_bnd = copy.deepcopy(ext_scen)
+                ext_bnd["dynamic_spawning"]["equilibrium_regime"] = "boundary_zero"
+                s5.generate_figures_6_to_9(
+                    ext_bnd, KingmakingConfig(mode="scenario", alpha=1.35, r_risk=0.30, eta_spawn=0.01)
+                )
+            self.assertEqual(s5.diag_12_str({}), "5000 perms")
+            s5_man = os.path.join(td, "s5.json")
+            cached_idiag = raw_manifest["formalized_extensions"]["independent_empirical_diagnostics"]
+            with redirect_stdout(buf_out), mock.patch.object(s5, "OUTPUT_DIR", td), mock.patch.object(
+                s5, "save_figure", side_effect=_save_to_td
+            ), mock.patch.object(
+                s5, "run_independent_empirical_diagnostics", return_value=cached_idiag
+            ), mock.patch.object(
+                s5, "save_results_manifest", side_effect=lambda p, **kw: core.save_results_manifest(p, json_path=s5_man, **kw)
+            ), mock.patch.dict(
+                os.environ,
+                {"KINGMAKING_CONFIG_JSON": json.dumps(KingmakingConfig(bootstrap_draws=50).to_dict())},
+                clear=False,
+            ):
+                s5.main()
+            self.assertTrue(os.path.isfile(os.path.join(td, "table_D_network_topologies.csv")))
+
+            # Stage 4 table builders, formatting helpers, TeX locators & fallback main() in isolated td
+            self.assertEqual(s4.tex_sci(0.0), "0")
+            self.assertIn(r"\textbackslash{}", s4.tex_escape("\\&%$#_{}~^"))
+            self.assertEqual(s4.comparison_label(None, 1.0), "not comparable")
+            self.assertEqual(s4.comparison_label(float("nan"), 1.0), "not comparable")
+            self.assertEqual(s4.comparison_label(1.0, 1.0), "equal")
+            eq_cmp = s4.format_pareto_vs_lognormal_comparison_tex(2.5, 2.5, 1000.0, 1000.0)
+            self.assertEqual(eq_cmp["neff_direction"], "equal")
+            none_cmp = s4.format_pareto_vs_lognormal_comparison_tex(2.5, 2.0, None, 1000.0)
+            self.assertIn("no positive threshold crossing", none_cmp["latex_clause"])
+            with self.assertRaises(ValidationError):
+                s4._find_table1_share_row([{"alpha": "not_float", "Metric": "Other"}], 1.99)
+            with mock.patch("shutil.which", return_value=None), mock.patch("os.path.isfile", return_value=False):
+                self.assertIsNone(s4.find_pdflatex())
+                self.assertIsNone(s4.find_bibtex())
+            self.assertFalse(s4.probe_functional_latex_toolchain(None, None)[0])
+            with mock.patch("subprocess.run", return_value=mock.Mock(returncode=1)):
+                self.assertFalse(s4.probe_functional_latex_toolchain("/bin/echo", "/bin/echo")[0])
+
+            for builder in (
+                s4.build_macros_tex,
+                s4.build_table1_tex,
+                s4.build_table_BI_tex,
+                s4.build_table_wtm_tex,
+                s4.build_table_sec4_tex,
+                s4.build_table_policy_tex,
+                s4.build_table_sec7_tex,
+                s4.build_table_audit_tex,
+                s4.build_table_D1_topologies_tex,
+                s4.build_table_D2_shapley_tex,
+                s4.build_table_D3_nvca_bootstrap_tex,
+                s4.build_table_D4_distributional_robustness_tex,
+                s4.build_table_D5_dispersion_sensitivity_tex,
+                s4.build_table_D6_parameter_substantiation_tex,
+            ):
+                tex_frag = builder(raw_manifest)
+                self.assertTrue(len(tex_frag) > 50)
+
+            # Exercise legacy/optional-field fallbacks across script4 builders
+            legacy_m = copy.deepcopy(raw_manifest)
+            legacy_m["formalized_extensions"]["shapley_attribution"]["permutation_benchmark"][
+                "n24_multi_seed_uncertainty"
+            ] = None
+            legacy_m["formalized_extensions"]["independent_empirical_diagnostics"][
+                "negative_binomial_overdispersed_availability"
+            ].pop("dispersion_sensitivity_at_2bn", None)
+            legacy_m["formalized_extensions"]["independent_empirical_diagnostics"][
+                "negative_binomial_overdispersed_availability"
+            ].pop("moment_matched_availability_models_at_2bn", None)
+            legacy_m["formalized_extensions"]["dynamic_spawning"]["equilibrium_regime"] = "boundary_zero"
+            self.assertIn(r"\end{table}", s4.build_table_D2_shapley_tex(legacy_m))
+            self.assertIn(r"\end{table}", s4.build_table_D5_dispersion_sensitivity_tex(legacy_m))
+            self.assertIn("boundary-decay regime", s4.build_macros_tex(legacy_m))
+            legacy_m["formalized_extensions"]["dynamic_spawning"]["equilibrium_regime"] = "adjusted_interior_opt_in"
+            legacy_m["formalized_extensions"]["dynamic_spawning"]["interior_regime_adjusted"] = True
+            self.assertIn("opt-in interior headcount", s4.build_macros_tex(legacy_m))
+            legacy_d6 = copy.deepcopy(raw_manifest)
+            cached_csub = legacy_d6["formalized_extensions"]["independent_empirical_diagnostics"].pop(
+                "economic_calibration_substantiation"
+            )
+            with mock.patch.object(empirical, "substantiate_economic_calibration_parameters", return_value=cached_csub):
+                self.assertIn(r"\end{table}", s4.build_table_D6_parameter_substantiation_tex(legacy_d6))
+
+            s4_man = os.path.join(td, "s4_results.json")
+            with open(s4_man, "w", encoding="utf-8") as mf:
+                json.dump(raw_manifest, mf)
+            s4_latex = os.path.join(td, "latex")
+            s4_pdf = os.path.join(td, "Kingmaking_Replication_Report.pdf")
+            with redirect_stdout(buf_out), mock.patch.object(s4, "OUTPUT_DIR", td), mock.patch.object(
+                s4, "LATEX_DIR", s4_latex
+            ), mock.patch.object(s4, "RESULTS_JSON_PATH", s4_man), mock.patch.object(
+                s4, "FINAL_PDF_PATH", s4_pdf
+            ), mock.patch.object(
+                s4, "save_results_manifest", side_effect=lambda p, **kw: core.save_results_manifest(p, json_path=s4_man, **kw)
+            ), mock.patch.dict(
+                os.environ,
+                {
+                    "KINGMAKING_FORCE_PDF_FALLBACK": "1",
+                    "KINGMAKING_CONFIG_JSON": json.dumps(raw_manifest["active_config"]),
+                },
+                clear=False,
+            ):
+                s4.main()
+            self.assertTrue(os.path.isfile(s4_pdf))
+
+            # Also cover native LaTeX 4-pass orchestration branch in s4.main() via mocked pdflatex/bibtex
+            def _fake_tex_subproc(cmd, cwd=None, **kwargs):
+                if cwd and os.path.isdir(cwd):
+                    with open(os.path.join(cwd, "Kingmaking_Replication_Report.pdf"), "wb") as pf:
+                        pf.write(b"%PDF-1.4 mock\n")
+                return mock.Mock(returncode=0, stdout="ok", stderr="")
+
+            s4_pdf_ltx = os.path.join(td, "Kingmaking_Replication_Report_ltx.pdf")
+            with redirect_stdout(buf_out), mock.patch.object(s4, "OUTPUT_DIR", td), mock.patch.object(
+                s4, "LATEX_DIR", s4_latex
+            ), mock.patch.object(s4, "RESULTS_JSON_PATH", s4_man), mock.patch.object(
+                s4, "FINAL_PDF_PATH", s4_pdf_ltx
+            ), mock.patch.object(s4, "find_pdflatex", return_value="/usr/bin/true"), mock.patch.object(
+                s4, "find_bibtex", return_value="/usr/bin/true"
+            ), mock.patch.object(
+                s4, "probe_functional_latex_toolchain", return_value=(True, "mock_ok")
+            ), mock.patch.object(s4.subprocess, "run", side_effect=_fake_tex_subproc), mock.patch.object(
+                s4, "save_results_manifest", side_effect=lambda p, **kw: core.save_results_manifest(p, json_path=s4_man, **kw)
+            ), mock.patch.dict(
+                os.environ,
+                {
+                    "KINGMAKING_FORCE_PDF_FALLBACK": "0",
+                    "KINGMAKING_CONFIG_JSON": json.dumps(raw_manifest["active_config"]),
+                },
+                clear=False,
+            ):
+                s4.main()
+            self.assertTrue(os.path.isfile(s4_pdf_ltx))
+
+            # Cover LaTeX/BibTeX pass failure error reporting branches in s4.main()
+            for fail_call_idx in (1, 2, 3):
+                call_counter = {"n": 0}
+
+                def _fail_nth(cmd, cwd=None, _target=fail_call_idx, _cnt=call_counter, **kwargs):
+                    _cnt["n"] += 1
+                    rc = 1 if _cnt["n"] == _target else 0
+                    return mock.Mock(returncode=rc, stdout="tex err out", stderr="tex err")
+
+                with redirect_stdout(buf_out), mock.patch.object(s4, "OUTPUT_DIR", td), mock.patch.object(
+                    s4, "LATEX_DIR", s4_latex
+                ), mock.patch.object(s4, "RESULTS_JSON_PATH", s4_man), mock.patch.object(
+                    s4, "FINAL_PDF_PATH", s4_pdf_ltx
+                ), mock.patch.object(s4, "find_pdflatex", return_value="/usr/bin/true"), mock.patch.object(
+                    s4, "find_bibtex", return_value="/usr/bin/true"
+                ), mock.patch.object(
+                    s4, "probe_functional_latex_toolchain", return_value=(True, "mock_ok")
+                ), mock.patch.object(s4.subprocess, "run", side_effect=_fail_nth), mock.patch.dict(
+                    os.environ,
+                    {
+                        "KINGMAKING_FORCE_PDF_FALLBACK": "0",
+                        "KINGMAKING_CONFIG_JSON": json.dumps(raw_manifest["active_config"]),
+                    },
+                    clear=False,
+                ):
+                    with self.assertRaises(RuntimeError):
+                        s4.main()
+
+            # Cover readme_diagrams.__main__ entry point redirected to isolated td
+            with redirect_stdout(buf_out), mock.patch("os.makedirs"), mock.patch("builtins.open", mock.mock_open()):
+                runpy.run_path(os.path.join(BASE_DIR, "kingmaking", "readme_diagrams.py"), run_name="__main__")
+
+            # 8. Master CLI Orchestrator (main.py & run_all.py)
+            git_p = main_mod.get_git_provenance()
+            self.assertIn("git_revision", git_p)
+            env_fb = main_mod.get_subprocess_env(KingmakingConfig(), "rid_cov", force_pdf_fallback=True)
+            self.assertEqual(env_fb["KINGMAKING_FORCE_PDF_FALLBACK"], "1")
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("MPLCONFIGDIR", None)
+                with mock.patch("os.access", return_value=False):
+                    env_nf = main_mod.get_subprocess_env(KingmakingConfig(), "rid_cov", force_pdf_fallback=False)
+                    self.assertNotIn("KINGMAKING_FORCE_PDF_FALLBACK", env_nf)
+                    self.assertIn("MPLCONFIGDIR", env_nf)
+
+            with redirect_stdout(buf_out), mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)):
+                dt_ok = main_mod.run_stage(1, 1, "script0_symbolic_proofs.py", "Test stage", env=env_fb)
+                self.assertGreaterEqual(dt_ok, 0.0)
+            with redirect_stdout(buf_out), mock.patch("subprocess.run", return_value=mock.Mock(returncode=2)):
+                with self.assertRaises(SystemExit) as cm_st:
+                    main_mod.run_stage(1, 1, "script0_symbolic_proofs.py", "Fail stage", env=env_fb)
+                self.assertEqual(cm_st.exception.code, 2)
+
+            prep_dir = os.path.join(td, "prep_out")
+            os.makedirs(os.path.join(prep_dir, "latex"), exist_ok=True)
+            with open(os.path.join(prep_dir, "Kingmaking_Replication_Report.pdf"), "wb") as df:
+                df.write(b"stale")
+            prep_man = os.path.join(prep_dir, "replication_results.json")
+            with mock.patch.object(main_mod, "OUTPUT_DIR", prep_dir), mock.patch.object(
+                main_mod,
+                "save_results_manifest",
+                side_effect=lambda p, **kw: core.save_results_manifest(p, json_path=prep_man, **kw),
+            ):
+                mt = main_mod.prepare_clean_build(KingmakingConfig(), run_id="prep_rid")
+                self.assertGreater(mt, 0.0)
+                self.assertFalse(os.path.exists(os.path.join(prep_dir, "Kingmaking_Replication_Report.pdf")))
+
+            # Verify live artifacts with min_mtime=0.0 (syncing in-memory provenance for standalone dev runs),
+            # plus missing/stale artifact SystemExit(1) in empty/stale dir
+            live_cfg = KingmakingConfig(**raw_manifest["active_config"])
+            live_rid = str(raw_manifest.get("run_id", ""))
+            synced_manifest = copy.deepcopy(raw_manifest)
+            live_env_now = main_mod.get_environment_provenance()
+            synced_manifest.setdefault("provenance", {}).update({
+                "source_tree_sha256": live_env_now["source_tree_sha256"],
+                "simulator_template_code_sha256": live_env_now["simulator_template_code_sha256"],
+                "source_file_sha256": live_env_now["source_file_sha256"],
+                "dataset_sha256": live_env_now["dataset_sha256"],
+            })
+            with mock.patch.object(main_mod, "load_results_manifest", return_value=synced_manifest):
+                ver_files, ver_pages, ver_mode = main_mod.verify_final_artifacts(0.0, live_cfg, live_rid)
+            self.assertEqual(len(ver_files), len(main_mod.EXPECTED_FINAL_ARTIFACTS))
+            self.assertIn(ver_mode, ("latex", "fallback"))
+            self.assertGreaterEqual(ver_pages, 2)
+            fb_manifest = copy.deepcopy(synced_manifest)
+            fb_manifest["build_metadata"] = {"pdf_build_mode": "fallback"}
+            with mock.patch.object(main_mod, "load_results_manifest", return_value=fb_manifest):
+                _, _, fb_mode_res = main_mod.verify_final_artifacts(0.0, live_cfg, live_rid)
+            self.assertEqual(fb_mode_res, "fallback")
+
+            with redirect_stdout(buf_out):
+                with self.assertRaises(SystemExit) as cm_stale:
+                    main_mod.verify_final_artifacts(1e18, live_cfg, live_rid)
+                self.assertEqual(cm_stale.exception.code, 1)
+
+            with redirect_stdout(buf_out), mock.patch.object(main_mod, "OUTPUT_DIR", prep_dir):
+                with self.assertRaises(SystemExit) as cm_miss:
+                    main_mod.verify_final_artifacts(0.0, KingmakingConfig(), "prep_rid")
+                self.assertEqual(cm_miss.exception.code, 1)
+
+            # CLI config error -> exit 2; concurrency lock error -> exit 3; verification error -> exit 1; success -> 0
+            buf_err = io.StringIO()
+            with redirect_stderr(buf_err):
+                with self.assertRaises(SystemExit) as cm_cfg:
+                    main_mod.main(["--alpha", "1.50"])
+                self.assertEqual(cm_cfg.exception.code, 2)
+
+            orch_dir = os.path.join(td, "orch_out")
+            os.makedirs(orch_dir, exist_ok=True)
+            orch_lock = os.path.join(orch_dir, core.BUILD_LOCK_FILENAME)
+            with open(orch_lock, "a+b") as olf:
+                fcntl.flock(olf.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try:
+                    with redirect_stderr(buf_err), mock.patch.object(main_mod, "OUTPUT_DIR", orch_dir):
+                        with self.assertRaises(SystemExit) as cm_lock:
+                            main_mod.main(["--skip-tests"])
+                        self.assertEqual(cm_lock.exception.code, 3)
+                finally:
+                    fcntl.flock(olf.fileno(), fcntl.LOCK_UN)
+
+            mock_verified = [
+                ("Kingmaking_Replication_Report.pdf", 748000),
+                ("kingmaking_simulator.html", 421000),
+                ("replication_results.json", 345000),
+            ]
+            with redirect_stdout(buf_out), mock.patch.object(main_mod, "OUTPUT_DIR", orch_dir), mock.patch.object(
+                main_mod, "prepare_clean_build", return_value=0.0
+            ), mock.patch.object(main_mod, "run_stage", return_value=0.01), mock.patch.object(
+                main_mod, "verify_final_artifacts", return_value=(mock_verified, 38, "latex")
+            ):
+                main_mod.main([])
+                main_mod.main(["--skip-tests"])
+
+            with redirect_stdout(buf_out), redirect_stderr(buf_err), mock.patch.object(
+                main_mod, "OUTPUT_DIR", orch_dir
+            ), mock.patch.object(main_mod, "prepare_clean_build", return_value=0.0), mock.patch.object(
+                main_mod, "run_stage", return_value=0.01
+            ), mock.patch.object(
+                main_mod, "verify_final_artifacts", side_effect=ValidationError("synthetic verification error")
+            ):
+                with self.assertRaises(SystemExit) as cm_ver:
+                    main_mod.main(["--skip-tests"])
+                self.assertEqual(cm_ver.exception.code, 1)
+
+            with mock.patch("main.main") as mocked_main:
+                runpy.run_path(os.path.join(BASE_DIR, "run_all.py"), run_name="__main__")
+                mocked_main.assert_called_once()
+
+    def test_readme_completeness_links_cli_flags_and_counts_accuracy(self):
+        """
+        Programmatically audits README.md and outputs/diagrams/*.svg against the live codebase:
+          1. Every relative file/image link in README.md resolves to an existing non-empty file,
+             and every internal #section-anchor link matches an actual Markdown heading.
+          2. Every CLI option registered on main.build_arg_parser() is documented in README.md.
+          3. All citation keys used in script4_generate_pdf.py exist in bibtex_db.py (56 entries),
+             and test suite counts (28 suites), dataset counts (17 deals = 15 single + 2 quarantined;
+             11 NVCA Yearbook vintages = 121 cells), and PDF page counts (38 pages) match README.md.
+        """
+        import re
+        import main as main_mod
+        import script4_generate_pdf as s4
+        from kingmaking import bibtex_db, readme_diagrams
+
+        readme_path = os.path.join(BASE_DIR, "README.md")
+        self.assertTrue(os.path.isfile(readme_path))
+        with open(readme_path, "r", encoding="utf-8") as rf:
+            readme_txt = rf.read()
+
+        # 1. Verify every relative file link & heading anchor in README.md
+        headings = re.findall(r"^#{1,6}\s+(.+)$", readme_txt, flags=re.MULTILINE)
+        valid_anchors = set()
+        for h in headings:
+            slug = re.sub(r"[^\w\s-]", "", h.lower()).strip().replace(" ", "-")
+            valid_anchors.add(f"#{slug}")
+
+        md_links = re.findall(r"!?\[[^\]]*\]\(([^)]+)\)", readme_txt)
+        self.assertGreaterEqual(len(md_links), 25)
+        for target in md_links:
+            t_clean = target.strip()
+            if t_clean.startswith(("http://", "https://", "mailto:")):
+                continue
+            if t_clean.startswith("#"):
+                self.assertIn(t_clean, valid_anchors, f"Broken README heading anchor: {t_clean}")
+                continue
+            rel_file = t_clean.split("#", 1)[0]
+            abs_file = os.path.join(BASE_DIR, rel_file)
+            self.assertTrue(os.path.exists(abs_file), f"Broken README file link: {rel_file}")
+            if os.path.isfile(abs_file):
+                self.assertGreater(os.path.getsize(abs_file), 0, f"Empty file linked in README: {rel_file}")
+
+        # 2. Verify every CLI flag in main.py is documented in README.md
+        parser = main_mod.build_arg_parser()
+        cli_flags = [
+            opt
+            for act in parser._actions
+            for opt in act.option_strings
+            if opt.startswith("--") and opt != "--help"
+        ]
+        self.assertGreaterEqual(len(cli_flags), 25)
+        for flag in cli_flags:
+            self.assertIn(f"`{flag}`", readme_txt, f"CLI flag {flag} missing from README.md documentation!")
+
+        # 3. Verify live test-suite count, BibTeX count & citation integrity, dataset counts, and PDF page count
+        n_test_suites = sum(1 for attr in dir(self.__class__) if attr.startswith("test_"))
+        self.assertEqual(n_test_suites, 28)
+        for expected_phrase in (
+            f"{n_test_suites}-suite",
+            f"{n_test_suites} Unit Suites",
+            f"{n_test_suites} comprehensive test methods",
+            f"The {n_test_suites} test suites",
+        ):
+            self.assertIn(expected_phrase, readme_txt)
+        for stale_n in (25, 26, 27):
+            self.assertNotIn(f"{stale_n}-suite", readme_txt)
+            self.assertNotIn(f"The {stale_n} test suites", readme_txt)
+
+        svg_flow = readme_diagrams.build_pipeline_process_flow_svg()
+        svg_arch = readme_diagrams.build_architecture_tiers_svg()
+        self.assertIn(f"{n_test_suites} unittest suites", svg_flow)
+        self.assertIn(f"{n_test_suites} unittest suites", svg_arch)
+
+        bib_txt = bibtex_db.build_references_bib()
+        bib_keys = set(re.findall(r"@\w+\{([^,\s]+),", bib_txt))
+        self.assertEqual(len(bib_keys), 56)
+        self.assertIn("56-entry", readme_txt)
+        raw_manifest = core.load_results_manifest(core.RESULTS_JSON_PATH)
+        all_report_tex = "\n".join([
+            s4.build_main_report_tex(),
+            s4.build_macros_tex(raw_manifest),
+            s4.build_table1_tex(raw_manifest),
+            s4.build_table_BI_tex(raw_manifest),
+            s4.build_table_wtm_tex(raw_manifest),
+            s4.build_table_sec4_tex(raw_manifest),
+            s4.build_table_policy_tex(raw_manifest),
+            s4.build_table_sec7_tex(raw_manifest),
+            s4.build_table_audit_tex(raw_manifest),
+            s4.build_table_D1_topologies_tex(raw_manifest),
+            s4.build_table_D2_shapley_tex(raw_manifest),
+            s4.build_table_D3_nvca_bootstrap_tex(raw_manifest),
+            s4.build_table_D4_distributional_robustness_tex(raw_manifest),
+            s4.build_table_D5_dispersion_sensitivity_tex(raw_manifest),
+            s4.build_table_D6_parameter_substantiation_tex(raw_manifest),
+        ])
+        cited_groups = re.findall(r"\\cite[a-zA-Z]*\*?(?:\[[^\]]*\]){0,2}\{([^}]+)\}", all_report_tex)
+        self.assertGreaterEqual(len(cited_groups), 15)
+        for grp in cited_groups:
+            for ck in grp.split(","):
+                ck_s = ck.strip()
+                if ck_s and ck_s != "*":
+                    self.assertIn(ck_s, bib_keys, f"Citation key {ck_s!r} in LaTeX report missing from bibtex_db.py!")
+
+        if raw_manifest.get("build_metadata", {}).get("pdf_build_mode") == "latex" and raw_manifest.get("is_paper_model_params"):
+            import fitz
+
+            with fitz.open(s4.FINAL_PDF_PATH) as doc:
+                self.assertEqual(len(doc), 38)
+            self.assertIn("38-page", readme_txt)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

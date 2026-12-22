@@ -49,7 +49,7 @@ Once $F$ crosses the critical threshold $F^*(\alpha, \rho)$, every 1% rise in co
 
 ## 2. Single-Command Quick Start (`main.py` / `run_all.py`)
 
-Both **`main.py`** (primary master entry-point) and **`run_all.py`** (backward-compatible CLI alias) execute the **entire 7-stage pipeline** end-to-end—running symbolic proofs, numerical solvers, empirical bootstraps, Figures 1–9, native BibTeX + `pdflatex` PDF compilation, HTML simulator export, and the 26-suite / 2,500-draw verification harness—in a single command (`~90s` for Stages 1–6 with `--skip-tests`; `~6–7 min` including the full 26-suite audit).
+Both **`main.py`** (primary master entry-point) and **`run_all.py`** (backward-compatible CLI alias) execute the **entire 7-stage pipeline** end-to-end—running symbolic proofs, numerical solvers, empirical bootstraps, Figures 1–9, native BibTeX + `pdflatex` PDF compilation, HTML simulator export, and the 28-suite / 2,500-draw verification harness (**`98.3%` `coverage.py` statement coverage** across `5,903 / 6,004` statements in all 17 Python files)—in a single command (`~90s` for Stages 1–6 with `--skip-tests`; `~8–9 min` including the full 28-suite audit).
 
 ### Prerequisites
 
@@ -171,7 +171,7 @@ flowchart TD
     S6 --> PDF["outputs/Kingmaking_Replication_Report.pdf (38-Page Journal PDF)"]
     S6 --> HTML["outputs/kingmaking_simulator.html (Interactive Simulator)"]
 
-    PDF --> S7["Stage 7: test_replication.py (26 Unit Suites + 2,500-Draw Property Grid)"]
+    PDF --> S7["Stage 7: test_replication.py (28 Unit Suites + 2,500-Draw Property Grid)"]
     HTML --> S7
     BUS --> S7
 
@@ -391,7 +391,7 @@ sequenceDiagram
 | [script3_network_and_figure5.py](script3_network_and_figure5.py) | Verifies Section VI core-periphery GLS weights (`Proposition 7`), network peeling (`Proposition 8`), neighbor-coordination `Remark`, and renders **Figure 5** | `kingmaking.{core, networks, empirical, plotting}`, `data/frontier_ai_rounds.csv` | Writes `outputs/figure5_kingmakers_in_network.{png,pdf}`; merges `prop7_network`, `prop8_peeling`, `section6_remark` into `replication_results.json` |
 | [script5_extensions_networks_empirical.py](script5_extensions_networks_empirical.py) | Solves formalized Section VII extensions (`D1–D4`), 4 network topologies, exact/permutation Shapley attribution, category bias, and renders **Figures 6–9** | `kingmaking.{KingmakingConfig, core, networks, extensions, empirical, plotting}`, `data/*.csv` | Writes `outputs/figure6..9.{png,pdf}`, `outputs/table_D_*.csv` (4 CSVs); merges `formalized_extensions` into `replication_results.json` |
 | [script4_generate_pdf.py](script4_generate_pdf.py) | Dynamic LaTeX/BibTeX code-to-PDF compiler + standalone HTML simulator exporter (with Matplotlib fallback if TeX is absent) | `kingmaking.bibtex_db`, `kingmaking/simulator_template.html`, `outputs/replication_results.json`, `outputs/figure1..9.pdf` | Writes `outputs/latex/{references.bib, generated_macros.tex, table_*.tex, *.tex, *.bbl}`, `outputs/Kingmaking_Replication_Report.pdf`, `outputs/kingmaking_simulator.html` |
-| [test_replication.py](test_replication.py) | Automated `unittest` suite: AST zero-assert & zero-duplicated-constant checks, symbolic proof audit, 2,500-draw randomized property tests, quadrature/exact-24-Shapley/finite-sample CI/availability-envelope/Table-DVI tests, Node VM custom-scenario simulator parity, SHA-256 provenance verification, and dual-mode PDF inspection | `kingmaking.*`, `script0`, `script1`, `script3`, `script4`, `main`, `PyMuPDF (fitz)` | Validates 26 comprehensive test methods (including under `python3 -O`) across all modules and compiled artifacts |
+| [test_replication.py](test_replication.py) | Automated `unittest` suite (**`98.3%` `coverage.py` statement coverage** across all 17 Python files, `14/17` files at `99%–100%`): AST zero-assert & zero-duplicated-constant checks, symbolic proof audit, 2,500-draw randomized property tests, quadrature/exact-24-Shapley/finite-sample CI/availability-envelope/Table-DVI tests, isolated stage/figure/CLI orchestrator tests, README link/CLI/citation integrity checks, Node VM custom-scenario simulator parity, SHA-256 provenance verification, and dual-mode PDF inspection | `kingmaking.*`, `script0..5`, `main`, `run_all`, `PyMuPDF (fitz)` | Validates 28 comprehensive test methods (including under `python3 -O`) across all modules, CLI orchestrators, README documentation, and compiled artifacts |
 
 ### Modular `kingmaking/` Domain Package & `data/` Inputs
 
@@ -494,14 +494,15 @@ Whenever you modify datasets in `data/` or run `python3 main.py` (or `python3 sc
 
 ### Automated Unit & Property-Based Verification ([test_replication.py](test_replication.py))
 
-Run the test suite standalone (including under Python bytecode optimization `-O`) at any time:
+Run the test suite standalone (including under Python bytecode optimization `-O` or with `coverage.py`) at any time:
 
 ```bash
 python3 -m unittest test_replication.py -v
 python3 -O -m unittest test_replication.py -v
+COVERAGE_FILE=/tmp/kingmaking_cov.sqlite python3 -m coverage run --source=kingmaking,main,run_all,script0_symbolic_proofs,script1_propositions_and_calibration,script2_figures_1_to_4,script3_network_and_figure5,script4_generate_pdf,script5_extensions_networks_empirical -m unittest test_replication && COVERAGE_FILE=/tmp/kingmaking_cov.sqlite python3 -m coverage report -m
 ```
 
-The 26 test suites validate:
+The 28 test suites (**`98.3%` statement coverage** — `5,903 / 6,004` statements across `kingmaking/*`, `main.py`, `run_all.py`, and `script0..5.py`, with every file $\ge 96\%$ and 14 of 17 files at `99%–100%`) validate:
 1. **`test_zero_removable_assert_statements_and_require_under_O`:** Parses the AST of every module and stage script to enforce zero `ast.Assert` nodes and verifies `require()` raises `ValidationError` even under `python3 -O`.
 2. **`test_config_validation_mode_separation_and_scenario_propagation`:** Tests finiteness, domain bounds, cross-field constraints ($\rho + \phi < 1$), `--mode replicate` rejection of non-baseline flags, and custom `--mode scenario` propagation.
 3. **`test_atomic_manifest_and_corrupt_json_rejection`:** Confirms lock-safe atomic `save_results_manifest()` preserves existing keys and raises `ValidationError` on corrupt JSON rather than silently resetting state.
@@ -515,6 +516,8 @@ The 26 test suites validate:
 11. **`test_empirical_finite_sample_unbiased_pareto_and_sensitivity_separation`:** Strict deal schema, single-round quarantine (`15` verified single rounds + `2` quarantined multi-round announcements), mandatory 4-level `technical_evidence_status` (`10` strict pre-tech across `8` companies with `\$166.5m` median, `1` partner testing, `2` public model announcements, `2` public demo/paper), `date_precision`, `instrument_type`, calendar-date/chronology validation, and RFC-validated `https://` `source_url` checks, official NVCA 2026 Yearbook 2015–2025 fund counts ($N_{2021}=1,621$), simulation-based finite-sample median recovery $\mathrm{Median}_{R=1500}[S_{k,N}(\tilde{\alpha}_{\mathrm{FS}})] = S_{\mathrm{obs}}$, unclipped adaptive bootstrap inversion, and 4-moment Global Pareto vs. Lognormal vs. conditional/unconditional Poisson availability diagnostics.
 12. **`test_html_safe_script_serialization_and_dual_pdf_build_contract`:** Confirms HTML `<script>` injection escaping (`html_safe_json_dumps`), pure-Python Matplotlib `fallback` PDF build contract, native `latex` `.bib`/`.bbl` compilation, **zero** BibTeX `.blg` warnings, **zero** LaTeX `Overfull \hbox` warnings, zero unresolved `??` citations, and presence of all PDF/PNG figures and Equations `(1)–(20)` inside `outputs/Kingmaking_Replication_Report.pdf`.
 13–26. **`test_round3_extreme_boundary_scenarios_and_python_js_parity`–`test_round16_independent_audit_fixes` (14 multi-round audit & empirical validation suites):** Verifies extreme boundary scenarios ($r \to 1$, tiny precisions, $\alpha \to 1$), Eq. (11) category-bias parity, baseline D1–D4 regression locks, custom $\alpha=1.375$ unrounded lookups, custom syndication ($c=3, \gamma=0.5$) & $\pi_p=2$ HTML simulator (`+113.6%` relative pilot gain, `n_S = 9.3`) and PDF macro consistency, isolated baseline test fixtures plus active-manifest parity across all scenario builds, full hidden-parameter reset on preset clicks (`+56.8%` on Paper Baseline after custom `pi_p=2`), exact sub-`\$100m` (`\$25m`, `\$56.5m` displayed as `"$56.5m"`, `\$70m`) and `\$5bn` transaction selection without log-slider quantization, raw $n(F) < 1$ display (`0.75` at `\$5bn`), NVCA synthetic/2026-Q1 provenance gating with unrounded `2025` $\hat{\alpha}_{\mathrm{Lorenz}} = 1.375913$, conditional 3-branch SSI `\$1bn` threshold interpretation, strict calendar-date (`2024-02-31` rejected), composite-key, `valuation > amount`, and SEC Form D EDGAR filing checks (plus Essential AI 17 CFR § 230.503(a)(3)(ii) initial-tranche invariance without unverified Reg S attribution), 60-point numerical-derivative parity (`<1e-8`) of floored vs. continuous Lognormal elasticities, fixed-reference vs. fixed-population Lognormal sensitivity (`\$322m` vs. `\$725m` at $\kappa=0.25$, `None` when nonexistent), 4-denominator & 4-family 2015–2024 historical NVCA validation (`Weibull` `9/10` 6-bracket KL wins, `Upper-Truncated Pareto` `\$3.86m` Med MAE, `35/40` and `36/40` Lognormal-vs-Pareto wins), non-parametric 2025 accounting bounds (`10–11` funds $\ge \$1\text{bn}$, `5` funds $\ge \$2\text{bn}$), per-draw refitted pooled null hypothesis test ($p_{\mathrm{jump}}=0.136, p_{\mathrm{omni,refit}}=0.245, p_{\mathrm{joint}}=0.205$) & row-order-invariant 11-year `2015–2025` mega-fund concentration trend ($p=0.041$), versioned cell-by-cell NVCA observed-moments & 121-cell Yearbook guards + AST zero-duplicated-constant enforcement, exact 25,344-composition 24-node Shapley benchmark (`3.723889656`, `23/24` pointwise & `24/24` Šidák simultaneous 95% coverage), tight discrete upper concave envelope $B_d(\lambda) = 1.840169$ (`17.58%` discrete Jensen gap), 16-pt extreme-mean Poisson quadrature (`<1e-13` JS/Python parity at `lam=1e12`), 4 moment-matched availability distributions, live slider-reactive `Table DVI` with `M_candidates`-scaled discrete selectivity arc elasticity (`-1.2867` baseline, `-2.0523` at $\pi_p=2$), `None`/`N/A` non-stationary spawning bounds ($\eta \ge \delta_y$), 5,000-draw Curveball degree-preserving bipartite network randomization, self-verifying `source_tree_sha256` & `source_git_dirty` provenance, and manifest-synced IEEE-754 JS precision.
+27. **`test_full_module_and_stage_coverage_and_edge_branches`:** Exercises environment deserialization, non-blocking lock contention, empty/singleton correlation matrices, extreme PGF limits, BibTeX/SVG/plotting builders, all 14 LaTeX table builders, isolated `script0..5` figure/stage `main()` runners, and `main.py` / `run_all.py` CLI exit codes (`0`, `1`, `2`, `3`) to maintain near-100% statement coverage across the entire repository.
+28. **`test_readme_completeness_links_cli_flags_and_counts_accuracy`:** Programmatically verifies that every relative file/image link and Markdown `#anchor` in `README.md` resolves cleanly, every CLI flag on `main.build_arg_parser()` is documented, every LaTeX `\cite*` key in `script4_generate_pdf.py` exists in `bibtex_db.py` (`56` entries), and live test/SVG/page counts match `README.md`.
 
 ---
 
@@ -549,7 +552,7 @@ kingmaking/
 ├── script3_network_and_figure5.py                    # Stage 4: Core-periphery network, Props 7-8 & Figure 5
 ├── script5_extensions_networks_empirical.py          # Stage 5: Extensions D1-D4, topologies, Shapley, Figs 6-9
 ├── script4_generate_pdf.py                           # Stage 6: BibTeX + pdflatex PDF & HTML simulator build
-├── test_replication.py                               # Stage 7: 26-suite unit + 2,500-draw property test harness
+├── test_replication.py                               # Stage 7: 28-suite (98.3% cov) unit + 2,500-draw property test harness
 └── outputs/
     ├── Kingmaking_Replication_Report.pdf             # Compiled 38-page journal-formatted PDF report
     ├── kingmaking_simulator.html                     # Standalone interactive HTML explorer

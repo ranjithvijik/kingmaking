@@ -1,7 +1,8 @@
 """
 Native BibTeX Database Generator for Kingmaking (Zava, November 2026) + Extensions.
-Exports all 50 original references from Kingmaking.pdf plus Milgrom & Weber (1982)
-and Shapley (1953) for the formalized Section VII & network Shapley extensions.
+Exports all 56 references: the 50 original references from Kingmaking.pdf plus 6 extension
+and empirical-substantiation references (Milgrom & Weber 1982; Shapley 1953; Gompers et al.
+2010; Metrick & Yasuda 2010; Hoffmann et al. 2022; Jang & Kaplan 2025).
 """
 
 

@@ -234,7 +234,7 @@ def build_pipeline_process_flow_svg() -> str:
         130, 626, 840, 94, "#008B65", "#ecfdf5",
         "STAGE 7 · AUTOMATED VERIFICATION & FRESHNESS AUDIT", "test_replication.py  +  verify_final_artifacts()",
         [
-            "26 unittest suites: SymPy proofs, AST zero-assert/const check, 2,500 property draws, exact 24-node Shapley & Table DVI",
+            "28 unittest suites: SymPy proofs, AST zero-assert/const check, 2,500 property draws, exact 24-node Shapley & Table DVI",
             "Inspects compiled PDF via PyMuPDF (zero '??' citations, Eqs. 1-20, Figs. 1-9) & verifies PDF+PNG freshness",
         ],
         title_mono=True,
@@ -296,7 +296,7 @@ def build_architecture_tiers_svg() -> str:
         "Backward-compatible CLI alias forwarding to main.py",
     ], title_mono=True))
     p.append(_card(748, 100, 312, 70, "#008B65", "#ffffff", "", "test_replication.py", [
-        "26 unittest suites + python -O & property grid",
+        "28 unittest suites (98.3% cov) + python -O",
     ], title_mono=True))
     p.append(_poly_arrow([(394, 135), (353, 135)], "#4338ca"))
 

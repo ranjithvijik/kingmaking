@@ -349,8 +349,8 @@ def build_macros_tex(res: dict) -> str:
     four_den_mat = nvca_rec_aud.get("four_denominator_historical_2015_2024_matrix", {})
     all_br_den = four_den_mat.get("all_funds_bracket_capital", {})
     dsc_br_den = four_den_mat.get("disclosed_funds_bracket_capital", {})
-    n24_unc = perm_bench.get("n24_multi_seed_uncertainty", {})
-    n24_ex_b = n24_unc.get("exact_symmetry_benchmark", {}) if isinstance(n24_unc, dict) else {}
+    n24_unc = perm_bench.get("n24_multi_seed_uncertainty") or {}
+    n24_ex_b = n24_unc.get("exact_symmetry_benchmark") or {}
 
     const_jmp = idiag.get("constant_alpha_concentration_jump_test", {})
     const_by_a = {round(float(x["constant_alpha"]), 2): float(x["prob_jump_ge_observed_pct"]) for x in const_jmp.get("by_constant_alpha", [])}
@@ -365,7 +365,7 @@ def build_macros_tex(res: dict) -> str:
     alt_bench = dist_cmp.get("alternative_parametric_and_nonparametric_benchmarks", {})
     alt_fams = alt_bench.get("families", {})
     np_2025 = alt_bench.get("nonparametric_2025_single_vintage_bounds", {})
-    cal_sub = idiag.get("economic_calibration_substantiation", {})
+    cal_sub = idiag.get("economic_calibration_substantiation") or {}
     dp_mat = cal_sub.get("multi_vintage_dry_powder_n_ref_reconstruction", {})
     syn_ev = cal_sub.get("frontier_ai_syndicate_co_investment_evidence", {})
     val_ev = cal_sub.get("pre_product_valuation_dispersion_evidence", {})
