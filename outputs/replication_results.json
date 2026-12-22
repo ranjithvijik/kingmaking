@@ -1,5 +1,5 @@
 {
-  "run_id": "af8053e6f3a4",
+  "run_id": "a9064832b5e1",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,12 +38,14 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "af8053e6f3a4",
+    "run_id": "a9064832b5e1",
     "config_fingerprint": "9b627e2f73851d60",
     "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
-    "git_revision": "846c0efdef02",
+    "git_available": true,
+    "git_revision": "45d2a76a60c0",
     "git_dirty": true,
     "source_git_dirty": false,
+    "git_status_state": "verified_clean_source_checkout",
     "python_version": "3.12.8",
     "packages": {
       "numpy": "1.26.4",
@@ -54,33 +56,33 @@
       "PyMuPDF": "1.26.4"
     },
     "dataset_sha256": {
-      "frontier_ai_rounds.csv": "e36cc2eb3a82d13cd8796f92a1e84adfaddb5489af9e12a9a99433e6d7d313f0",
+      "frontier_ai_rounds.csv": "1b3bc8d8fd2268c51d84fde6a4c908b161f567adf0fe0b0eb7620e67e8a55df1",
       "nvca_observed_moments.csv": "3be27d4a2ddf75ca3a77d89e05a016af32823bdf114c71c5e82726f65b64cad4",
       "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920",
       "nvca_historical_brackets_2015_2025.csv": "645a8c1ed5b68fa5d34248e421857856541bad88dfdc79bfb582660e2c5e2f84"
     },
-    "source_tree_sha256": "ae05cc020cafd30dcc5d512079d5b8f16c7b2f3c30805d99f5c24306b74f153c",
-    "simulator_template_code_sha256": "afe8c90b578966c7dd96425d6ff0129e073b432f8322baa362dd671d0fad5fec",
+    "source_tree_sha256": "16867b3478ddf56e85a15aec46460b0132860c31b7a0af928dcf7938b3617eaa",
+    "simulator_template_code_sha256": "051837e48f2ff078f593abdcabbad93f86b3204981214c542024a1e686b69d9f",
     "source_file_sha256": {
       "kingmaking/__init__.py": "f895f43de4525cc08c8f53f78f76ca4fb1a7b53c0a853fba206adb4085370a20",
-      "kingmaking/bibtex_db.py": "c458d280246fdeaca188128a7b4982e99707f0d9e1bdd357a6bff728b25e4918",
+      "kingmaking/bibtex_db.py": "143edb48fc1b7eab894021ade56b5f4107f076d8e33cf12ed08ac30bbb63bcc7",
       "kingmaking/core.py": "fd778a95e2b2d95df756a4c191a0801e1ac98fed977b50ac0e002f005ac2a8cd",
-      "kingmaking/empirical.py": "19963d31fac4918c9f35e6d33eeb7b2282f923de162c1f4f6098db692a9b777f",
+      "kingmaking/empirical.py": "c92bd269eb1c9d3cdf29550a9de19fc83e761b5ae971e215f61b9a7ef68a99b1",
       "kingmaking/extensions.py": "6c074c0758f41e4baab24c4168b5c06728177c4bfa8276119ab9f7cf78613c6c",
       "kingmaking/networks.py": "f9756fd8db6a723c6452d25d3d3c603750719d327a053c2b4a8066f3cb58e6a7",
       "kingmaking/plotting.py": "b7d9ca8eb8cafe1e4142b52b5243b4d7b9292bf6851a42df4b1b2a953a17dddd",
       "kingmaking/quadrature.py": "46f706662cb5fc82d626f663a487a725c4cd4dd8c37d67117801149796737768",
-      "kingmaking/readme_diagrams.py": "289fa50425850e8183b0eb801dd630de869887d279057520e3ce90f90a88ee68",
-      "main.py": "39735addb285998cd86334beceac9c4b4f55cc6a94ef94cf0ec249ee4752f1e8",
+      "kingmaking/readme_diagrams.py": "60479189819b2c539cd8f4de8dc2d1a25d1d8f99ab8dd36a9516eb4093f7f680",
+      "main.py": "f7ffe82757a9c40cc010b662f32a245014c73b214753d2f75c34198aeece9d67",
       "requirements.txt": "139b707e957862b60a84ead351a1701f2be7535385a2194d7e046b590638f07f",
       "run_all.py": "b9ac5db78c89c3b94921b27963cb0cc1178bff122c568f9e3941b1c30a829829",
       "script0_symbolic_proofs.py": "8846d8de53bdbd06f66cfd996420a42cf59ce5483cbb6c096ed8081547279075",
       "script1_propositions_and_calibration.py": "c5e9c941d49731be3ccfeb70148e4d64b353a599efca7073a85431b039d224ca",
       "script2_figures_1_to_4.py": "db4317e76413beedd3faf8ac4259888a4415985fe2ae3a0b84d6accfa2a1f4e1",
       "script3_network_and_figure5.py": "e9383988071ecb51b491ae9e72c2b2dffce7f59b11d9d99d6b5c8fdc5b58e7a2",
-      "script4_generate_pdf.py": "0c44d02b16cfb737ce8030d30e163ab0753f02e96e043c2c683fc992f9918963",
+      "script4_generate_pdf.py": "e2a8a7e5640d639143a2ec828c670411cbdd245b4ac209784ea83646dd64050e",
       "script5_extensions_networks_empirical.py": "22f7f4b626bd076a2299bc221a1a17be0d25c4a04c9206c378b30bd8b8ec11d3",
-      "test_replication.py": "3a7cfe1a92437f3d99996a629309877b2dfcc41d98586564b5e03b01def2a129"
+      "test_replication.py": "f3fe89d94d470f4b2c4a00ba4fd4e7586591a1d1d666b0ea8472a6146c9ae345"
     },
     "optimized_bytecode": true,
     "force_pdf_fallback": false
@@ -4892,6 +4894,42 @@
           }
         }
       },
+      "sakana_ai_fx_conversion_sensitivity": {
+        "jpy_headline_amount_bn": 30.0,
+        "fed_dexjpus_spot_2024_09_17": 141.77,
+        "full_sample_median_invariant": true,
+        "strict_pre_tech_median_invariant": true,
+        "above_F_star_count_invariant": true,
+        "conventions": [
+          {
+            "convention_key": "company_announcement_approx",
+            "convention_label": "Sakana AI announcement (~$200m rounded)",
+            "sakana_series_a_usd_m": 200.0,
+            "all_single_rounds_median_usd_m": 220.0,
+            "first_round_per_company_median_usd_m": 200.0,
+            "strict_pre_tech_median_usd_m": 166.5,
+            "n_above_paper_F_star": 2
+          },
+          {
+            "convention_key": "fed_dexjpus_2024_09_17_spot",
+            "convention_label": "Federal Reserve H.10 DEXJPUS 2024-09-17 (141.77 JPY/USD on JPY 30bn)",
+            "sakana_series_a_usd_m": 211.6103548000282,
+            "all_single_rounds_median_usd_m": 220.0,
+            "first_round_per_company_median_usd_m": 211.6103548000282,
+            "strict_pre_tech_median_usd_m": 166.5,
+            "n_above_paper_F_star": 2
+          },
+          {
+            "convention_key": "bloomberg_reported_baseline",
+            "convention_label": "Bloomberg reported USD equivalent ($214m baseline)",
+            "sakana_series_a_usd_m": 214.0,
+            "all_single_rounds_median_usd_m": 220.0,
+            "first_round_per_company_median_usd_m": 214.0,
+            "strict_pre_tech_median_usd_m": 166.5,
+            "n_above_paper_F_star": 2
+          }
+        ]
+      },
       "pre_product_classification_rule": "Records pre-commercial frontier AI financings with mandatory single_round, instrument_type, date_precision, SEC Form D first-sale / amount-sold fields, prior technical disclosure dates, and 4-level technical_evidence_status; combined multi-tranche announcements (single_round=False) are quarantined from single-round summary estimates.",
       "measurement_caveat_round_vs_experiment_cost": "Cash proceeds from a single round bound first-experiment cash spending from that financing only under the maintained assumption that the round self-finances the entire experiment: multi-year payroll and follow-on training runs push proceeds above F, whereas prior cash reserves, compute subsidies, noncash infrastructure contributions, and investment-linked cloud commitments (FTC 2025) can allow total economic experiment cost to exceed cash round proceeds.",
       "null_counts_by_column": {
@@ -5185,7 +5223,7 @@
         "overlay_featured": false,
         "data_provenance": "public_press_verified",
         "source_url": "https://sakana.ai/series-a/",
-        "audit_note": "~JPY 30bn across Series A closes; pre-commercial product, but March 19, 2024 evolutionary model-merge arXiv paper (arXiv:2403.13187; company blog post March 21) preceded financing.",
+        "audit_note": "~JPY 30bn across Series A closes ($214m Bloomberg USD conversion convention; vs. $211.61m at Sep 17, 2024 Federal Reserve DEXJPUS spot rate of 141.77 JPY/USD and ~$200m rounded approximation in Sakana AI's announcement, all preserving the $220.0m 15-round median, $166.5m strict pre-tech median, and 2 deals >= baseline F*); pre-commercial product, preceded by March 19, 2024 evolutionary model-merge arXiv paper (arXiv:2403.13187; company blog post March 21).",
         "valuation_missing": 0,
         "valuation_to_round_multiple": 7.009345794392523,
         "implied_n_kingmakers": 38.63516606557704,
@@ -5979,8 +6017,8 @@
               ],
               "n_kingmakers_at_1bn_ref_anchored": 4.208112376870627,
               "neff_at_1bn_ref_anchored": 2.56338618652964,
-              "F_star_solo_ref_anchored_usd_m": 882.2181676728748,
-              "F_star_2025_ref_anchored_usd_m": 882.2181676728748,
+              "F_star_solo_ref_anchored_usd_m": 882.218167672875,
+              "F_star_2025_ref_anchored_usd_m": 882.218167672875,
               "historical_2015_2024_median_mae_usd_m": 15.957585461403838,
               "historical_2015_2024_capital_share_mae_pp": 17.386163167867455,
               "historical_2015_2024_mean_6bracket_kl": 0.2565574165893329,
@@ -6006,11 +6044,11 @@
               ],
               "n_kingmakers_at_1bn_ref_anchored": 11.00969018173917,
               "neff_at_1bn_ref_anchored": 3.667527460071624,
-              "F_star_solo_ref_anchored_usd_m": 1819.6440352170946,
+              "F_star_solo_ref_anchored_usd_m": 1819.6440352170955,
               "alpha_truncated": 0.8336551207454127,
               "k_min_usd_m": 13.969028329169252,
               "k_max_usd_m": 4600.0,
-              "F_star_2025_ref_anchored_usd_m": 1819.6440352170946,
+              "F_star_2025_ref_anchored_usd_m": 1819.6440352170955,
               "historical_2015_2024_median_mae_usd_m": 3.8575547243095345,
               "historical_2015_2024_capital_share_mae_pp": 7.60151390534398,
               "historical_2015_2024_mean_6bracket_kl": 0.09617584143773067,
@@ -6036,10 +6074,10 @@
               ],
               "n_kingmakers_at_1bn_ref_anchored": 10.210279502896682,
               "neff_at_1bn_ref_anchored": 3.592568147873297,
-              "F_star_solo_ref_anchored_usd_m": 1544.3803288428203,
+              "F_star_solo_ref_anchored_usd_m": 1544.3803288428205,
               "beta_shape": 0.39319640636054093,
               "lambda_scale_usd_m": 32.84613853898406,
-              "F_star_2025_ref_anchored_usd_m": 1544.3803288428203,
+              "F_star_2025_ref_anchored_usd_m": 1544.3803288428205,
               "historical_2015_2024_median_mae_usd_m": 15.214538178837609,
               "historical_2015_2024_capital_share_mae_pp": 4.9052509972132015,
               "historical_2015_2024_mean_6bracket_kl": 0.023922775861332297,
@@ -6065,8 +6103,8 @@
               ],
               "n_kingmakers_at_1bn_ref_anchored": 7.36225650832162,
               "neff_at_1bn_ref_anchored": 3.239786262055238,
-              "F_star_solo_ref_anchored_usd_m": 1288.4332628359007,
-              "F_star_2025_ref_anchored_usd_m": 1288.4332628359007,
+              "F_star_solo_ref_anchored_usd_m": 1288.433262835899,
+              "F_star_2025_ref_anchored_usd_m": 1288.433262835899,
               "historical_2015_2024_median_mae_usd_m": 4.200993351462002,
               "historical_2015_2024_capital_share_mae_pp": 7.549713532430311,
               "historical_2015_2024_mean_6bracket_kl": 0.05156938290553692,
@@ -6079,12 +6117,12 @@
             "best_historical_6bracket_kl_family": "weibull",
             "best_historical_capital_share_mae_family": "weibull",
             "best_historical_median_mae_family": "upper_truncated_pareto",
-            "threshold_2025_min_usd_m": 882.2181676728748,
-            "threshold_2025_max_usd_m": 1819.6440352170946,
-            "threshold_2025_max_to_min_ratio": 2.062578284934862,
+            "threshold_2025_min_usd_m": 882.218167672875,
+            "threshold_2025_max_usd_m": 1819.6440352170955,
+            "threshold_2025_max_to_min_ratio": 2.0625782849348626,
             "by_family": {
               "full_pareto": {
-                "F_star_2025_ref_anchored_usd_m": 882.2181676728748,
+                "F_star_2025_ref_anchored_usd_m": 882.218167672875,
                 "historical_2015_2024_median_mae_usd_m": 15.957585461403838,
                 "historical_2015_2024_capital_share_mae_pp": 17.386163167867455,
                 "historical_2015_2024_mean_6bracket_kl": 0.2565574165893329,
@@ -6092,7 +6130,7 @@
                 "historical_median_vintage_wins_of_10": 1
               },
               "upper_truncated_pareto": {
-                "F_star_2025_ref_anchored_usd_m": 1819.6440352170946,
+                "F_star_2025_ref_anchored_usd_m": 1819.6440352170955,
                 "historical_2015_2024_median_mae_usd_m": 3.8575547243095345,
                 "historical_2015_2024_capital_share_mae_pp": 7.60151390534398,
                 "historical_2015_2024_mean_6bracket_kl": 0.09617584143773067,
@@ -6100,7 +6138,7 @@
                 "historical_median_vintage_wins_of_10": 5
               },
               "weibull": {
-                "F_star_2025_ref_anchored_usd_m": 1544.3803288428203,
+                "F_star_2025_ref_anchored_usd_m": 1544.3803288428205,
                 "historical_2015_2024_median_mae_usd_m": 15.214538178837609,
                 "historical_2015_2024_capital_share_mae_pp": 4.9052509972132015,
                 "historical_2015_2024_mean_6bracket_kl": 0.023922775861332297,
@@ -6108,12 +6146,60 @@
                 "historical_median_vintage_wins_of_10": 0
               },
               "lognormal": {
-                "F_star_2025_ref_anchored_usd_m": 1288.4332628359007,
+                "F_star_2025_ref_anchored_usd_m": 1288.433262835899,
                 "historical_2015_2024_median_mae_usd_m": 4.200993351462002,
                 "historical_2015_2024_capital_share_mae_pp": 7.549713532430311,
                 "historical_2015_2024_mean_6bracket_kl": 0.05156938290553692,
                 "historical_6bracket_kl_vintage_wins_of_10": 1,
                 "historical_median_vintage_wins_of_10": 4
+              }
+            }
+          },
+          "forward_2021_to_2025_three_family_validation": {
+            "calibration_vintage": 2021,
+            "evaluation_vintages": [
+              2022,
+              2023,
+              2024,
+              2025
+            ],
+            "excluded_family": "upper_truncated_pareto",
+            "exclusion_rationale": "Upper-truncated Pareto requires 2025's observed $4,600m maximum vehicle size and is excluded from the pure 2021-calibrated forward forecast.",
+            "calibrated_2021_parameters": {
+              "mean_fund_size_usd_m": 104.88587291795189,
+              "pareto_alpha_2021": 1.669365413939191,
+              "lognormal_sigma_2021": 1.375933802775801,
+              "weibull_beta_2021": 0.4733847449301588,
+              "weibull_lambda_2021_usd_m": 47.15785587652477
+            },
+            "actual_2025_top10_share_pct": 32.9,
+            "best_median_mae_family": "weibull",
+            "best_capital_share_mae_family": "weibull",
+            "best_6bracket_kl_family": "weibull",
+            "by_family": {
+              "full_pareto": {
+                "median_mae_usd_m": 38.62726273152812,
+                "capital_share_mae_pp": 37.309192133358884,
+                "capital_share_mae_annual_total_basis_pp": 36.90939391260465,
+                "mean_6bracket_kl_divergence": 0.5115919856479698,
+                "predicted_2025_top10_share_pct": 19.56246377036939,
+                "predicted_minus_actual_2025_top10_pp": -13.337536229630608
+              },
+              "lognormal": {
+                "median_mae_usd_m": 15.626946612637173,
+                "capital_share_mae_pp": 23.742933960744086,
+                "capital_share_mae_annual_total_basis_pp": 23.343135739989847,
+                "mean_6bracket_kl_divergence": 0.2092509444946208,
+                "predicted_2025_top10_share_pct": 22.90699889091194,
+                "predicted_minus_actual_2025_top10_pp": -9.993001109088059
+              },
+              "weibull": {
+                "median_mae_usd_m": 4.203828681396057,
+                "capital_share_mae_pp": 14.163397790185831,
+                "capital_share_mae_annual_total_basis_pp": 13.763599569431586,
+                "mean_6bracket_kl_divergence": 0.11227305395610152,
+                "predicted_2025_top10_share_pct": 24.80015653637499,
+                "predicted_minus_actual_2025_top10_pp": -8.09984346362501
               }
             }
           },
@@ -6846,6 +6932,54 @@
               }
             }
           ]
+        },
+        "forward_2021_to_2025_out_of_sample_validation": {
+          "calibration_vintage": 2021,
+          "evaluation_vintages": [
+            2022,
+            2023,
+            2024,
+            2025
+          ],
+          "excluded_family": "upper_truncated_pareto",
+          "exclusion_rationale": "Upper-truncated Pareto requires 2025's observed $4,600m maximum vehicle size and is excluded from the pure 2021-calibrated forward forecast.",
+          "calibrated_2021_parameters": {
+            "mean_fund_size_usd_m": 104.88587291795189,
+            "pareto_alpha_2021": 1.669365413939191,
+            "lognormal_sigma_2021": 1.375933802775801,
+            "weibull_beta_2021": 0.4733847449301588,
+            "weibull_lambda_2021_usd_m": 47.15785587652477
+          },
+          "actual_2025_top10_share_pct": 32.9,
+          "best_median_mae_family": "weibull",
+          "best_capital_share_mae_family": "weibull",
+          "best_6bracket_kl_family": "weibull",
+          "by_family": {
+            "full_pareto": {
+              "median_mae_usd_m": 38.62726273152812,
+              "capital_share_mae_pp": 37.309192133358884,
+              "capital_share_mae_annual_total_basis_pp": 36.90939391260465,
+              "mean_6bracket_kl_divergence": 0.5115919856479698,
+              "predicted_2025_top10_share_pct": 19.56246377036939,
+              "predicted_minus_actual_2025_top10_pp": -13.337536229630608
+            },
+            "lognormal": {
+              "median_mae_usd_m": 15.626946612637173,
+              "capital_share_mae_pp": 23.742933960744086,
+              "capital_share_mae_annual_total_basis_pp": 23.343135739989847,
+              "mean_6bracket_kl_divergence": 0.2092509444946208,
+              "predicted_2025_top10_share_pct": 22.90699889091194,
+              "predicted_minus_actual_2025_top10_pp": -9.993001109088059
+            },
+            "weibull": {
+              "median_mae_usd_m": 4.203828681396057,
+              "capital_share_mae_pp": 14.163397790185831,
+              "capital_share_mae_annual_total_basis_pp": 13.763599569431586,
+              "mean_6bracket_kl_divergence": 0.11227305395610152,
+              "predicted_2025_top10_share_pct": 24.80015653637499,
+              "predicted_minus_actual_2025_top10_pp": -8.09984346362501
+            }
+          }
         },
         "disclosed_fund_denominator_sensitivity": {
           "total_2025_funds": 585,
@@ -8396,8 +8530,8 @@
               1523.1916192382946,
               682.3286184201896
             ],
-            "local_log_elasticity": -2.397225130027431,
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": -2.3965858188431928,
+            "elasticity_method": "exact_analytical",
             "empirical_substantiation": "NVCA 2026 Yearbook 2025 Lorenz (1.38) & finite-sample unbiased (1.20); 2021 finite-sample (1.56); Q1 2026 descriptive Lorenz (1.10).",
             "citation_keys": [
               "NVCA2026",
@@ -8418,8 +8552,8 @@
               630.9573444801933,
               1912.7049995800742
             ],
-            "local_log_elasticity": 0.8000000000000103,
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": 0.8,
+            "elasticity_method": "exact_analytical",
             "empirical_substantiation": "2022-2025 NVCA 3-4 yr active US VC funds under 10%-20% LPA caps (36.0-182.9 US vehicles; 65.7-124.7 at 15% cap; 54-201 incl. ~18 strategic/crossover pools; remaining dry powder & AI mandate unobserved).",
             "citation_keys": [
               "NVCA2026",
@@ -8441,8 +8575,8 @@
               630.9573444801933,
               1718.9151347155785
             ],
-            "local_log_elasticity": 0.8000000000000103,
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": 0.8,
+            "elasticity_method": "exact_analytical",
             "empirical_substantiation": "95% of VCs cite management team as important (47% most important, Gompers et al. 2020); observed AI repeat-backer overlap (21.4%) matches degree-preserving random syndication (20.8%), leaving rho_0 a structural scenario parameter.",
             "citation_keys": [
               "GompersEtAl2020",
@@ -8486,8 +8620,8 @@
               12.114900216911174,
               16.513243404013412
             ],
-            "local_log_elasticity": 0.20104735405650856,
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": 0.2010473540565087,
+            "elasticity_method": "domain_aware_symmetric_log_fd",
             "empirical_substantiation": "Observable serial-founder persistence (Gompers et al. 2010) relative to private team & technology evaluation (Gompers et al. 2020; Kaplan et al. 2009).",
             "citation_keys": [
               "GompersKovnerLernerScharfstein2010",
@@ -8509,7 +8643,7 @@
               32.76895103106078
             ],
             "local_log_elasticity": 0.0,
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "elasticity_method": "domain_aware_symmetric_log_fd",
             "empirical_substantiation": "Refinancing & hot-market staging risk in capital-intensive VC cycles (Nanda & Rhodes-Kropf 2013, 2017; Ewens et al. 2018).",
             "citation_keys": [
               "NandaRhodesKropf2013",
@@ -8525,9 +8659,15 @@
               0.01,
               0.1
             ],
+            "realized_baseline_funded_count": 5,
+            "realized_baseline_funded_share": 0.05,
             "funded_counts_at_range_bounds": [
               1,
               10
+            ],
+            "realized_funded_shares_at_range_bounds": [
+              0.01,
+              0.1
             ],
             "target_metric": "Winner unfunded at $1bn (%)",
             "target_baseline": 14.775328574418145,
@@ -8541,7 +8681,7 @@
             ],
             "local_log_elasticity": -1.2867336898446498,
             "elasticity_method": "symmetric_discrete_arc_m_pm_1",
-            "empirical_substantiation": "Single VCs close ~1 deal per ~100 considered opportunities (~1%, Gompers et al. 2020, Table 3); multi-investor search motivates 1%-10% market selectivity sensitivity.",
+            "empirical_substantiation": "Single VCs close ~1 deal per ~100 considered opportunities (~1%, Gompers et al. 2020, Table 4; Jang & Kaplan 2025, NBER WP 33483: 114/8,815 = 1.29% all considered, 114/366 = 31.15% deep-diligence, ~30% raising >=$1m market-wide; realized m=5/100 [5.0%], range [1/100 (1.0%), 10/100 (10.0%)]).",
             "citation_keys": [
               "GompersEtAl2020",
               "JangKaplan2025"
@@ -8561,8 +8701,8 @@
               177.56167930747552,
               130.36547565056534
             ],
-            "local_log_elasticity": -0.1885110087080016,
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": -0.18851100870800175,
+            "elasticity_method": "domain_aware_symmetric_log_fd",
             "empirical_substantiation": "Scaling-law runs (>400 models, Hoffmann et al. 2022) & 1.2x-4x development-compute multipliers (Cottier et al. 2024) motivate staged de-risking (stylized 5%-25% pilot share).",
             "citation_keys": [
               "HoffmannEtAl2022",
@@ -8583,8 +8723,8 @@
               3.174595537900913,
               0.6349191075801827
             ],
-            "local_log_elasticity": -0.999999999999999,
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": -1.0,
+            "elasticity_method": "exact_analytical",
             "empirical_substantiation": "83-day (2.7-mo) average VC deal-closing time & 118-hr average diligence effort (Gompers et al. 2020) under preemptive competition (Fudenberg & Tirole 1985).",
             "citation_keys": [
               "GompersEtAl2020",
@@ -8607,8 +8747,8 @@
               0.1111111111111111,
               0.8666666666666667
             ],
-            "local_log_elasticity": 1.217469584974103,
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": 1.2174695849741037,
+            "elasticity_method": "domain_aware_symmetric_log_fd",
             "empirical_substantiation": "Venture-backed incumbent spawning of serial tech founders (Gompers, Lerner & Scharfstein 2005) & frontier lab spinout lineage (requires eta < delta_y).",
             "citation_keys": [
               "GompersLernerScharfstein2005"
@@ -8628,8 +8768,8 @@
               44.06112155564938,
               176.24448622259752
             ],
-            "local_log_elasticity": 1.0000000000000018,
-            "elasticity_method": "symmetric_continuous_log_fd",
+            "local_log_elasticity": 1.0,
+            "elasticity_method": "exact_analytical",
             "empirical_substantiation": "Scenario scale bracketed by cross-sectional valuation MAD-implied $219m (n=4 strict pre-tech <=$5bn) and $1034m (n=8 all <=$5bn; cross-firm valuations do not identify single-project uncertainty).",
             "citation_keys": [
               "Gompers1995",
