@@ -2843,7 +2843,8 @@ process.stdout.write(JSON.stringify({{ p12, bd2, mm, dvHtml }}));
         _, deals_aud = empirical.load_and_audit_frontier_deals()
         sec_rec = deals_aud["sec_vs_announced_proceeds_sensitivity"]
         self.assertTrue(sec_rec["subset_medians_invariant"])
-        self.assertTrue(sec_rec["essential_ai_statutory_reconciliation"]["reconciled_under_rule_503a3ii_and_reg_s"])
+        self.assertTrue(sec_rec["essential_ai_statutory_reconciliation"]["within_rule_503a3ii_10pct_offering_tolerance"])
+        self.assertFalse(sec_rec["essential_ai_statutory_reconciliation"]["complete_closing_structure_publicly_verified"])
         self.assertLess(sec_rec["essential_ai_statutory_reconciliation"]["excess_over_initial_reg_d_ceiling_pct"], 10.0)
 
         idiag = raw_manifest["formalized_extensions"]["independent_empirical_diagnostics"]
@@ -2937,6 +2938,215 @@ process.stdout.write(JSON.stringify({ exp12: p12.expNeff, dviHtml, divHtml, cvHt
             self.assertIn("230.503(a)(3)(ii)", r15["dviHtml"])
             self.assertIn("Non-parametric 2025 NVCA", r15["divHtml"])
             self.assertIn("Merkle Provenance", r15["cvHtml"])
+
+    def test_round16_independent_audit_fixes(self):
+        """
+        Round 16 Audit Regression Suite:
+          1. Table DVI selectivity discrete arc log-elasticity (-1.2867 baseline, -2.0523 at pi_p=2)
+             and M_candidates-scaled funded project counts (M=200 -> 24.04% at 2%, 1.88% at 10%).
+          2. Per-draw refitted pooled Pareto bootstrap omnibus test (refitted p_omni < fixed-param p_omni)
+             and separated primary directional vs. bootstrap-calibrated joint 5% decision rules.
+          3. Dynamic 2025 finite-sample Pareto alpha (1.20, zero hardcoded '1.27'), full 36.0-182.9
+             US VC dry-powder range, calibrated Essential AI statutory note (no definitive Reg S claim),
+             and corrected Gompers et al. (2020) / Hoffmann / Cottier / valuation-MAD interpretations.
+          4. Dynamic interactive Table DVI in simulator_template.html responding live to slider changes
+             (alpha=1.50 -> F*=$737m) and rendering None / 'N/A (η≥δ_y)' when eta >= delta_y.
+          5. Degree-preserving Curveball bipartite network randomization test (5,000 draws), 4-family
+             2015-2024 historical validation (Weibull 9/10 KL wins, Truncated Pareto $3.86m Med MAE),
+             and row-order invariance of 11-year NVCA Kendall's tau trend tests.
+        """
+        import copy
+        import shutil
+        import script4_generate_pdf as s4
+
+        # 1. Selectivity discrete arc elasticity & M_candidates scaling
+        sub_base = empirical.substantiate_economic_calibration_parameters(cfg=KingmakingConfig())
+        rows_base = {r["parameter"]: r for r in sub_base["parameter_substantiation_rows"]}
+        m_base = rows_base["m_over_M"]
+        self.assertEqual(m_base["elasticity_method"], "symmetric_discrete_arc_m_pm_1")
+        self.assertEqual(m_base["empirical_range"], [0.01, 0.10])
+        self.assertEqual(m_base["funded_counts_at_range_bounds"], [1, 10])
+        self.assertAlmostEqual(m_base["local_log_elasticity"], -1.2867, places=3)
+        self.assertAlmostEqual(m_base["target_at_range_bounds"][0], 54.9722, places=2)
+        self.assertAlmostEqual(m_base["target_at_range_bounds"][1], 4.7137, places=2)
+
+        sub_pip2 = empirical.substantiate_economic_calibration_parameters(
+            cfg=KingmakingConfig(mode="scenario", pi_p=2.0)
+        )
+        rows_pip2 = {r["parameter"]: r for r in sub_pip2["parameter_substantiation_rows"]}
+        self.assertAlmostEqual(rows_pip2["m_over_M"]["local_log_elasticity"], -2.0523, places=3)
+
+        sub_m200 = empirical.substantiate_economic_calibration_parameters(
+            cfg=KingmakingConfig(mode="scenario", m_funded=10, M_candidates=200)
+        )
+        rows_m200 = {r["parameter"]: r for r in sub_m200["parameter_substantiation_rows"]}
+        self.assertEqual(rows_m200["m_over_M"]["funded_counts_at_range_bounds"], [2, 20])
+        self.assertAlmostEqual(rows_m200["m_over_M"]["target_at_2pct_and_10pct_shares"][0], 24.0363, places=3)
+        self.assertAlmostEqual(rows_m200["m_over_M"]["target_at_2pct_and_10pct_shares"][1], 1.8831, places=3)
+
+        # 2. Invalid spawning equilibrium endpoint (eta >= delta_y -> None / \text{N/A}, never 0.0)
+        cfg_dy20 = KingmakingConfig(mode="scenario", delta_y_decay=0.20, eta_spawn=0.14)
+        sub_dy20 = empirical.substantiate_economic_calibration_parameters(cfg=cfg_dy20)
+        eta_dy20 = next(r for r in sub_dy20["parameter_substantiation_rows"] if r["parameter"] == "eta_spawn")
+        self.assertFalse(eta_dy20["upper_bound_stationary_feasible"])
+        self.assertIsNone(eta_dy20["target_at_range_bounds"][1])
+        raw_manifest = core.load_results_manifest(core.RESULTS_JSON_PATH)
+        m_dy20 = copy.deepcopy(raw_manifest)
+        m_dy20["active_config"] = cfg_dy20.to_dict()
+        m_dy20["formalized_extensions"]["independent_empirical_diagnostics"]["economic_calibration_substantiation"] = sub_dy20
+        d6_dy20_tex = s4.build_table_D6_parameter_substantiation_tex(m_dy20)
+        self.assertIn(r"\text{N/A}", d6_dy20_tex)
+
+        # 3. Dynamic 1.20 FS alpha (zero '1.27'), dry-powder range, literature precision, & Essential AI statutory note
+        alpha_note = rows_base["alpha"]["empirical_substantiation"]
+        self.assertIn("(1.20)", alpha_note)
+        self.assertNotIn("1.27", alpha_note)
+        nref_note = rows_base["n_ref"]["empirical_substantiation"]
+        self.assertIn("36.0-182.9", nref_note)
+        self.assertIn("65.7-124.7", nref_note)
+        self.assertIn("54-201", nref_note)
+        self.assertIn("~1 deal per ~100", m_base["empirical_substantiation"])
+        self.assertIn("83-day", rows_base["lambda_race"]["empirical_substantiation"])
+        self.assertIn("118-hr", rows_base["lambda_race"]["empirical_substantiation"])
+        self.assertIn("1.2x-4x", rows_base["psi_pilot"]["empirical_substantiation"])
+        self.assertIn("$219m", rows_base["sigma_V_scale"]["empirical_substantiation"])
+        self.assertIn("$1034m", rows_base["sigma_V_scale"]["empirical_substantiation"])
+
+        deals_df, deals_aud = empirical.load_and_audit_frontier_deals()
+        ess_row = deals_df.loc[deals_df["deal_id"] == 3].iloc[0]
+        self.assertNotIn("Reg S", str(ess_row["audit_note"]))
+        self.assertNotIn("Regulation S", str(ess_row["audit_note"]))
+        ess_rec = deals_aud["sec_vs_announced_proceeds_sensitivity"]["essential_ai_statutory_reconciliation"]
+        self.assertNotIn("Regulation S", ess_rec["regulatory_explanation"])
+        self.assertFalse(ess_rec["complete_closing_structure_publicly_verified"])
+
+        # 4. Degree-preserving Curveball bipartite randomization, refitted pooled bootstrap, & 4-family 2015-2024 fit
+        bip = sub_base["frontier_ai_syndicate_co_investment_evidence"]["degree_preserving_bipartite_randomization_test"]
+        self.assertEqual(bip["n_randomized_networks"], 5000)
+        self.assertTrue(bip["preserves_exact_investor_degrees_and_round_sizes"])
+        self.assertFalse(bip["exceeds_degree_preserving_null_at_5pct"])
+        self.assertTrue(bip["jaccard_randomized_ci95"][0] <= bip["jaccard_observed"] <= bip["jaccard_randomized_ci95"][1])
+
+        idiag = raw_manifest["formalized_extensions"]["independent_empirical_diagnostics"]
+        p_h0 = idiag["constant_alpha_concentration_jump_test"]["formal_pooled_null_hypothesis_test"]
+        self.assertTrue(p_h0["refitted_within_bootstrap"])
+        self.assertEqual(p_h0["primary_decision_rule"], "pre_specified_one_sided_jump_5pct")
+        self.assertTrue(0.15 < p_h0["p_value_refitted_omnibus_q"] < 0.35)
+        self.assertLess(
+            p_h0["p_value_refitted_omnibus_q"],
+            p_h0["p_value_fixed_parameter_omnibus_q_diagnostic"] - 0.10,
+        )
+        self.assertTrue(0.12 < p_h0["p_value_joint_calibrated"] < 0.33)
+        self.assertGreater(p_h0["uncalibrated_or_rule_empirical_size_at_5pct"], 0.055)
+
+        h4 = idiag["distribution_comparison_2025"]["alternative_parametric_and_nonparametric_benchmarks"][
+            "historical_2015_2024_four_family_comparison"
+        ]
+        self.assertEqual(h4["best_historical_6bracket_kl_family"], "weibull")
+        self.assertEqual(h4["by_family"]["weibull"]["historical_6bracket_kl_vintage_wins_of_10"], 9)
+        self.assertEqual(h4["best_historical_median_mae_family"], "upper_truncated_pareto")
+        self.assertLess(
+            h4["by_family"]["upper_truncated_pareto"]["historical_2015_2024_median_mae_usd_m"],
+            h4["by_family"]["lognormal"]["historical_2015_2024_median_mae_usd_m"],
+        )
+
+        # 5. Historical NVCA panel chronological sort invariance (reversed & shuffled input rows)
+        bdf_orig = empirical.load_and_validate_historical_nvca_brackets()
+        pan_orig = empirical.analyze_observed_nvca_concentration_panel_2015_2025(bdf_orig)
+        pan_rev = empirical.analyze_observed_nvca_concentration_panel_2015_2025(bdf_orig.iloc[::-1].reset_index(drop=True))
+        pan_shuf = empirical.analyze_observed_nvca_concentration_panel_2015_2025(
+            bdf_orig.sample(frac=1.0, random_state=42).reset_index(drop=True)
+        )
+        self.assertEqual(pan_rev["years"], list(range(2015, 2026)))
+        self.assertEqual(pan_shuf["years"], list(range(2015, 2026)))
+        tau_orig = pan_orig["trends"]["mega_fund_ge_1bn_share_pct"]["kendall_tau"]
+        self.assertGreater(tau_orig, 0.45)
+        self.assertAlmostEqual(pan_rev["trends"]["mega_fund_ge_1bn_share_pct"]["kendall_tau"], tau_orig, places=13)
+        self.assertAlmostEqual(pan_shuf["trends"]["mega_fund_ge_1bn_share_pct"]["kendall_tau"], tau_orig, places=13)
+
+        # 6. Node VM verification of dynamic interactive Table DVI slider updates & N/A spawning rendering
+        node_bin = shutil.which("node")
+        if node_bin:
+            tpl_path = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+            base_m = copy.deepcopy(raw_manifest)
+            base_m.update(mode="replicate", active_config=KingmakingConfig().to_dict())
+            sim_html = s4.build_simulator_html(base_m, tpl_path)
+            sim_dy20_html = s4.build_simulator_html(m_dy20, tpl_path)
+            js_r16 = """
+const fs = require("fs");
+const vm = require("vm");
+function runProbe(html, newAlpha) {
+  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)[1];
+  const elements = new Map();
+  const rangeSliders = [];
+  function makeEl(id, initProps = {}) {
+    const listeners = {};
+    const el = Object.assign({
+      id, value: "1.25", min: "", max: "", step: "", innerHTML: "", textContent: "",
+      _listeners: listeners,
+      style: { setProperty(){} }, dataset: {},
+      setAttribute(k, v){ this[k] = String(v); }, getAttribute(k){ return this[k] || ""; },
+      appendChild(){}, remove(){},
+      classList: { toggle(){}, add(){}, remove(){}, contains(){ return false; } },
+      addEventListener(ev, fn){ listeners[ev] = fn; },
+      querySelector(){ return makeEl("child"); }, querySelectorAll(){ return []; },
+      getBoundingClientRect(){ return { width: 640, height: 320, left: 0, top: 0 }; }
+    }, initProps);
+    elements.set(id, el);
+    return el;
+  }
+  for (const [id, defVal] of [["sl-F","3.0"],["sl-alpha","1.25"],["sl-rho0","0.20"],["sl-phi","0.30"],["sl-r","0.00"],["sl-piy","0.25"],["sl-delta","0.50"],["sl-nref","100"]]) {
+    rangeSliders.push(makeEl(id, { min: "0.01", max: "250", step: "any", value: defVal }));
+  }
+  const ctx = {
+    console, HTMLElement: function(){}, Math, Number, String, Boolean, Array, Object, JSON,
+    RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+    window: { addEventListener(){}, innerWidth: 1440 },
+    document: {
+      createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+      getElementById: (id) => elements.get(id) || makeEl(id),
+      querySelector: (s) => makeEl(s),
+      querySelectorAll: (sel) => (String(sel).includes("range") ? rangeSliders : []),
+      addEventListener(){}
+    }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(script, ctx);
+  const initDvi = elements.get("tbody-table-dvi").innerHTML;
+  if (newAlpha !== null) {
+    const slA = elements.get("sl-alpha");
+    slA.value = String(newAlpha);
+    if (slA._listeners.input) slA._listeners.input();
+    else ctx.renderAll();
+  }
+  const afterDvi = elements.get("tbody-table-dvi").innerHTML;
+  return { initDvi, afterDvi };
+}
+const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+const pBase = runProbe(payload.baseHtml, 1.50);
+const pDy20 = runProbe(payload.dy20Html, null);
+process.stdout.write(JSON.stringify({
+  initDvi: pBase.initDvi,
+  alpha15Dvi: pBase.afterDvi,
+  dy20Dvi: pDy20.initDvi
+}));
+"""
+            pr16 = subprocess.run(
+                [node_bin, "-e", js_r16],
+                input=json.dumps({"baseHtml": sim_html, "dy20Html": sim_dy20_html}),
+                cwd=BASE_DIR,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(pr16.returncode, 0, f"Node Round-16 probe failed: {pr16.stderr}")
+            r16 = json.loads(pr16.stdout)
+            self.assertIn("$1,099m", r16["initDvi"])
+            self.assertIn("-1.29", r16["initDvi"])
+            self.assertNotIn("1.27", r16["initDvi"])
+            self.assertIn("1.5 [1.1, 1.56]", r16["alpha15Dvi"])
+            self.assertIn("$737m", r16["alpha15Dvi"])
+            self.assertNotIn("$1,099m [", r16["alpha15Dvi"])
+            self.assertIn("N/A", r16["dy20Dvi"])
 
 
 if __name__ == "__main__":

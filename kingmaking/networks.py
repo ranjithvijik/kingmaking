@@ -836,6 +836,7 @@ def multi_seed_permutation_shapley_neff(
     ci_hi = mean_psi + hw_95
     alpha_sidak_per_node = 1.0 - (0.95 ** (1.0 / float(n)))
     t_crit_simul_95 = float(stats.t.ppf(1.0 - 0.5 * alpha_sidak_per_node, df=k_seeds - 1))
+    t_crit_bonf_95 = float(stats.t.ppf(1.0 - 0.025 / float(n), df=k_seeds - 1))
     hw_simul_95 = t_crit_simul_95 * se_psi
     simul_ci_lo = mean_psi - hw_simul_95
     simul_ci_hi = mean_psi + hw_simul_95
@@ -854,6 +855,7 @@ def multi_seed_permutation_shapley_neff(
         "total_permutations": int(k_seeds * actual_per_seed),
         "t_critical_95": t_crit,
         "t_critical_simultaneous_sidak_95": t_crit_simul_95,
+        "t_critical_simultaneous_bonferroni_95": t_crit_bonf_95,
         "mean_shapley": mean_psi.tolist(),
         "across_seed_se": se_psi.tolist(),
         "ci95_lo": ci_lo.tolist(),
@@ -863,6 +865,11 @@ def multi_seed_permutation_shapley_neff(
         "max_rel_se_pct": float(np.max(rel_se_pct)),
         "max_rel_ci95_half_width_pct": float(np.max(rel_hw_pct)),
         "max_rel_simultaneous_ci95_half_width_pct": float(np.max(rel_hw_simul_pct)),
+        "simultaneous_interval_qualification": (
+            "Sidak simultaneous 95% intervals apply marginal Student-t critical values conditional on the "
+            "selected permutation budget; allocator coordinates share the same sampled permutations and satisfy "
+            "the deterministic efficiency constraint sum_i psi_i = n_eff(R), inducing cross-coordinate dependence."
+        ),
     }
 
 

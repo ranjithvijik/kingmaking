@@ -492,9 +492,8 @@ def run_all_extensions_and_topologies(cfg: KingmakingConfig) -> dict:
         gamma_synd=cfg.gamma_syndicate,
         n_pred_sims=20000,
         seed=cfg.seed,
+        active_cfg=cfg,
     )
-    # Re-evaluate parameter substantiation using the full active KingmakingConfig (including pi_y, pi_p, r_risk, D2-D4 flags)
-    indep_diag["economic_calibration_substantiation"] = substantiate_economic_calibration_parameters(cfg=cfg)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     deals_annotated.to_csv(os.path.join(OUTPUT_DIR, "table_D_frontier_deals_annotated.csv"), index=False)

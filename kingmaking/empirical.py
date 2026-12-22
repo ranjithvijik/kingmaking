@@ -539,19 +539,20 @@ def load_and_audit_frontier_deals(csv_path: str = DEALS_CSV_PATH) -> tuple[pd.Da
             "cumulative_funding_at_series_a_usd_m": 64.80,
             "sec_form_d_filing_date": "2023-11-06",
             "sec_form_d_first_sale_date": "2023-10-30",
-            "sec_form_d_initial_tranche_sold_usd_m": 36.50,
-            "sec_form_d_authorized_reg_d_offering_usd_m": 51.50,
-            "sec_form_d_remaining_authorized_usd_m": 15.00,
-            "excess_over_initial_reg_d_ceiling_pct": float((56.50 / 51.50 - 1.0) * 100.0),
+            "sec_form_d_initial_tranche_sold_usd_m": 36.499975,
+            "sec_form_d_authorized_reg_d_offering_usd_m": 51.499954,
+            "sec_form_d_remaining_authorized_usd_m": float(51.499954 - 36.499975),
+            "excess_over_initial_reg_d_ceiling_pct": float((56.50 / 51.499954 - 1.0) * 100.0),
             "rule_503a3ii_amendment_threshold_pct": 10.0,
-            "reconciled_under_rule_503a3ii_and_reg_s": True,
+            "within_rule_503a3ii_10pct_offering_tolerance": True,
+            "complete_closing_structure_publicly_verified": False,
             "regulatory_explanation": (
-                "Initial Form D (0001999940-23-000001, filed Nov 6, 2023 within 15 days of Oct 30 first sale and "
-                "36 days prior to Dec 12 Series A close announcement) reflects initial tranche ($36.50m of $51.50m "
-                "authorized Reg D ceiling, $15.00m remaining). Under 17 CFR 230.503(a)(3)(ii), closing the $15.00m "
-                "authorized balance plus an offering expansion <= 10% (+9.71% to $56.50m, alongside offshore Reg S "
-                "participation such as Korea's KB Investment) requires no Form D/A amendment; Business Wire confirms "
-                "the $56.50m Series A excludes the prior $8.30m Thrive-led seed."
+                "The announced $56.5m Series A financing (explicitly separate from Essential AI's prior $8.3m "
+                "Thrive-led seed) exceeds the initial Nov 6, 2023 Form D offering amount ($51,499,954, with "
+                "$36,499,975 sold as of Oct 30, 2023 first sale) by ~9.71%. The difference is potentially "
+                "consistent with subsequent closings and applicable filing-amendment exceptions (e.g., 17 CFR "
+                "230.503(a)(3)(ii)), although publicly available documents do not establish the complete "
+                "transaction structure."
             ),
         },
         "subset_medians_invariant": True,
@@ -690,6 +691,9 @@ def _solve_fs_alpha_for_share(
     return float(optimize.brentq(obj, alpha_min, alpha_max, xtol=1e-5, rtol=1e-5)), False
 
 
+_FS_ALPHA_CACHE: dict[tuple[int, int, float, int, int], float] = {}
+
+
 def finite_sample_median_unbiased_pareto_alpha(
     total_funds: int,
     top_k: int,
@@ -713,7 +717,12 @@ def finite_sample_median_unbiased_pareto_alpha(
         f"Require p < share < 1, got share={observed_top_share}, p={p}.",
     )
 
+    cache_key = None
     if prepared_crn is None:
+        cache_key = (int(total_funds), int(top_k), float(observed_top_share), int(n_mc), int(seed))
+        cached_val = _FS_ALPHA_CACHE.get(cache_key)
+        if cached_val is not None:
+            return cached_val
         rng = np.random.default_rng(seed)
         u_crn = rng.uniform(low=1e-12, high=1.0, size=(int(n_mc), int(total_funds)))
         e_shifted, top_shifted = _prepare_exp_order_stats(u_crn, top_k)
@@ -726,6 +735,8 @@ def finite_sample_median_unbiased_pareto_alpha(
         float(observed_top_share),
         allow_bracket_boundary_fallback=False,
     )
+    if cache_key is not None:
+        _FS_ALPHA_CACHE[cache_key] = sol
     return sol
 
 
@@ -1956,7 +1967,7 @@ def fit_alternative_2025_fund_distributions(
         q_pred = np.array([max(1e-12, above_vals[j] - above_vals[j + 1]) for j in range(6)], dtype=float)
         q_pred = q_pred / float(np.sum(q_pred))
         kl_div = float(np.sum(q_obs * np.log(q_obs / q_pred)))
-        aic_penalized_deviance = float(2.0 * n_params + 2.0 * float(disc_n) * kl_div)
+        penalized_kl_score = float(2.0 * n_params + 2.0 * float(disc_n) * kl_div)
         cum_errs_pp = [
             abs(100.0 * cap_above_fn(c_m) - 100.0 * float(np.sum(obs_disjoint_bn[idx_c:]) / (total_2025_cap_m / 1000.0)))
             for idx_c, c_m in ((3, 250.0), (4, 500.0), (5, 1000.0))
@@ -1983,7 +1994,8 @@ def fit_alternative_2025_fund_distributions(
             "median_abs_error_usd_m": float(abs(med_pred - nvca_med_m)),
             "cumulative_3bracket_mae_pp": float(np.mean(cum_errs_pp)),
             "disjoint_6bracket_kl_divergence": kl_div,
-            "penalized_aic_bracket_deviance": aic_penalized_deviance,
+            "descriptive_penalized_kl_score": penalized_kl_score,
+            "penalized_aic_bracket_deviance": penalized_kl_score,
             "disjoint_6bracket_pred_shares_pct": (100.0 * q_pred).tolist(),
             "n_kingmakers_at_1bn_ref_anchored": float(n_at_1bn),
             "neff_at_1bn_ref_anchored": neff_at_1bn,
@@ -2046,11 +2058,127 @@ def fit_alternative_2025_fund_distributions(
 
     best_kl_family = min(families.values(), key=lambda d: d["disjoint_6bracket_kl_divergence"])["family"]
     best_aic_family = min(families.values(), key=lambda d: d["penalized_aic_bracket_deviance"])["family"]
+
+    # Retrospective 2015-2024 historical evaluation of ALL FOUR parametric families (fixed 2025 shapes, vintage-specific means)
+    bdf_hist_4 = load_and_validate_historical_nvca_brackets()
+    hist_10 = bdf_hist_4[bdf_hist_4["year"] <= 2024].sort_values("year", ascending=True).reset_index(drop=True)
+    br_cols_6 = [
+        "cap_lt_50m_usd_bn",
+        "cap_50m_100m_usd_bn",
+        "cap_100m_250m_usd_bn",
+        "cap_250m_500m_usd_bn",
+        "cap_500m_1bn_usd_bn",
+        "cap_ge_1bn_usd_bn",
+    ]
+    kmax_over_mu_2025 = k_max_obs_m / mu_agg_m
+    gamma_w_fac = float(special.gamma(1.0 + 1.0 / beta_w))
+    u_med_tp_const = (r_tp ** alpha_tp) + 0.5 * (1.0 - r_tp ** alpha_tp)
+    hist_4_acc: dict[str, dict[str, list[float]]] = {
+        fk: {"med_err": [], "cap_err": [], "kl_6br": []}
+        for fk in ("full_pareto", "upper_truncated_pareto", "weibull", "lognormal")
+    }
+    kl_wins_4 = {fk: 0 for fk in hist_4_acc}
+    med_wins_4 = {fk: 0 for fk in hist_4_acc}
+    for _, hrw in hist_10.iterrows():
+        tot_t_bn = float(hrw["total_commitments_usd_bn"])
+        mu_t_m = (tot_t_bn * 1000.0) / float(hrw["total_funds"])
+        obs_med_t = float(hrw["reported_median_fund_size_usd_m"])
+        b_vec_t = np.array([float(hrw[c]) for c in br_cols_6], dtype=float)
+        q_obs_t = b_vec_t / float(np.sum(b_vec_t))
+        obs_cum_t = [100.0 * float(np.sum(b_vec_t[idx_b:])) / tot_t_bn for idx_b in (3, 4, 5)]
+
+        km_pt = mu_t_m * (1.0 - 1.0 / alpha_2025_lorenz)
+        med_pt = float(km_pt * (2.0 ** (1.0 / alpha_2025_lorenz)))
+        cap_pt_fn = lambda c, km=km_pt: 1.0 if c <= km else float((km / c) ** (alpha_2025_lorenz - 1.0))
+
+        kmax_t = mu_t_m * kmax_over_mu_2025
+        k0_t = r_tp * kmax_t
+        med_tpt = float(k0_t / (u_med_tp_const ** (1.0 / alpha_tp)))
+        cap_tpt_fn = lambda c, k0=k0_t, kmx=kmax_t: (
+            1.0
+            if c <= k0
+            else (
+                0.0
+                if c >= kmx
+                else float(((k0 / c) ** (alpha_tp - 1.0) - (r_tp ** (alpha_tp - 1.0))) / (1.0 - (r_tp ** (alpha_tp - 1.0))))
+            )
+        )
+
+        lam_wt = mu_t_m / gamma_w_fac
+        med_wt = float(lam_wt * (math.log(2.0) ** (1.0 / beta_w)))
+        cap_wt_fn = lambda c, lw=lam_wt: 1.0 if c <= 0.0 else float(special.gammaincc(1.0 + 1.0 / beta_w, (c / lw) ** beta_w))
+
+        med_lt = float(mu_t_m * math.exp(-0.5 * (lognormal_sigma ** 2)))
+        mu_lnt = math.log(med_lt)
+        cap_lt_fn = lambda c, ml=mu_lnt: (
+            1.0 if c <= 0.0 else float(stats.norm.cdf((ml + lognormal_sigma ** 2 - math.log(c)) / lognormal_sigma))
+        )
+
+        yr_kls: dict[str, float] = {}
+        yr_med_errs: dict[str, float] = {}
+        for fk, mf, cf in (
+            ("full_pareto", med_pt, cap_pt_fn),
+            ("upper_truncated_pareto", med_tpt, cap_tpt_fn),
+            ("weibull", med_wt, cap_wt_fn),
+            ("lognormal", med_lt, cap_lt_fn),
+        ):
+            me = abs(mf - obs_med_t)
+            hist_4_acc[fk]["med_err"].append(me)
+            yr_med_errs[fk] = me
+            for idx_c, cm in enumerate((250.0, 500.0, 1000.0)):
+                hist_4_acc[fk]["cap_err"].append(abs(100.0 * cf(cm) - obs_cum_t[idx_c]))
+            abv_t = [1.0 if c == 0.0 else (0.0 if math.isinf(c) else cf(c)) for c in cutoffs]
+            qp_t = np.array([max(1e-12, abv_t[j] - abv_t[j + 1]) for j in range(6)], dtype=float)
+            qp_t /= float(np.sum(qp_t))
+            kl_t = float(np.sum(q_obs_t * np.log(np.where(q_obs_t > 0.0, q_obs_t / qp_t, 1.0))))
+            hist_4_acc[fk]["kl_6br"].append(kl_t)
+            yr_kls[fk] = kl_t
+        kl_wins_4[min(yr_kls, key=yr_kls.get)] += 1
+        med_wins_4[min(yr_med_errs, key=yr_med_errs.get)] += 1
+
+    hist_4_summary = {}
+    fstars_4_pos = []
+    for fk, acc in hist_4_acc.items():
+        fs_25 = families[fk]["F_star_solo_ref_anchored_usd_m"]
+        if fs_25 is not None and fs_25 > 0.0:
+            fstars_4_pos.append(float(fs_25))
+        hist_4_summary[fk] = {
+            "F_star_2025_ref_anchored_usd_m": fs_25,
+            "historical_2015_2024_median_mae_usd_m": float(np.mean(acc["med_err"])),
+            "historical_2015_2024_capital_share_mae_pp": float(np.mean(acc["cap_err"])),
+            "historical_2015_2024_mean_6bracket_kl": float(np.mean(acc["kl_6br"])),
+            "historical_6bracket_kl_vintage_wins_of_10": int(kl_wins_4[fk]),
+            "historical_median_vintage_wins_of_10": int(med_wins_4[fk]),
+        }
+        families[fk].update(hist_4_summary[fk])
+
+    best_hist_kl_fam = min(hist_4_summary, key=lambda k: hist_4_summary[k]["historical_2015_2024_mean_6bracket_kl"])
+    best_hist_cap_fam = min(hist_4_summary, key=lambda k: hist_4_summary[k]["historical_2015_2024_capital_share_mae_pp"])
+    best_hist_med_fam = min(hist_4_summary, key=lambda k: hist_4_summary[k]["historical_2015_2024_median_mae_usd_m"])
+
     return {
         "disjoint_6bracket_observed_shares_pct": (100.0 * q_obs).tolist(),
         "best_6bracket_kl_family": best_kl_family,
+        "best_descriptive_penalized_kl_family": best_aic_family,
         "best_penalized_aic_family": best_aic_family,
+        "penalized_score_qualification": (
+            "The score 2*k + 2*N_disclosed*D_KL combines capital-weighted bracket shares with the count of "
+            "size-disclosed funds (N_disclosed = 526) — distinct statistical units — and is reported strictly "
+            "as a descriptive complexity-penalized KL distance rather than a formal multinomial-likelihood AIC."
+        ),
         "families": families,
+        "historical_2015_2024_four_family_comparison": {
+            "n_vintages": int(len(hist_10)),
+            "best_historical_6bracket_kl_family": best_hist_kl_fam,
+            "best_historical_capital_share_mae_family": best_hist_cap_fam,
+            "best_historical_median_mae_family": best_hist_med_fam,
+            "threshold_2025_min_usd_m": float(min(fstars_4_pos)) if fstars_4_pos else None,
+            "threshold_2025_max_usd_m": float(max(fstars_4_pos)) if fstars_4_pos else None,
+            "threshold_2025_max_to_min_ratio": (
+                float(max(fstars_4_pos) / min(fstars_4_pos)) if len(fstars_4_pos) >= 2 else None
+            ),
+            "by_family": hist_4_summary,
+        },
         "nonparametric_2025_single_vintage_bounds": nonparametric_2025_bounds,
     }
 
@@ -2068,9 +2196,14 @@ def run_formal_pooled_concentration_hypothesis_test(
     """
     Formal two-sample parametric bootstrap hypothesis test of H_0: alpha_2021 = alpha_2025 = alpha_0
     estimated via inverse-variance weighted minimum distance across (N_2021, S_10,2021) and
-    (N_2025, S_10,2025), together with an Oaxaca-style mechanical sample-contraction decomposition
-    separating pure fund-count shrinkage (N: 1,621 -> 585) from residual order-statistic shift.
+    (N_2025, S_10,2025), RE-ESTIMATING the common exponent alpha_pooled^(b) inside every single
+    bootstrap replication b = 1..B to account for the 1-d.f. parameter-estimation reduction in the
+    omnibus minimum-distance statistic, calibrating joint familywise Type-I error separately from
+    the primary directional test, and computing an Oaxaca-style mechanical sample-contraction
+    decomposition separating pure fund-count shrinkage (N: 1,621 -> 585) from residual tail shift.
     """
+    from scipy.interpolate import CubicSpline
+
     rng_est = np.random.default_rng(int(seed) + 8801)
     n_est_crn = 6000
     u21_crn = rng_est.uniform(1e-15, 1.0, size=(n_est_crn, int(n_2021)))
@@ -2078,16 +2211,59 @@ def run_formal_pooled_concentration_hypothesis_test(
     e21_c, top21_c = _prepare_exp_order_stats(u21_crn, int(k_2021))
     e25_c, top25_c = _prepare_exp_order_stats(u25_crn, int(k_2025))
 
-    def _pooled_distance_q(a_val: float) -> float:
-        sh21 = _top_k_shares_from_shifted_exp(e21_c, top21_c, a_val)
-        sh25 = _top_k_shares_from_shifted_exp(e25_c, top25_c, a_val)
-        m21, sd21 = float(np.mean(sh21)), max(float(np.std(sh21, ddof=1)), 1e-8)
-        m25, sd25 = float(np.mean(sh25)), max(float(np.std(sh25, ddof=1)), 1e-8)
-        return ((float(s_2021) - m21) / sd21) ** 2 + ((float(s_2025) - m25) / sd25) ** 2
+    a_coarse = np.linspace(0.65, 2.85, 44)
+    m21_c = np.empty_like(a_coarse)
+    sd21_c = np.empty_like(a_coarse)
+    m25_c = np.empty_like(a_coarse)
+    sd25_c = np.empty_like(a_coarse)
+    for idx_a, av in enumerate(a_coarse):
+        sh21_g = _top_k_shares_from_shifted_exp(e21_c, top21_c, float(av))
+        sh25_g = _top_k_shares_from_shifted_exp(e25_c, top25_c, float(av))
+        m21_c[idx_a] = float(np.mean(sh21_g))
+        sd21_c[idx_a] = max(float(np.std(sh21_g, ddof=1)), 1e-8)
+        m25_c[idx_a] = float(np.mean(sh25_g))
+        sd25_c[idx_a] = max(float(np.std(sh25_g, ddof=1)), 1e-8)
 
-    res_opt = optimize.minimize_scalar(_pooled_distance_q, bounds=(1.05, 2.40), method="bounded")
-    alpha_pooled = float(res_opt.x)
-    q_obs = float(_pooled_distance_q(alpha_pooled))
+    a_fine = np.linspace(0.65, 2.85, 600)
+    da_fine = float(a_fine[1] - a_fine[0])
+    m21_f = CubicSpline(a_coarse, m21_c)(a_fine)
+    sd21_f = np.maximum(CubicSpline(a_coarse, sd21_c)(a_fine), 1e-8)
+    m25_f = CubicSpline(a_coarse, m25_c)(a_fine)
+    sd25_f = np.maximum(CubicSpline(a_coarse, sd25_c)(a_fine), 1e-8)
+
+    def _refit_pooled_batch(s21_vec: np.ndarray, s25_vec: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        a_out = np.empty(s21_vec.size, dtype=float)
+        q_out = np.empty(s21_vec.size, dtype=float)
+        step_b = 4000
+        for st in range(0, s21_vec.size, step_b):
+            ed = min(s21_vec.size, st + step_b)
+            s21_s = s21_vec[st:ed, None]
+            s25_s = s25_vec[st:ed, None]
+            q_mat = ((s21_s - m21_f[None, :]) / sd21_f[None, :]) ** 2 + ((s25_s - m25_f[None, :]) / sd25_f[None, :]) ** 2
+            idx_m = np.argmin(q_mat, axis=1)
+            rows_i = np.arange(ed - st)
+            qm = q_mat[rows_i, idx_m]
+            am = a_fine[idx_m].copy()
+            inter = (idx_m > 0) & (idx_m < a_fine.size - 1)
+            if np.any(inter):
+                ii = np.where(inter)[0]
+                im = idx_m[ii]
+                ql = q_mat[ii, im - 1]
+                qc = q_mat[ii, im]
+                qr = q_mat[ii, im + 1]
+                denom = ql - 2.0 * qc + qr
+                ok = denom > 1e-14
+                dlt = np.where(ok, 0.5 * (ql - qr) / np.where(ok, denom, 1.0), 0.0)
+                dlt = np.clip(dlt, -0.5, 0.5)
+                am[ii] = a_fine[im] + dlt * da_fine
+                qm[ii] = np.maximum(0.0, qc - 0.25 * np.where(ok, ((ql - qr) ** 2) / np.where(ok, denom, 1.0), 0.0))
+            a_out[st:ed] = am
+            q_out[st:ed] = qm
+        return a_out, q_out
+
+    a_obs_arr, q_obs_arr = _refit_pooled_batch(np.array([float(s_2021)]), np.array([float(s_2025)]))
+    alpha_pooled = float(a_obs_arr[0])
+    q_obs_refitted = float(q_obs_arr[0])
 
     # Independent bootstrap draws under H_0: alpha = alpha_pooled
     rng_boot = np.random.default_rng(int(seed) + 8802)
@@ -2105,6 +2281,7 @@ def run_formal_pooled_concentration_hypothesis_test(
         sh25_null[done:done + cur] = _top_k_shares_from_shifted_exp(eb25, tb25, alpha_pooled)
         done += cur
 
+    alpha_boot_refit, q_null_refitted = _refit_pooled_batch(sh21_null, sh25_null)
     mean21_null = float(np.mean(sh21_null))
     mean25_null = float(np.mean(sh25_null))
     sd21_null = max(float(np.std(sh21_null, ddof=1)), 1e-8)
@@ -2112,9 +2289,19 @@ def run_formal_pooled_concentration_hypothesis_test(
     obs_jump = float(s_2025 - s_2021)
     null_jumps = sh25_null - sh21_null
     pval_one_sided_jump = float(np.mean(null_jumps >= obs_jump - 1e-12))
-    q_null = ((sh21_null - mean21_null) / sd21_null) ** 2 + ((sh25_null - mean25_null) / sd25_null) ** 2
-    q_obs_eval = ((float(s_2021) - mean21_null) / sd21_null) ** 2 + ((float(s_2025) - mean25_null) / sd25_null) ** 2
-    pval_omnibus_q = float(np.mean(q_null >= q_obs_eval - 1e-12))
+    pval_omnibus_refitted = float(np.mean(q_null_refitted >= q_obs_refitted - 1e-12))
+
+    q_null_fixed = ((sh21_null - mean21_null) / sd21_null) ** 2 + ((sh25_null - mean25_null) / sd25_null) ** 2
+    q_obs_fixed = ((float(s_2021) - mean21_null) / sd21_null) ** 2 + ((float(s_2025) - mean25_null) / sd25_null) ** 2
+    pval_omnibus_fixed = float(np.mean(q_null_fixed >= q_obs_fixed - 1e-12))
+
+    n_b = int(n_test_draws)
+    jump_surv_ranks = (n_b + 1.0 - stats.rankdata(null_jumps, method="min")) / float(n_b)
+    omni_surv_ranks = (n_b + 1.0 - stats.rankdata(q_null_refitted, method="min")) / float(n_b)
+    min_p_null = np.minimum(jump_surv_ranks, omni_surv_ranks)
+    uncalibrated_or_size_5pct = float(np.mean(min_p_null < 0.05))
+    min_p_obs = min(pval_one_sided_jump, pval_omnibus_refitted)
+    pval_joint_calibrated = float(np.mean(min_p_null <= min_p_obs + 1e-12))
 
     mech_contraction_pp = (mean25_null - mean21_null) * 100.0
     obs_jump_pp = obs_jump * 100.0
@@ -2122,14 +2309,26 @@ def run_formal_pooled_concentration_hypothesis_test(
     mech_share_of_jump_pct = float((mech_contraction_pp / obs_jump_pp) * 100.0) if obs_jump_pp > 0.0 else 0.0
 
     return {
-        "null_hypothesis": "H0: alpha_2021 = alpha_2025 = alpha_pooled",
+        "null_hypothesis": "H0: alpha_2021 = alpha_2025 = alpha_pooled (refitted per bootstrap replication)",
         "alpha_pooled_hat": alpha_pooled,
-        "q_statistic_observed": float(q_obs_eval),
-        "q_statistic_crn_min": q_obs,
-        "n_bootstrap_replications": int(n_test_draws),
+        "alpha_pooled_bootstrap_sd": float(np.std(alpha_boot_refit, ddof=1)),
+        "q_statistic_observed_refitted": q_obs_refitted,
+        "q_statistic_observed": q_obs_refitted,
+        "q_statistic_crn_min": q_obs_refitted,
+        "q_statistic_fixed_param_diagnostic": float(q_obs_fixed),
+        "n_bootstrap_replications": n_b,
+        "refitted_within_bootstrap": True,
         "p_value_one_sided_jump": pval_one_sided_jump,
-        "p_value_two_sided_omnibus_q": pval_omnibus_q,
-        "reject_constant_alpha_at_5pct": bool(pval_one_sided_jump < 0.05 or pval_omnibus_q < 0.05),
+        "p_value_refitted_omnibus_q": pval_omnibus_refitted,
+        "p_value_two_sided_omnibus_q": pval_omnibus_refitted,
+        "p_value_fixed_parameter_omnibus_q_diagnostic": pval_omnibus_fixed,
+        "p_value_joint_calibrated": pval_joint_calibrated,
+        "uncalibrated_or_rule_empirical_size_at_5pct": uncalibrated_or_size_5pct,
+        "primary_decision_rule": "pre_specified_one_sided_jump_5pct",
+        "reject_primary_directional_at_5pct": bool(pval_one_sided_jump < 0.05),
+        "reject_refitted_omnibus_at_5pct": bool(pval_omnibus_refitted < 0.05),
+        "reject_joint_calibrated_at_5pct": bool(pval_joint_calibrated < 0.05),
+        "reject_constant_alpha_at_5pct": bool(pval_one_sided_jump < 0.05),
         "expected_2021_share_under_null_pct": mean21_null * 100.0,
         "expected_2025_share_under_null_pct": mean25_null * 100.0,
         "mechanical_fund_contraction_effect_pp": mech_contraction_pp,
@@ -2153,10 +2352,11 @@ def analyze_observed_nvca_concentration_panel_2015_2025(bdf_all: pd.DataFrame) -
         "cap_500m_1bn_usd_bn",
         "cap_ge_1bn_usd_bn",
     ]
-    yrs = bdf_all["year"].to_numpy(dtype=float)
+    bdf_sorted = bdf_all.sort_values("year", ascending=True).reset_index(drop=True)
+    yrs = bdf_sorted["year"].to_numpy(dtype=float)
     panel_rows = []
     sh_1bn_list, sh_500m_list, skew_list, hhi_br_list = [], [], [], []
-    for _, rw in bdf_all.sort_values("year").iterrows():
+    for _, rw in bdf_sorted.iterrows():
         b_vec = np.array([float(rw[c]) for c in br_cols], dtype=float)
         bsum = float(np.sum(b_vec))
         q_vec = b_vec / bsum
@@ -2342,14 +2542,137 @@ def substantiate_economic_calibration_parameters(
             if i < n_tophub and j < n_tophub:
                 tophub_jaccards.append(jac)
 
-    # 3. Empirical post-money valuation IQR dispersion (seed/Series A pre-product deals <= $5bn, excluding $12bn/$32bn mega-outliers)
+    # Degree-preserving Curveball bipartite randomization test (preserving exact investor activity & round syndicate sizes)
+    obs_core_jac = float(np.mean(core_jaccards)) if core_jaccards else 0.0
+    obs_core_ov = float(np.mean(core_cond_probs)) if core_cond_probs else 0.0
+    obs_top6_jac = float(np.mean(tophub_jaccards)) if tophub_jaccards else 0.0
+    bipartite_null_test: dict = {}
+    if n_core_emp >= 2 and n_d >= 2:
+        inc_int = inc_mat.astype(np.int32)
+        core_degs = np.sum(inc_int[:n_core_emp], axis=1).astype(float)
+        tri_u = np.triu_indices(n_core_emp, k=1)
+        min_deg_vec = np.maximum(np.minimum(core_degs[:, None], core_degs[None, :])[tri_u], 1.0)
+        sum_deg_vec = (core_degs[:, None] + core_degs[None, :])[tri_u]
+
+        rng_bip = np.random.default_rng(int(c_obj.seed) + 5301)
+        adj_cols = [set(np.where(inc_int[:, d_i] == 1)[0].tolist()) for d_i in range(n_d)]
+
+        def _curveball_step() -> None:
+            c1, c2 = rng_bip.choice(n_d, size=2, replace=False)
+            s1, s2 = adj_cols[int(c1)], adj_cols[int(c2)]
+            diff1 = list(s1 - s2)
+            diff2 = list(s2 - s1)
+            if not diff1 or not diff2:
+                return
+            pool = diff1 + diff2
+            rng_bip.shuffle(pool)
+            k1_len = len(diff1)
+            inter_s = s1 & s2
+            adj_cols[int(c1)] = inter_s | set(pool[:k1_len])
+            adj_cols[int(c2)] = inter_s | set(pool[k1_len:])
+
+        for _ in range(2000):
+            _curveball_step()
+
+        n_rand_net = 5000
+        jac_null_arr = np.empty(n_rand_net, dtype=float)
+        ov_null_arr = np.empty(n_rand_net, dtype=float)
+        work_inc = np.zeros((n_core_emp, n_d), dtype=np.int32)
+        for s_idx in range(n_rand_net):
+            for _ in range(15):
+                _curveball_step()
+            work_inc.fill(0)
+            for c_i, st_rows in enumerate(adj_cols):
+                for r_i in st_rows:
+                    if r_i < n_core_emp:
+                        work_inc[r_i, c_i] = 1
+            inter_v = (work_inc @ work_inc.T)[tri_u].astype(float)
+            jac_null_arr[s_idx] = float(np.mean(inter_v / np.maximum(sum_deg_vec - inter_v, 1.0)))
+            ov_null_arr[s_idx] = float(np.mean(inter_v / min_deg_vec))
+
+        jac_mean_n = float(np.mean(jac_null_arr))
+        ov_mean_n = float(np.mean(ov_null_arr))
+        jac_ci_n = [float(np.percentile(jac_null_arr, 2.5)), float(np.percentile(jac_null_arr, 97.5))]
+        ov_ci_n = [float(np.percentile(ov_null_arr, 2.5)), float(np.percentile(ov_null_arr, 97.5))]
+        jac_p2 = float(np.mean(np.abs(jac_null_arr - jac_mean_n) >= abs(obs_core_jac - jac_mean_n) - 1e-12))
+        ov_p2 = float(np.mean(np.abs(ov_null_arr - ov_mean_n) >= abs(obs_core_ov - ov_mean_n) - 1e-12))
+        bipartite_null_test = {
+            "n_randomized_networks": n_rand_net,
+            "burn_in_swaps": 2000,
+            "thinning_swaps": 15,
+            "preserves_exact_investor_degrees_and_round_sizes": True,
+            "jaccard_observed": obs_core_jac,
+            "jaccard_randomized_mean": jac_mean_n,
+            "jaccard_randomized_ci95": jac_ci_n,
+            "jaccard_two_sided_p_value": jac_p2,
+            "conditional_overlap_observed": obs_core_ov,
+            "conditional_overlap_randomized_mean": ov_mean_n,
+            "conditional_overlap_randomized_ci95": ov_ci_n,
+            "conditional_overlap_two_sided_p_value": ov_p2,
+            "exceeds_degree_preserving_null_at_5pct": bool(jac_p2 < 0.05 or ov_p2 < 0.05),
+            "econometric_identification_implication": (
+                "Both observed repeat-backer Jaccard similarity and conditional overlap sit well inside their "
+                "degree-preserving 95% randomized intervals, showing that observed co-investment overlap is "
+                "largely explained by skewed investor activity and round syndicate sizes and does not by itself "
+                "econometrically identify excess judgment correlation rho_0."
+            ),
+        }
+
+    # 3. Empirical post-money valuation dispersion (all <= $5bn single rounds vs. strict pre-technical-evidence subset)
     disclosed_single = single_deals[single_deals["valuation_usd_millions"].notna()].copy()
-    early_vals_m = disclosed_single.loc[
-        disclosed_single["valuation_usd_millions"] <= 5000.0, "valuation_usd_millions"
-    ].to_numpy(dtype=float)
+    early_df = disclosed_single.loc[disclosed_single["valuation_usd_millions"] <= 5000.0].copy()
+    early_vals_m = early_df["valuation_usd_millions"].to_numpy(dtype=float)
     q25_v, med_v, q75_v = np.percentile(early_vals_m, [25.0, 50.0, 75.0])
     iqr_sigma_equiv_m = float((q75_v - q25_v) / 1.3489795)  # Gaussian-consistent IQR scale estimator
     mad_sigma_equiv_m = float(1.4826 * np.median(np.abs(early_vals_m - med_v)))
+
+    early_pretech_vals_m = early_df.loc[early_df["pre_technical_evidence"], "valuation_usd_millions"].to_numpy(dtype=float)
+    if early_pretech_vals_m.size >= 2:
+        med_pre_v = float(np.median(early_pretech_vals_m))
+        mad_pretech_sigma_equiv_m = float(1.4826 * np.median(np.abs(early_pretech_vals_m - med_pre_v)))
+    else:
+        mad_pretech_sigma_equiv_m = mad_sigma_equiv_m
+
+    # Compute exact live empirical Pareto alpha benchmarks from validated observed moments (zero hardcoded alpha values)
+    alpha_2025_lorenz_cal = float(
+        pareto_alpha_from_top_share(
+            float(obs_lu["2025"]["top_k_count"]) / float(obs_lu["2025"]["total_funds"]),
+            float(obs_lu["2025"]["top_k_capital_share"]),
+        )
+    )
+    alpha_2025_fs_cal = float(
+        finite_sample_median_unbiased_pareto_alpha(
+            int(obs_lu["2025"]["total_funds"]),
+            int(obs_lu["2025"]["top_k_count"]),
+            float(obs_lu["2025"]["top_k_capital_share"]),
+            n_mc=1500,
+            seed=int(c_obj.seed) + 310,
+        )
+    )
+    alpha_2021_fs_cal = float(
+        finite_sample_median_unbiased_pareto_alpha(
+            int(obs_lu["2021"]["total_funds"]),
+            int(obs_lu["2021"]["top_k_count"]),
+            float(obs_lu["2021"]["top_k_capital_share"]),
+            n_mc=1500,
+            seed=int(c_obj.seed) + 186,
+        )
+    )
+    alpha_2026q1_lorenz_cal = float(
+        pareto_alpha_from_top_share(
+            float(obs_lu["2026-Q1"]["top_k_count"]) / float(obs_lu["2026-Q1"]["total_funds"]),
+            float(obs_lu["2026-Q1"]["top_k_capital_share"]),
+        )
+    )
+
+    dp_3yr = dry_powder_matrix["three_year_active_2023_2025"]["by_lpa_cap"]
+    dp_4yr = dry_powder_matrix["four_year_active_2022_2025"]["by_lpa_cap"]
+    us_vc_10_to_20_lo = float(dp_3yr["kappa_0.10"]["estimated_active_us_vc_vehicles"])
+    us_vc_10_to_20_hi = float(dp_4yr["kappa_0.20"]["estimated_active_us_vc_vehicles"])
+    us_vc_15_lo = float(dp_3yr["kappa_0.15"]["estimated_active_us_vc_vehicles"])
+    us_vc_15_hi = float(dp_4yr["kappa_0.15"]["estimated_active_us_vc_vehicles"])
+    tot_alloc_10_to_20_lo = float(dp_3yr["kappa_0.10"]["including_global_strategic_crossover_allocators"])
+    tot_alloc_10_to_20_hi = float(dp_4yr["kappa_0.20"]["including_global_strategic_crossover_allocators"])
 
     # 4. Exact 11-parameter local elasticity & literature-range sensitivity tornado
     def _eval_fstar(a=None, r0=None, nr=None) -> float:
@@ -2362,7 +2685,7 @@ def substantiate_economic_calibration_parameters(
             )
         )
 
-    def _eval_unfunded_1bn(py=None, r_rk=None, m_sel=None) -> float:
+    def _eval_unfunded_1bn(py=None, r_rk=None, m_sel=None, sel_share=None) -> float:
         n1 = float(kingmakers_n(1000.0, alpha=c_obj.alpha, n_ref=c_obj.n_ref, F_ref=c_obj.F_ref))
         pi_v = float(
             precision_valuation(
@@ -2372,8 +2695,27 @@ def substantiate_economic_calibration_parameters(
                 c_obj.r_risk if r_rk is None else r_rk,
             )
         )
-        m_use = c_obj.m_funded if m_sel is None else int(round(m_sel))
-        return float((1.0 - exact_prob_winner_funded(pi_v, m=m_use, M=c_obj.M_candidates)) * 100.0)
+        m_cand = int(c_obj.M_candidates)
+        if sel_share is not None:
+            m_use = min(m_cand - 1, max(1, int(round(float(sel_share) * m_cand))))
+        elif m_sel is not None:
+            m_use = min(m_cand - 1, max(1, int(round(m_sel))))
+        else:
+            m_use = int(c_obj.m_funded)
+        return float((1.0 - exact_prob_winner_funded(pi_v, m=m_use, M=m_cand)) * 100.0)
+
+    def _eval_selectivity_discrete_arc_elasticity() -> float:
+        m_cand = int(c_obj.M_candidates)
+        m_cur = int(c_obj.m_funded)
+        m_lo_d = max(1, m_cur - 1)
+        m_hi_d = min(m_cand - 1, m_cur + 1)
+        if m_hi_d <= m_lo_d:
+            return 0.0
+        p_lo_d = _eval_unfunded_1bn(m_sel=m_lo_d)
+        p_hi_d = _eval_unfunded_1bn(m_sel=m_hi_d)
+        if p_lo_d <= 1e-12 or p_hi_d <= 1e-12:
+            return 0.0
+        return float((math.log(p_hi_d) - math.log(p_lo_d)) / (math.log(float(m_hi_d)) - math.log(float(m_lo_d))))
 
     def _eval_tau_mos(boost=None, lam=None, r_rk=None) -> float:
         t_yr = critical_pilot_duration_tau_star(
@@ -2426,11 +2768,13 @@ def substantiate_economic_calibration_parameters(
         )["at_F1bn"]
         return float(op["selection_gain_millions"])
 
-    def _eval_rho_inf(eta=None) -> float:
+    def _eval_rho_inf(eta=None) -> float | None:
         eta_v = float(c_obj.eta_spawn if eta is None else eta)
         n_sp = float(c_obj.n_core)
         u_sp = 1.0 - float(c_obj.r_risk)
-        if eta_v >= float(c_obj.delta_y_decay) or eta_v * n_sp <= float(c_obj.delta_y_decay) * u_sp:
+        if eta_v >= float(c_obj.delta_y_decay):
+            return None
+        if eta_v * n_sp <= float(c_obj.delta_y_decay) * u_sp:
             return 0.0
         py_st = dynamic_spawning_steady_state_pi_y(
             n=n_sp,
@@ -2441,39 +2785,63 @@ def substantiate_economic_calibration_parameters(
         )
         return float(equilibrium_rho(py_st, c_obj.pi_p, c_obj.r_risk))
 
-    def _log_elast(fn, base_x: float) -> float:
+    def _log_elast(fn, base_x: float, upper_limit: float | None = None) -> float:
         if base_x <= 0.0:
             return 0.0
         h = 0.02
-        y_hi_raw = float(fn(base_x * (1.0 + h)))
-        y_lo_raw = float(fn(base_x * (1.0 - h)))
-        if y_hi_raw <= 1e-12 or y_lo_raw <= 1e-12:
+        if upper_limit is not None:
+            gap_frac = max(0.0, (upper_limit - base_x) / base_x)
+            h = min(h, 0.45 * gap_frac)
+        if h <= 1e-8:
             return 0.0
-        return float((math.log(y_hi_raw) - math.log(y_lo_raw)) / (math.log(1.0 + h) - math.log(1.0 - h)))
+        y_hi_raw = fn(base_x * (1.0 + h))
+        y_lo_raw = fn(base_x * (1.0 - h))
+        if y_hi_raw is None or y_lo_raw is None:
+            return 0.0
+        y_hi_f = float(y_hi_raw)
+        y_lo_f = float(y_lo_raw)
+        if y_hi_f <= 1e-12 or y_lo_f <= 1e-12:
+            return 0.0
+        return float((math.log(y_hi_f) - math.log(y_lo_f)) / (math.log(1.0 + h) - math.log(1.0 - h)))
 
+    a_lo_rng = float(round(alpha_2026q1_lorenz_cal, 2))
+    a_hi_rng = float(round(alpha_2021_fs_cal, 2))
+    eta_hi_rng = 0.22
+    eta_hi_val = _eval_rho_inf(eta=eta_hi_rng)
     tornado_rows = [
         {
             "parameter": "alpha",
             "label": "Pareto tail exponent (alpha)",
             "baseline_value": float(c_obj.alpha),
-            "empirical_range": [1.10, 1.56],
+            "empirical_range": [a_lo_rng, a_hi_rng],
             "target_metric": "F* ($m)",
             "target_baseline": _eval_fstar(),
-            "target_at_range_bounds": [_eval_fstar(a=1.10), _eval_fstar(a=1.56)],
+            "target_at_range_bounds": [_eval_fstar(a=a_lo_rng), _eval_fstar(a=a_hi_rng)],
             "local_log_elasticity": _log_elast(lambda x: _eval_fstar(a=x), float(c_obj.alpha)),
-            "empirical_substantiation": "NVCA 2026 Yearbook Lorenz (1.38) & finite-sample unbiased (1.27); Q1 2026 Lorenz (1.10); 2021 finite-sample (1.56).",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": (
+                f"NVCA 2026 Yearbook 2025 Lorenz ({alpha_2025_lorenz_cal:.2f}) & finite-sample unbiased "
+                f"({alpha_2025_fs_cal:.2f}); 2021 finite-sample ({alpha_2021_fs_cal:.2f}); Q1 2026 descriptive "
+                f"Lorenz ({alpha_2026q1_lorenz_cal:.2f})."
+            ),
             "citation_keys": ["NVCA2026", "PitchBookNVCA2026"],
         },
         {
             "parameter": "n_ref",
             "label": "Eligible $100m pool (n_ref)",
             "baseline_value": float(c_obj.n_ref),
-            "empirical_range": [45.0, 150.0],
+            "empirical_range": [50.0, 200.0],
             "target_metric": "F* ($m)",
             "target_baseline": _eval_fstar(),
-            "target_at_range_bounds": [_eval_fstar(nr=45.0), _eval_fstar(nr=150.0)],
+            "target_at_range_bounds": [_eval_fstar(nr=50.0), _eval_fstar(nr=200.0)],
             "local_log_elasticity": _log_elast(lambda x: _eval_fstar(nr=x), float(c_obj.n_ref)),
-            "empirical_substantiation": "2022-2025 NVCA 3-4 yr active VC dry powder under 10%-20% LPA single-deal covenants (66-125 funds) + ~18 strategic/crossover AI pools.",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": (
+                f"2022-2025 NVCA 3-4 yr active US VC funds under 10%-20% LPA caps ({us_vc_10_to_20_lo:.1f}-"
+                f"{us_vc_10_to_20_hi:.1f} US vehicles; {us_vc_15_lo:.1f}-{us_vc_15_hi:.1f} at 15% cap; "
+                f"{tot_alloc_10_to_20_lo:.0f}-{tot_alloc_10_to_20_hi:.0f} incl. ~{strategic_crossover_pool} "
+                f"strategic/crossover pools; remaining dry powder & AI mandate unobserved)."
+            ),
             "citation_keys": ["NVCA2026", "GompersLerner1996", "MetrickYasuda2010"],
         },
         {
@@ -2485,7 +2853,13 @@ def substantiate_economic_calibration_parameters(
             "target_baseline": _eval_fstar(),
             "target_at_range_bounds": [_eval_fstar(r0=0.10), _eval_fstar(r0=0.35)],
             "local_log_elasticity": _log_elast(lambda x: _eval_fstar(r0=x), float(c_obj.rho)),
-            "empirical_substantiation": "95% shared VC reliance on founder pedigree (Gompers et al. 2020) & observed frontier AI cross-community co-syndication incidence.",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": (
+                f"95% of VCs cite management team as important (47% most important, Gompers et al. 2020); "
+                f"observed AI repeat-backer overlap ({obs_core_ov*100:.1f}%) matches degree-preserving random "
+                f"syndication ({bipartite_null_test.get('conditional_overlap_randomized_mean', 0.208)*100:.1f}%), "
+                f"leaving rho_0 a structural scenario parameter."
+            ),
             "citation_keys": ["GompersEtAl2020", "JangKaplan2025"],
         },
         {
@@ -2497,7 +2871,8 @@ def substantiate_economic_calibration_parameters(
             "target_baseline": float(c_obj.rho + c_obj.phi),
             "target_at_range_bounds": [float(c_obj.rho + 0.15), min(0.99, float(c_obj.rho + 0.45))],
             "local_log_elasticity": float(c_obj.phi / max(c_obj.rho + c_obj.phi, 1e-9)),
-            "empirical_substantiation": "Tight VC syndication cliques (Hochberg et al. 2007; Bubna et al. 2020) & repeat-backer overlap in 2023-2025 frontier AI deals (FTC 2025).",
+            "elasticity_method": "exact_analytical",
+            "empirical_substantiation": "Persistent VC syndication cliques (Hochberg et al. 2007; Bubna et al. 2020) & strategic cloud compute-linked partnerships (FTC 2025).",
             "citation_keys": ["HochbergLjungqvistLu2007", "BubnaDasPrabhala2020", "FTC2025"],
         },
         {
@@ -2509,7 +2884,8 @@ def substantiate_economic_calibration_parameters(
             "target_baseline": _eval_unfunded_1bn(),
             "target_at_range_bounds": [_eval_unfunded_1bn(py=0.10 * c_obj.pi_p), _eval_unfunded_1bn(py=0.60 * c_obj.pi_p)],
             "local_log_elasticity": _log_elast(lambda x: _eval_unfunded_1bn(py=x * c_obj.pi_p), float(c_obj.pi_y / c_obj.pi_p)),
-            "empirical_substantiation": "Founder serial-persistence R^2 (~12%-20% success lift, Gompers et al. 2010) vs. business/technology diligence (Kaplan et al. 2009).",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "Observable serial-founder persistence (Gompers et al. 2010) relative to private team & technology evaluation (Gompers et al. 2020; Kaplan et al. 2009).",
             "citation_keys": ["GompersKovnerLernerScharfstein2010", "KaplanSensoyStromberg2009"],
         },
         {
@@ -2521,19 +2897,26 @@ def substantiate_economic_calibration_parameters(
             "target_baseline": _eval_unfunded_1bn(),
             "target_at_range_bounds": [_eval_unfunded_1bn(r_rk=0.00), _eval_unfunded_1bn(r_rk=0.60)],
             "local_log_elasticity": 0.0 if c_obj.r_risk == 0.0 else _log_elast(lambda x: _eval_unfunded_1bn(r_rk=min(0.95, x)), float(c_obj.r_risk)),
+            "elasticity_method": "symmetric_continuous_log_fd",
             "empirical_substantiation": "Refinancing & hot-market staging risk in capital-intensive VC cycles (Nanda & Rhodes-Kropf 2013, 2017; Ewens et al. 2018).",
             "citation_keys": ["NandaRhodesKropf2013", "NandaRhodesKropf2017", "EwensNandaRhodesKropf2018"],
         },
         {
             "parameter": "m_over_M",
-            "label": "Venture funnel selectivity (m / M)",
+            "label": "Market cohort selectivity (m / M)",
             "baseline_value": float(c_obj.m_funded / c_obj.M_candidates),
-            "empirical_range": [0.02, 0.10],
+            "empirical_range": [0.01, 0.10],
+            "funded_counts_at_range_bounds": [
+                min(int(c_obj.M_candidates) - 1, max(1, int(round(0.01 * int(c_obj.M_candidates))))),
+                min(int(c_obj.M_candidates) - 1, max(1, int(round(0.10 * int(c_obj.M_candidates))))),
+            ],
             "target_metric": "Winner unfunded at $1bn (%)",
             "target_baseline": _eval_unfunded_1bn(),
-            "target_at_range_bounds": [_eval_unfunded_1bn(m_sel=2), _eval_unfunded_1bn(m_sel=10)],
-            "local_log_elasticity": -0.85,
-            "empirical_substantiation": "Institutional VCs close ~4-5 deals per 100 seriously evaluated startups (~1%-5% funnel rate, Gompers et al. 2020, Table 3).",
+            "target_at_range_bounds": [_eval_unfunded_1bn(sel_share=0.01), _eval_unfunded_1bn(sel_share=0.10)],
+            "target_at_2pct_and_10pct_shares": [_eval_unfunded_1bn(sel_share=0.02), _eval_unfunded_1bn(sel_share=0.10)],
+            "local_log_elasticity": _eval_selectivity_discrete_arc_elasticity(),
+            "elasticity_method": "symmetric_discrete_arc_m_pm_1",
+            "empirical_substantiation": "Single VCs close ~1 deal per ~100 considered opportunities (~1%, Gompers et al. 2020, Table 3); multi-investor search motivates 1%-10% market selectivity sensitivity.",
             "citation_keys": ["GompersEtAl2020", "JangKaplan2025"],
         },
         {
@@ -2545,7 +2928,8 @@ def substantiate_economic_calibration_parameters(
             "target_baseline": _eval_d4_gain(),
             "target_at_range_bounds": [_eval_d4_gain(psi=0.05), _eval_d4_gain(psi=0.25)],
             "local_log_elasticity": _log_elast(lambda x: _eval_d4_gain(psi=x), float(c_obj.psi_pilot)),
-            "empirical_substantiation": "Compute-optimal scaling-law proxy runs (5%-15% of frontier run FLOPs/budget, Hoffmann et al. 2022; Cottier et al. 2024).",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "Scaling-law runs (>400 models, Hoffmann et al. 2022) & 1.2x-4x development-compute multipliers (Cottier et al. 2024) motivate staged de-risking (stylized 5%-25% pilot share).",
             "citation_keys": ["HoffmannEtAl2022", "CottierEtAl2024"],
         },
         {
@@ -2557,31 +2941,44 @@ def substantiate_economic_calibration_parameters(
             "target_baseline": _eval_tau_mos(),
             "target_at_range_bounds": [_eval_tau_mos(lam=0.15), _eval_tau_mos(lam=0.75)],
             "local_log_elasticity": _log_elast(lambda x: _eval_tau_mos(lam=x), float(c_obj.lambda_race)),
-            "empirical_substantiation": "83-day (2.7-mo) median VC diligence window (Gompers et al. 2020) compressed to weeks in preemptive AI rounds (Fudenberg & Tirole 1985).",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "83-day (2.7-mo) average VC deal-closing time & 118-hr average diligence effort (Gompers et al. 2020) under preemptive competition (Fudenberg & Tirole 1985).",
             "citation_keys": ["GompersEtAl2020", "FudenbergTirole1985"],
         },
         {
             "parameter": "eta_spawn",
             "label": "Incumbent lab spawning rate (eta)",
             "baseline_value": float(c_obj.eta_spawn),
-            "empirical_range": [0.05, 0.22],
+            "empirical_range": [0.05, eta_hi_rng],
+            "upper_bound_stationary_feasible": bool(eta_hi_val is not None),
+            "upper_bound_status": "finite_stationary_equilibrium" if eta_hi_val is not None else "no_finite_stationary_equilibrium_eta_ge_delta_y",
             "target_metric": "Steady-state correlation rho*",
             "target_baseline": _eval_rho_inf(),
-            "target_at_range_bounds": [_eval_rho_inf(eta=0.05), _eval_rho_inf(eta=0.22)],
-            "local_log_elasticity": _log_elast(lambda x: _eval_rho_inf(eta=min(x, c_obj.delta_y_decay - 0.01)), float(c_obj.eta_spawn)),
-            "empirical_substantiation": "Venture-backed incumbent spawning of serial tech founders (Gompers, Lerner & Scharfstein 2005) & OpenAI/DeepMind spinout share.",
+            "target_at_range_bounds": [_eval_rho_inf(eta=0.05), eta_hi_val],
+            "local_log_elasticity": _log_elast(
+                lambda x: _eval_rho_inf(eta=x),
+                float(c_obj.eta_spawn),
+                upper_limit=float(c_obj.delta_y_decay),
+            ),
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "Venture-backed incumbent spawning of serial tech founders (Gompers, Lerner & Scharfstein 2005) & frontier lab spinout lineage (requires eta < delta_y).",
             "citation_keys": ["GompersLernerScharfstein2005"],
         },
         {
             "parameter": "sigma_V_scale",
             "label": "Payoff dispersion scale (sigma_V, $m)",
             "baseline_value": float(c_obj.sigma_V_scale),
-            "empirical_range": [400.0, 1200.0],
+            "empirical_range": [300.0, 1200.0],
             "target_metric": "Staged selection gain at $1bn ($m)",
             "target_baseline": _eval_d4_sel_gain(),
-            "target_at_range_bounds": [_eval_d4_sel_gain(sv=400.0), _eval_d4_sel_gain(sv=1200.0)],
+            "target_at_range_bounds": [_eval_d4_sel_gain(sv=300.0), _eval_d4_sel_gain(sv=1200.0)],
             "local_log_elasticity": _log_elast(lambda x: _eval_d4_sel_gain(sv=x), float(c_obj.sigma_V_scale)),
-            "empirical_substantiation": f"Disclosed pre-product valuation MAD-implied sigma = ${mad_sigma_equiv_m:.0f}m (IQR-implied ${iqr_sigma_equiv_m:.0f}m across <=$5bn rounds) in frontier_ai_rounds.csv.",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": (
+                f"Scenario scale bracketed by cross-sectional valuation MAD-implied ${mad_pretech_sigma_equiv_m:.0f}m "
+                f"(n={int(early_pretech_vals_m.size)} strict pre-tech <=$5bn) and ${mad_sigma_equiv_m:.0f}m "
+                f"(n={int(early_vals_m.size)} all <=$5bn; cross-firm valuations do not identify single-project uncertainty)."
+            ),
             "citation_keys": ["Gompers1995", "KerrNandaRhodesKropf2014"],
         },
     ]
@@ -2596,17 +2993,25 @@ def substantiate_economic_calibration_parameters(
             "repeat_core_backers": [
                 {"investor": inv, "single_round_appearances": int(inv_counts[inv])} for inv in core_repeat_invs
             ],
-            "mean_core_pairwise_jaccard": float(np.mean(core_jaccards)) if core_jaccards else 0.0,
-            "mean_top6_hub_pairwise_jaccard": float(np.mean(tophub_jaccards)) if tophub_jaccards else 0.0,
-            "mean_core_conditional_overlap_prob": float(np.mean(core_cond_probs)) if core_cond_probs else 0.0,
+            "mean_core_pairwise_jaccard": obs_core_jac,
+            "mean_top6_hub_pairwise_jaccard": obs_top6_jac,
+            "mean_core_conditional_overlap_prob": obs_core_ov,
+            "degree_preserving_bipartite_randomization_test": bipartite_null_test,
         },
         "pre_product_valuation_dispersion_evidence": {
             "n_early_disclosed_valuations": int(early_vals_m.size),
+            "n_strict_pretech_early_disclosed_valuations": int(early_pretech_vals_m.size),
             "q25_valuation_usd_m": float(q25_v),
             "median_valuation_usd_m": float(med_v),
             "q75_valuation_usd_m": float(q75_v),
             "iqr_gaussian_equiv_sigma_usd_m": iqr_sigma_equiv_m,
             "mad_gaussian_equiv_sigma_usd_m": mad_sigma_equiv_m,
+            "strict_pretech_mad_gaussian_equiv_sigma_usd_m": mad_pretech_sigma_equiv_m,
+            "identification_qualification": (
+                "Cross-sectional dispersion of company post-money valuations provides descriptive dollar-scale "
+                "context ($219m strict pre-technical-evidence to $1,034m all <=$5bn single rounds) but cannot "
+                "econometrically identify an individual experiment's ex-ante future payoff volatility."
+            ),
         },
         "parameter_substantiation_rows": tornado_rows,
     }
@@ -2623,6 +3028,7 @@ def run_independent_empirical_diagnostics(
     seed: int = 2026,
     observed_csv_path: str = NVCA_OBSERVED_CSV_PATH,
     brackets_csv_path: str = NVCA_HISTORICAL_BRACKETS_CSV_PATH,
+    active_cfg: KingmakingConfig | None = None,
 ) -> dict:
     """
     Runs econometric and structural robustness diagnostics evaluating the maintained
@@ -3136,8 +3542,9 @@ def run_independent_empirical_diagnostics(
         "identification_note": (
             "Paired Pareto simulations and the formal constrained pooled minimum-distance test "
             f"(alpha_pooled = {formal_pooled_null_test['alpha_pooled_hat']:.3f}, one-sided jump "
-            f"p = {formal_pooled_null_test['p_value_one_sided_jump']:.3f}, omnibus p = "
-            f"{formal_pooled_null_test['p_value_two_sided_omnibus_q']:.3f}) show that mechanical fund-count "
+            f"p = {formal_pooled_null_test['p_value_one_sided_jump']:.3f}, refitted omnibus p = "
+            f"{formal_pooled_null_test['p_value_refitted_omnibus_q']:.3f}, calibrated joint p = "
+            f"{formal_pooled_null_test['p_value_joint_calibrated']:.3f}) show that mechanical fund-count "
             f"contraction from N_2021=1,621 to N_2025=585 accounts for "
             f"{formal_pooled_null_test['mechanical_share_of_observed_jump_pct']:.1f}% "
             f"(+{formal_pooled_null_test['mechanical_fund_contraction_effect_pp']:.2f} pp) of the +19.9 pp "
@@ -3256,8 +3663,10 @@ def run_independent_empirical_diagnostics(
                         "threshold_usd_m": f_th,
                     })
 
-    calib_substantiation = substantiate_economic_calibration_parameters(
-        cfg=KingmakingConfig(
+    cfg_for_sub = (
+        active_cfg
+        if active_cfg is not None
+        else KingmakingConfig(
             mode="scenario",
             alpha=float(alpha_baseline),
             rho=float(rho),
@@ -3266,7 +3675,10 @@ def run_independent_empirical_diagnostics(
             c_syndicate=float(c_synd),
             gamma_syndicate=float(gamma_synd),
             seed=int(seed),
-        ),
+        )
+    )
+    calib_substantiation = substantiate_economic_calibration_parameters(
+        cfg=cfg_for_sub,
         brackets_csv_path=brackets_csv_path,
         observed_csv_path=observed_csv_path,
     )

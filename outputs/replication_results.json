@@ -1,5 +1,5 @@
 {
-  "run_id": "c2560ff8b7c5",
+  "run_id": "0643fd058c15",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,12 +38,12 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "c2560ff8b7c5",
+    "run_id": "0643fd058c15",
     "config_fingerprint": "9b627e2f73851d60",
     "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
-    "git_revision": "9f987251920d",
+    "git_revision": "77efe05b019e",
     "git_dirty": true,
-    "source_git_dirty": false,
+    "source_git_dirty": true,
     "python_version": "3.12.8",
     "packages": {
       "numpy": "1.26.4",
@@ -54,23 +54,23 @@
       "PyMuPDF": "1.26.4"
     },
     "dataset_sha256": {
-      "frontier_ai_rounds.csv": "f646c3b464cb4a51652261ec9ddbabee2448d1953783c16ea9e1926434e6bc7d",
+      "frontier_ai_rounds.csv": "e36cc2eb3a82d13cd8796f92a1e84adfaddb5489af9e12a9a99433e6d7d313f0",
       "nvca_observed_moments.csv": "3be27d4a2ddf75ca3a77d89e05a016af32823bdf114c71c5e82726f65b64cad4",
       "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920",
       "nvca_historical_brackets_2015_2025.csv": "645a8c1ed5b68fa5d34248e421857856541bad88dfdc79bfb582660e2c5e2f84"
     },
-    "source_tree_sha256": "493f10a8c2016eaefd0c06c75052e05d3a195fae3698afa0cf115b7dc554e755",
-    "simulator_template_code_sha256": "eda2b8ef9bfc0f51d0c83d072104f866a712c399e1e44216743512d8940d47d0",
+    "source_tree_sha256": "a2cbeb3fc9f20b3318ea94a3f0e215c7de50408c0f1a05c37a284db7c822dc10",
+    "simulator_template_code_sha256": "afe8c90b578966c7dd96425d6ff0129e073b432f8322baa362dd671d0fad5fec",
     "source_file_sha256": {
       "kingmaking/__init__.py": "f895f43de4525cc08c8f53f78f76ca4fb1a7b53c0a853fba206adb4085370a20",
       "kingmaking/bibtex_db.py": "5adb070ecc9108bd79f065ebd73fea7835251793c6a9864e95f5127089698c02",
       "kingmaking/core.py": "fd778a95e2b2d95df756a4c191a0801e1ac98fed977b50ac0e002f005ac2a8cd",
-      "kingmaking/empirical.py": "ad1450893d159b1154e832db154d9272168f11ec2569143530df251ba2a707d9",
+      "kingmaking/empirical.py": "19963d31fac4918c9f35e6d33eeb7b2282f923de162c1f4f6098db692a9b777f",
       "kingmaking/extensions.py": "6c074c0758f41e4baab24c4168b5c06728177c4bfa8276119ab9f7cf78613c6c",
-      "kingmaking/networks.py": "18176e2378657912eb691729f5a0165035fbcd53562a9d7e4373c780bc7d5e3d",
+      "kingmaking/networks.py": "f9756fd8db6a723c6452d25d3d3c603750719d327a053c2b4a8066f3cb58e6a7",
       "kingmaking/plotting.py": "b7d9ca8eb8cafe1e4142b52b5243b4d7b9292bf6851a42df4b1b2a953a17dddd",
       "kingmaking/quadrature.py": "46f706662cb5fc82d626f663a487a725c4cd4dd8c37d67117801149796737768",
-      "kingmaking/readme_diagrams.py": "a4a80c1043a47c2bf05887269957952325c98b3d988143e50385b74e99ed7a96",
+      "kingmaking/readme_diagrams.py": "bc6ab8d7e19f00d0f3e5a86374f6ad85a633388a7b2875b5a1ed0c01ca02e78b",
       "main.py": "39735addb285998cd86334beceac9c4b4f55cc6a94ef94cf0ec249ee4752f1e8",
       "requirements.txt": "139b707e957862b60a84ead351a1701f2be7535385a2194d7e046b590638f07f",
       "run_all.py": "b9ac5db78c89c3b94921b27963cb0cc1178bff122c568f9e3941b1c30a829829",
@@ -78,9 +78,9 @@
       "script1_propositions_and_calibration.py": "c5e9c941d49731be3ccfeb70148e4d64b353a599efca7073a85431b039d224ca",
       "script2_figures_1_to_4.py": "db4317e76413beedd3faf8ac4259888a4415985fe2ae3a0b84d6accfa2a1f4e1",
       "script3_network_and_figure5.py": "e9383988071ecb51b491ae9e72c2b2dffce7f59b11d9d99d6b5c8fdc5b58e7a2",
-      "script4_generate_pdf.py": "257ba14110614be57787ee5841b6b32abe191259e321298985d68f7ac516fe5d",
-      "script5_extensions_networks_empirical.py": "dee8bdd3f4423b62ec501a62bf6979489324adb9b5ca98da06a34325740f2e71",
-      "test_replication.py": "03ce2069e1c8eedf7e43511354aa5b1350b1e1cc4f81ee68c45ea97b9e0e5238"
+      "script4_generate_pdf.py": "b5f82ed283c76ef0e1e6f7feec283303a35868dd77dd1257e9e281cab420611a",
+      "script5_extensions_networks_empirical.py": "22f7f4b626bd076a2299bc221a1a17be0d25c4a04c9206c378b30bd8b8ec11d3",
+      "test_replication.py": "b930920bf5939e4b655b95ab1be47e3fd27d4f52ce05de89b60ade96ce43d88a"
     },
     "optimized_bytecode": true,
     "force_pdf_fallback": false
@@ -4205,6 +4205,7 @@
           "total_permutations": 24000,
           "t_critical_95": 2.200985160082949,
           "t_critical_simultaneous_sidak_95": 3.9864964740804845,
+          "t_critical_simultaneous_bonferroni_95": 4.000802517572922,
           "mean_shapley": [
             0.10674157598211788,
             0.10844280006111896,
@@ -4364,6 +4365,7 @@
           "max_rel_se_pct": 1.5498197541608125,
           "max_rel_ci95_half_width_pct": 3.4111302797113523,
           "max_rel_simultaneous_ci95_half_width_pct": 6.178350985422362,
+          "simultaneous_interval_qualification": "Sidak simultaneous 95% intervals apply marginal Student-t critical values conditional on the selected permutation budget; allocator coordinates share the same sampled permutations and satisfy the deterministic efficiency constraint sum_i psi_i = n_eff(R), inducing cross-coordinate dependence.",
           "representative_tiers": {
             "cloud_hub_node1": {
               "exact": 0.10738188720041536,
@@ -4809,13 +4811,14 @@
           "cumulative_funding_at_series_a_usd_m": 64.8,
           "sec_form_d_filing_date": "2023-11-06",
           "sec_form_d_first_sale_date": "2023-10-30",
-          "sec_form_d_initial_tranche_sold_usd_m": 36.5,
-          "sec_form_d_authorized_reg_d_offering_usd_m": 51.5,
-          "sec_form_d_remaining_authorized_usd_m": 15.0,
-          "excess_over_initial_reg_d_ceiling_pct": 9.708737864077666,
+          "sec_form_d_initial_tranche_sold_usd_m": 36.499975,
+          "sec_form_d_authorized_reg_d_offering_usd_m": 51.499954,
+          "sec_form_d_remaining_authorized_usd_m": 14.999979000000003,
+          "excess_over_initial_reg_d_ceiling_pct": 9.708835856435915,
           "rule_503a3ii_amendment_threshold_pct": 10.0,
-          "reconciled_under_rule_503a3ii_and_reg_s": true,
-          "regulatory_explanation": "Initial Form D (0001999940-23-000001, filed Nov 6, 2023 within 15 days of Oct 30 first sale and 36 days prior to Dec 12 Series A close announcement) reflects initial tranche ($36.50m of $51.50m authorized Reg D ceiling, $15.00m remaining). Under 17 CFR 230.503(a)(3)(ii), closing the $15.00m authorized balance plus an offering expansion <= 10% (+9.71% to $56.50m, alongside offshore Reg S participation such as Korea's KB Investment) requires no Form D/A amendment; Business Wire confirms the $56.50m Series A excludes the prior $8.30m Thrive-led seed."
+          "within_rule_503a3ii_10pct_offering_tolerance": true,
+          "complete_closing_structure_publicly_verified": false,
+          "regulatory_explanation": "The announced $56.5m Series A financing (explicitly separate from Essential AI's prior $8.3m Thrive-led seed) exceeds the initial Nov 6, 2023 Form D offering amount ($51,499,954, with $36,499,975 sold as of Oct 30, 2023 first sale) by ~9.71%. The difference is potentially consistent with subsequent closings and applicable filing-amendment exceptions (e.g., 17 CFR 230.503(a)(3)(ii)), although publicly available documents do not establish the complete transaction structure."
         },
         "subset_medians_invariant": true,
         "by_subset": {
@@ -5017,7 +5020,7 @@
         "overlay_featured": false,
         "data_provenance": "public_press_and_sec_form_d",
         "source_url": "https://www.thesaasnews.com/news/essential-ai-raises-56-5-million-in-series-a/",
-        "audit_note": "Dec 12, 2023 Business Wire/Reuters release reports $56.5m Series A (explicitly separate from prior $8.3m Thrive-led seed, ~$64.8m cumulative); Nov 6, 2023 initial SEC Form D (first sale 2023-10-30) records $36.50m closed of $51.50m authorized Reg D ceiling ($15.00m remaining)\u2014closing the $15.00m balance plus +9.71% (<10% Rule 503(a)(3)(ii) amendment-exempt tolerance / Reg S offshore participation by Korea's KB Investment) reconciles $56.50m without requiring Form D/A.",
+        "audit_note": "Dec 12, 2023 Business Wire/Reuters release reports $56.5m Series A (explicitly separate from prior $8.3m Thrive-led seed, ~$64.8m cumulative); Nov 6, 2023 initial SEC Form D (first sale 2023-10-30) records $36.50m sold out of a $51.50m initial Form D offering amount. The announced $56.5m financing exceeds the initial Form D offering amount by ~9.71%, a difference potentially consistent with subsequent closings and applicable filing-amendment exceptions (e.g., 17 CFR 230.503(a)(3)(ii)), although publicly available documents do not establish the complete transaction structure.",
         "valuation_missing": 1,
         "valuation_to_round_multiple": null,
         "implied_n_kingmakers": 204.1453256344611,
@@ -5953,7 +5956,9 @@
             34.894259818731115
           ],
           "best_6bracket_kl_family": "weibull",
+          "best_descriptive_penalized_kl_family": "weibull",
           "best_penalized_aic_family": "weibull",
+          "penalized_score_qualification": "The score 2*k + 2*N_disclosed*D_KL combines capital-weighted bracket shares with the count of size-disclosed funds (N_disclosed = 526) \u2014 distinct statistical units \u2014 and is reported strictly as a descriptive complexity-penalized KL distance rather than a formal multinomial-likelihood AIC.",
           "families": {
             "full_pareto": {
               "family": "full_pareto",
@@ -5962,6 +5967,7 @@
               "median_abs_error_usd_m": 25.784610718889894,
               "cumulative_3bracket_mae_pp": 16.003291529418927,
               "disjoint_6bracket_kl_divergence": 0.18108751181255012,
+              "descriptive_penalized_kl_score": 194.50406242680273,
               "penalized_aic_bracket_deviance": 194.50406242680273,
               "disjoint_6bracket_pred_shares_pct": [
                 16.15423985537785,
@@ -5973,7 +5979,13 @@
               ],
               "n_kingmakers_at_1bn_ref_anchored": 4.208112376870627,
               "neff_at_1bn_ref_anchored": 2.56338618652964,
-              "F_star_solo_ref_anchored_usd_m": 882.2181676728748
+              "F_star_solo_ref_anchored_usd_m": 882.2181676728748,
+              "F_star_2025_ref_anchored_usd_m": 882.2181676728748,
+              "historical_2015_2024_median_mae_usd_m": 15.957585461403838,
+              "historical_2015_2024_capital_share_mae_pp": 17.386163167867455,
+              "historical_2015_2024_mean_6bracket_kl": 0.2565574165893329,
+              "historical_6bracket_kl_vintage_wins_of_10": 0,
+              "historical_median_vintage_wins_of_10": 1
             },
             "upper_truncated_pareto": {
               "family": "upper_truncated_pareto",
@@ -5982,6 +5994,7 @@
               "median_abs_error_usd_m": 5.778230128405131,
               "cumulative_3bracket_mae_pp": 3.867824150517471,
               "disjoint_6bracket_kl_divergence": 0.06274539570369078,
+              "descriptive_penalized_kl_score": 72.0081562802827,
               "penalized_aic_bracket_deviance": 72.0081562802827,
               "disjoint_6bracket_pred_shares_pct": [
                 14.559736623344389,
@@ -5996,7 +6009,13 @@
               "F_star_solo_ref_anchored_usd_m": 1819.6440352170946,
               "alpha_truncated": 0.8336551207454127,
               "k_min_usd_m": 13.969028329169252,
-              "k_max_usd_m": 4600.0
+              "k_max_usd_m": 4600.0,
+              "F_star_2025_ref_anchored_usd_m": 1819.6440352170946,
+              "historical_2015_2024_median_mae_usd_m": 3.8575547243095345,
+              "historical_2015_2024_capital_share_mae_pp": 7.60151390534398,
+              "historical_2015_2024_mean_6bracket_kl": 0.09617584143773067,
+              "historical_6bracket_kl_vintage_wins_of_10": 0,
+              "historical_median_vintage_wins_of_10": 5
             },
             "weibull": {
               "family": "weibull",
@@ -6005,6 +6024,7 @@
               "median_abs_error_usd_m": 13.068099253644462,
               "cumulative_3bracket_mae_pp": 3.8231337483143975,
               "disjoint_6bracket_kl_divergence": 0.0052566282796253985,
+              "descriptive_penalized_kl_score": 9.52997295016592,
               "penalized_aic_bracket_deviance": 9.52997295016592,
               "disjoint_6bracket_pred_shares_pct": [
                 5.9271816893385125,
@@ -6018,7 +6038,13 @@
               "neff_at_1bn_ref_anchored": 3.592568147873297,
               "F_star_solo_ref_anchored_usd_m": 1544.3803288428203,
               "beta_shape": 0.39319640636054093,
-              "lambda_scale_usd_m": 32.84613853898406
+              "lambda_scale_usd_m": 32.84613853898406,
+              "F_star_2025_ref_anchored_usd_m": 1544.3803288428203,
+              "historical_2015_2024_median_mae_usd_m": 15.214538178837609,
+              "historical_2015_2024_capital_share_mae_pp": 4.9052509972132015,
+              "historical_2015_2024_mean_6bracket_kl": 0.023922775861332297,
+              "historical_6bracket_kl_vintage_wins_of_10": 9,
+              "historical_median_vintage_wins_of_10": 0
             },
             "lognormal": {
               "family": "lognormal",
@@ -6027,6 +6053,7 @@
               "median_abs_error_usd_m": 2.155352738690631,
               "cumulative_3bracket_mae_pp": 3.680164985169597,
               "disjoint_6bracket_kl_divergence": 0.014867853567902288,
+              "descriptive_penalized_kl_score": 19.640981953433204,
               "penalized_aic_bracket_deviance": 19.640981953433204,
               "disjoint_6bracket_pred_shares_pct": [
                 9.137281511199593,
@@ -6038,7 +6065,56 @@
               ],
               "n_kingmakers_at_1bn_ref_anchored": 7.36225650832162,
               "neff_at_1bn_ref_anchored": 3.239786262055238,
-              "F_star_solo_ref_anchored_usd_m": 1288.4332628359007
+              "F_star_solo_ref_anchored_usd_m": 1288.4332628359007,
+              "F_star_2025_ref_anchored_usd_m": 1288.4332628359007,
+              "historical_2015_2024_median_mae_usd_m": 4.200993351462002,
+              "historical_2015_2024_capital_share_mae_pp": 7.549713532430311,
+              "historical_2015_2024_mean_6bracket_kl": 0.05156938290553692,
+              "historical_6bracket_kl_vintage_wins_of_10": 1,
+              "historical_median_vintage_wins_of_10": 4
+            }
+          },
+          "historical_2015_2024_four_family_comparison": {
+            "n_vintages": 10,
+            "best_historical_6bracket_kl_family": "weibull",
+            "best_historical_capital_share_mae_family": "weibull",
+            "best_historical_median_mae_family": "upper_truncated_pareto",
+            "threshold_2025_min_usd_m": 882.2181676728748,
+            "threshold_2025_max_usd_m": 1819.6440352170946,
+            "threshold_2025_max_to_min_ratio": 2.062578284934862,
+            "by_family": {
+              "full_pareto": {
+                "F_star_2025_ref_anchored_usd_m": 882.2181676728748,
+                "historical_2015_2024_median_mae_usd_m": 15.957585461403838,
+                "historical_2015_2024_capital_share_mae_pp": 17.386163167867455,
+                "historical_2015_2024_mean_6bracket_kl": 0.2565574165893329,
+                "historical_6bracket_kl_vintage_wins_of_10": 0,
+                "historical_median_vintage_wins_of_10": 1
+              },
+              "upper_truncated_pareto": {
+                "F_star_2025_ref_anchored_usd_m": 1819.6440352170946,
+                "historical_2015_2024_median_mae_usd_m": 3.8575547243095345,
+                "historical_2015_2024_capital_share_mae_pp": 7.60151390534398,
+                "historical_2015_2024_mean_6bracket_kl": 0.09617584143773067,
+                "historical_6bracket_kl_vintage_wins_of_10": 0,
+                "historical_median_vintage_wins_of_10": 5
+              },
+              "weibull": {
+                "F_star_2025_ref_anchored_usd_m": 1544.3803288428203,
+                "historical_2015_2024_median_mae_usd_m": 15.214538178837609,
+                "historical_2015_2024_capital_share_mae_pp": 4.9052509972132015,
+                "historical_2015_2024_mean_6bracket_kl": 0.023922775861332297,
+                "historical_6bracket_kl_vintage_wins_of_10": 9,
+                "historical_median_vintage_wins_of_10": 0
+              },
+              "lognormal": {
+                "F_star_2025_ref_anchored_usd_m": 1288.4332628359007,
+                "historical_2015_2024_median_mae_usd_m": 4.200993351462002,
+                "historical_2015_2024_capital_share_mae_pp": 7.549713532430311,
+                "historical_2015_2024_mean_6bracket_kl": 0.05156938290553692,
+                "historical_6bracket_kl_vintage_wins_of_10": 1,
+                "historical_median_vintage_wins_of_10": 4
+              }
             }
           },
           "nonparametric_2025_single_vintage_bounds": {
@@ -7903,21 +7979,33 @@
           }
         ],
         "formal_pooled_null_hypothesis_test": {
-          "null_hypothesis": "H0: alpha_2021 = alpha_2025 = alpha_pooled",
-          "alpha_pooled_hat": 1.370204547852157,
-          "q_statistic_observed": 0.8515679581889357,
-          "q_statistic_crn_min": 0.8575190282270773,
+          "null_hypothesis": "H0: alpha_2021 = alpha_2025 = alpha_pooled (refitted per bootstrap replication)",
+          "alpha_pooled_hat": 1.370200311005006,
+          "alpha_pooled_bootstrap_sd": 0.1642009344663004,
+          "q_statistic_observed_refitted": 0.8575155183362755,
+          "q_statistic_observed": 0.8575155183362755,
+          "q_statistic_crn_min": 0.8575155183362755,
+          "q_statistic_fixed_param_diagnostic": 0.8515691800303737,
           "n_bootstrap_replications": 20000,
+          "refitted_within_bootstrap": true,
           "p_value_one_sided_jump": 0.1363,
-          "p_value_two_sided_omnibus_q": 0.4914,
+          "p_value_refitted_omnibus_q": 0.245,
+          "p_value_two_sided_omnibus_q": 0.245,
+          "p_value_fixed_parameter_omnibus_q_diagnostic": 0.4914,
+          "p_value_joint_calibrated": 0.2049,
+          "uncalibrated_or_rule_empirical_size_at_5pct": 0.0732,
+          "primary_decision_rule": "pre_specified_one_sided_jump_5pct",
+          "reject_primary_directional_at_5pct": false,
+          "reject_refitted_omnibus_at_5pct": false,
+          "reject_joint_calibrated_at_5pct": false,
           "reject_constant_alpha_at_5pct": false,
-          "expected_2021_share_under_null_pct": 21.17966143980769,
-          "expected_2025_share_under_null_pct": 27.800758205428806,
-          "mechanical_fund_contraction_effect_pp": 6.621096765621118,
-          "residual_unexplained_shift_pp": 13.278903234378884,
-          "mechanical_share_of_observed_jump_pct": 33.2718430433222
+          "expected_2021_share_under_null_pct": 21.1798450566337,
+          "expected_2025_share_under_null_pct": 27.80094375165586,
+          "mechanical_fund_contraction_effect_pp": 6.621098695022162,
+          "residual_unexplained_shift_pp": 13.27890130497784,
+          "mechanical_share_of_observed_jump_pct": 33.27185273880483
         },
-        "identification_note": "Paired Pareto simulations and the formal constrained pooled minimum-distance test (alpha_pooled = 1.370, one-sided jump p = 0.136, omnibus p = 0.491) show that mechanical fund-count contraction from N_2021=1,621 to N_2025=585 accounts for 33.3% (+6.62 pp) of the +19.9 pp top-ten share rise, preventing identification of a structural shift in scale-invariant alpha."
+        "identification_note": "Paired Pareto simulations and the formal constrained pooled minimum-distance test (alpha_pooled = 1.370, one-sided jump p = 0.136, refitted omnibus p = 0.245, calibrated joint p = 0.205) show that mechanical fund-count contraction from N_2021=1,621 to N_2025=585 accounts for 33.3% (+6.62 pp) of the +19.9 pp top-ten share rise, preventing identification of a structural shift in scale-invariant alpha."
       },
       "observed_nvca_concentration_panel_2015_2025": {
         "uses_synthetic_benchmarks": false,
@@ -8258,15 +8346,40 @@
           ],
           "mean_core_pairwise_jaccard": 0.09663207163207162,
           "mean_top6_hub_pairwise_jaccard": 0.11486772486772485,
-          "mean_core_conditional_overlap_prob": 0.2141025641025641
+          "mean_core_conditional_overlap_prob": 0.2141025641025641,
+          "degree_preserving_bipartite_randomization_test": {
+            "n_randomized_networks": 5000,
+            "burn_in_swaps": 2000,
+            "thinning_swaps": 15,
+            "preserves_exact_investor_degrees_and_round_sizes": true,
+            "jaccard_observed": 0.09663207163207162,
+            "jaccard_randomized_mean": 0.09745637464387465,
+            "jaccard_randomized_ci95": [
+              0.08376577126577125,
+              0.11534645909645906
+            ],
+            "jaccard_two_sided_p_value": 0.9206,
+            "conditional_overlap_observed": 0.2141025641025641,
+            "conditional_overlap_randomized_mean": 0.20799179487179487,
+            "conditional_overlap_randomized_ci95": [
+              0.18247863247863244,
+              0.2408119658119658
+            ],
+            "conditional_overlap_two_sided_p_value": 0.689,
+            "exceeds_degree_preserving_null_at_5pct": false,
+            "econometric_identification_implication": "Both observed repeat-backer Jaccard similarity and conditional overlap sit well inside their degree-preserving 95% randomized intervals, showing that observed co-investment overlap is largely explained by skewed investor activity and round syndicate sizes and does not by itself econometrically identify excess judgment correlation rho_0."
+          }
         },
         "pre_product_valuation_dispersion_evidence": {
           "n_early_disclosed_valuations": 8,
+          "n_strict_pretech_early_disclosed_valuations": 4,
           "q25_valuation_usd_m": 475.0,
           "median_valuation_usd_m": 1027.5,
           "q75_valuation_usd_m": 2550.0,
           "iqr_gaussian_equiv_sigma_usd_m": 1538.1998021467339,
-          "mad_gaussian_equiv_sigma_usd_m": 1034.1135
+          "mad_gaussian_equiv_sigma_usd_m": 1034.1135,
+          "strict_pretech_mad_gaussian_equiv_sigma_usd_m": 218.68349999999998,
+          "identification_qualification": "Cross-sectional dispersion of company post-money valuations provides descriptive dollar-scale context ($219m strict pre-technical-evidence to $1,034m all <=$5bn single rounds) but cannot econometrically identify an individual experiment's ex-ante future payoff volatility."
         },
         "parameter_substantiation_rows": [
           {
@@ -8284,7 +8397,8 @@
               682.3286184201896
             ],
             "local_log_elasticity": -2.397225130027431,
-            "empirical_substantiation": "NVCA 2026 Yearbook Lorenz (1.38) & finite-sample unbiased (1.27); Q1 2026 Lorenz (1.10); 2021 finite-sample (1.56).",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "NVCA 2026 Yearbook 2025 Lorenz (1.38) & finite-sample unbiased (1.20); 2021 finite-sample (1.56); Q1 2026 descriptive Lorenz (1.10).",
             "citation_keys": [
               "NVCA2026",
               "PitchBookNVCA2026"
@@ -8295,17 +8409,18 @@
             "label": "Eligible $100m pool (n_ref)",
             "baseline_value": 100.0,
             "empirical_range": [
-              45.0,
-              150.0
+              50.0,
+              200.0
             ],
             "target_metric": "F* ($m)",
             "target_baseline": 1098.560543306118,
             "target_at_range_bounds": [
-              579.9546134795289,
-              1519.4870523363547
+              630.9573444801933,
+              1912.7049995800742
             ],
             "local_log_elasticity": 0.8000000000000103,
-            "empirical_substantiation": "2022-2025 NVCA 3-4 yr active VC dry powder under 10%-20% LPA single-deal covenants (66-125 funds) + ~18 strategic/crossover AI pools.",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "2022-2025 NVCA 3-4 yr active US VC funds under 10%-20% LPA caps (36.0-182.9 US vehicles; 65.7-124.7 at 15% cap; 54-201 incl. ~18 strategic/crossover pools; remaining dry powder & AI mandate unobserved).",
             "citation_keys": [
               "NVCA2026",
               "GompersLerner1996",
@@ -8327,7 +8442,8 @@
               1718.9151347155785
             ],
             "local_log_elasticity": 0.8000000000000103,
-            "empirical_substantiation": "95% shared VC reliance on founder pedigree (Gompers et al. 2020) & observed frontier AI cross-community co-syndication incidence.",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "95% of VCs cite management team as important (47% most important, Gompers et al. 2020); observed AI repeat-backer overlap (21.4%) matches degree-preserving random syndication (20.8%), leaving rho_0 a structural scenario parameter.",
             "citation_keys": [
               "GompersEtAl2020",
               "JangKaplan2025"
@@ -8348,7 +8464,8 @@
               0.65
             ],
             "local_log_elasticity": 0.6,
-            "empirical_substantiation": "Tight VC syndication cliques (Hochberg et al. 2007; Bubna et al. 2020) & repeat-backer overlap in 2023-2025 frontier AI deals (FTC 2025).",
+            "elasticity_method": "exact_analytical",
+            "empirical_substantiation": "Persistent VC syndication cliques (Hochberg et al. 2007; Bubna et al. 2020) & strategic cloud compute-linked partnerships (FTC 2025).",
             "citation_keys": [
               "HochbergLjungqvistLu2007",
               "BubnaDasPrabhala2020",
@@ -8370,7 +8487,8 @@
               16.513243404013412
             ],
             "local_log_elasticity": 0.20104735405650856,
-            "empirical_substantiation": "Founder serial-persistence R^2 (~12%-20% success lift, Gompers et al. 2010) vs. business/technology diligence (Kaplan et al. 2009).",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "Observable serial-founder persistence (Gompers et al. 2010) relative to private team & technology evaluation (Gompers et al. 2020; Kaplan et al. 2009).",
             "citation_keys": [
               "GompersKovnerLernerScharfstein2010",
               "KaplanSensoyStromberg2009"
@@ -8391,6 +8509,7 @@
               32.76895103106078
             ],
             "local_log_elasticity": 0.0,
+            "elasticity_method": "symmetric_continuous_log_fd",
             "empirical_substantiation": "Refinancing & hot-market staging risk in capital-intensive VC cycles (Nanda & Rhodes-Kropf 2013, 2017; Ewens et al. 2018).",
             "citation_keys": [
               "NandaRhodesKropf2013",
@@ -8400,20 +8519,29 @@
           },
           {
             "parameter": "m_over_M",
-            "label": "Venture funnel selectivity (m / M)",
+            "label": "Market cohort selectivity (m / M)",
             "baseline_value": 0.05,
             "empirical_range": [
-              0.02,
+              0.01,
               0.1
+            ],
+            "funded_counts_at_range_bounds": [
+              1,
+              10
             ],
             "target_metric": "Winner unfunded at $1bn (%)",
             "target_baseline": 14.775328574418145,
             "target_at_range_bounds": [
+              54.97223680757018,
+              4.713731185076064
+            ],
+            "target_at_2pct_and_10pct_shares": [
               36.48667392825071,
               4.713731185076064
             ],
-            "local_log_elasticity": -0.85,
-            "empirical_substantiation": "Institutional VCs close ~4-5 deals per 100 seriously evaluated startups (~1%-5% funnel rate, Gompers et al. 2020, Table 3).",
+            "local_log_elasticity": -1.2867336898446498,
+            "elasticity_method": "symmetric_discrete_arc_m_pm_1",
+            "empirical_substantiation": "Single VCs close ~1 deal per ~100 considered opportunities (~1%, Gompers et al. 2020, Table 3); multi-investor search motivates 1%-10% market selectivity sensitivity.",
             "citation_keys": [
               "GompersEtAl2020",
               "JangKaplan2025"
@@ -8434,7 +8562,8 @@
               130.36547565056534
             ],
             "local_log_elasticity": -0.1885110087080016,
-            "empirical_substantiation": "Compute-optimal scaling-law proxy runs (5%-15% of frontier run FLOPs/budget, Hoffmann et al. 2022; Cottier et al. 2024).",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "Scaling-law runs (>400 models, Hoffmann et al. 2022) & 1.2x-4x development-compute multipliers (Cottier et al. 2024) motivate staged de-risking (stylized 5%-25% pilot share).",
             "citation_keys": [
               "HoffmannEtAl2022",
               "CottierEtAl2024"
@@ -8455,7 +8584,8 @@
               0.6349191075801827
             ],
             "local_log_elasticity": -0.999999999999999,
-            "empirical_substantiation": "83-day (2.7-mo) median VC diligence window (Gompers et al. 2020) compressed to weeks in preemptive AI rounds (Fudenberg & Tirole 1985).",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "83-day (2.7-mo) average VC deal-closing time & 118-hr average diligence effort (Gompers et al. 2020) under preemptive competition (Fudenberg & Tirole 1985).",
             "citation_keys": [
               "GompersEtAl2020",
               "FudenbergTirole1985"
@@ -8469,6 +8599,8 @@
               0.05,
               0.22
             ],
+            "upper_bound_stationary_feasible": true,
+            "upper_bound_status": "finite_stationary_equilibrium",
             "target_metric": "Steady-state correlation rho*",
             "target_baseline": 0.5111111111111112,
             "target_at_range_bounds": [
@@ -8476,7 +8608,8 @@
               0.8666666666666667
             ],
             "local_log_elasticity": 1.217469584974103,
-            "empirical_substantiation": "Venture-backed incumbent spawning of serial tech founders (Gompers, Lerner & Scharfstein 2005) & OpenAI/DeepMind spinout share.",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "Venture-backed incumbent spawning of serial tech founders (Gompers, Lerner & Scharfstein 2005) & frontier lab spinout lineage (requires eta < delta_y).",
             "citation_keys": [
               "GompersLernerScharfstein2005"
             ]
@@ -8486,17 +8619,18 @@
             "label": "Payoff dispersion scale (sigma_V, $m)",
             "baseline_value": 650.0,
             "empirical_range": [
-              400.0,
+              300.0,
               1200.0
             ],
             "target_metric": "Staged selection gain at $1bn ($m)",
             "target_baseline": 95.46576337057354,
             "target_at_range_bounds": [
-              58.748162074199286,
+              44.06112155564938,
               176.24448622259752
             ],
             "local_log_elasticity": 1.0000000000000018,
-            "empirical_substantiation": "Disclosed pre-product valuation MAD-implied sigma = $1034m (IQR-implied $1538m across <=$5bn rounds) in frontier_ai_rounds.csv.",
+            "elasticity_method": "symmetric_continuous_log_fd",
+            "empirical_substantiation": "Scenario scale bracketed by cross-sectional valuation MAD-implied $219m (n=4 strict pre-tech <=$5bn) and $1034m (n=8 all <=$5bn; cross-firm valuations do not identify single-project uncertainty).",
             "citation_keys": [
               "Gompers1995",
               "KerrNandaRhodesKropf2014"
