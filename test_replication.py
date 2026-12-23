@@ -3716,17 +3716,25 @@ process.stdout.write(JSON.stringify({
                 runpy.run_path(os.path.join(BASE_DIR, "run_all.py"), run_name="__main__")
                 mocked_main.assert_called_once()
 
-    # Exact verified coverage.py statement metrics across the 17 production .py files (reconciled live & against JSON)
+    # Exact verified coverage.py statement metrics & documentation inventory across the 17 production .py files
     VERIFIED_COVERAGE_BASELINE = {
-        "covered_statements": 6104,
-        "total_statements": 6196,
+        "covered_statements": 6243,
+        "total_statements": 6335,
         "percent_covered_1dp": 98.5,
         "min_file_percent": 96.0,
+        "high_cov_ge99_modules": 14,
+        "expected_production_modules": 17,
+        "expected_sec6_runtime_symbols": 64,
+        "expected_readme_math_spans": 237,
     }
 
     def _reconcile_readme_coverage_json(self, readme_txt: str, cov_json: dict) -> None:
-        """Reconciles README.md documented coverage counts and percentages against a coverage.py JSON report."""
+        """Reconciles README.md documented coverage counts, module inventory, and >=99% counts against a coverage.py JSON report."""
         import re
+        import main as main_mod
+
+        prov_files = main_mod.compute_source_code_provenance()["source_file_sha256"]
+        prod_py_rel = sorted(k for k in prov_files if k.endswith(".py") and k != "test_replication.py")
 
         cov_pct_matches = re.findall(
             r"`?(\d+\.\d+)%`?\s*(?:`coverage\.py`\s*)?(?:statement\s+coverage|cov\))",
@@ -3749,20 +3757,64 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(doc_hit, rep_hit, f"README covered statements {doc_hit} != coverage JSON {rep_hit}")
         self.assertEqual(doc_tot, rep_tot, f"README total statements {doc_tot} != coverage JSON {rep_tot}")
         self.assertEqual(doc_pct, rep_pct, f"README coverage % {doc_pct} != coverage JSON {rep_pct}")
+
         files_map = cov_json.get("files", {})
-        if files_map:
-            min_f_pct = min(
-                float(f_obj["summary"]["percent_covered"])
-                for f_key, f_obj in files_map.items()
-                if not str(f_key).endswith("test_replication.py")
-            )
-            min_claim_m = re.search(r"every\s+file\s+\$\\ge\$\s+(\d+)%", readme_txt)
-            if min_claim_m:
-                self.assertGreaterEqual(
-                    min_f_pct + 1e-9,
-                    float(min_claim_m.group(1)),
-                    f"Per-file minimum coverage {min_f_pct:.2f}% < README claim {min_claim_m.group(1)}%",
-                )
+        self.assertIsInstance(files_map, dict, "Coverage JSON 'files' entry must be a dict")
+        base_prefix = BASE_DIR.replace("\\", "/").rstrip("/") + "/"
+        norm_prod_files = {}
+        for raw_key, f_obj in files_map.items():
+            k_norm = str(raw_key).replace("\\", "/")
+            if k_norm.startswith(base_prefix):
+                k_norm = k_norm[len(base_prefix) :]
+            k_norm = k_norm.lstrip("./")
+            if k_norm == "test_replication.py":
+                continue
+            norm_prod_files[k_norm] = f_obj
+
+        expected_prod_set = set(prod_py_rel)
+        reported_prod_set = set(norm_prod_files.keys())
+        self.assertEqual(
+            reported_prod_set,
+            expected_prod_set,
+            f"Coverage JSON production module set mismatch: missing={sorted(expected_prod_set - reported_prod_set)}, "
+            f"unexpected={sorted(reported_prod_set - expected_prod_set)}",
+        )
+
+        min_f_pct = min(
+            float(f_obj["summary"]["percent_covered"])
+            for f_obj in norm_prod_files.values()
+        )
+        min_claim_m = re.search(r"every\s+file\s+\$\\ge\$\s+(\d+)%", readme_txt)
+        self.assertIsNotNone(min_claim_m, "Missing 'every file $\\ge$ XX%' minimum per-file coverage claim in README.md")
+        self.assertGreaterEqual(
+            min_f_pct + 1e-9,
+            float(min_claim_m.group(1)),
+            f"Per-file minimum coverage {min_f_pct:.2f}% < README claim {min_claim_m.group(1)}%",
+        )
+
+        high_cov_pairs = re.findall(
+            r"`?(\d+)\s*(?:/|\s+of\s+)\s*(\d+)`?\s*files\s+at\s+`?99%[–-]100%`?",
+            readme_txt,
+        )
+        self.assertGreaterEqual(len(high_cov_pairs), 2, "Expected >=2 high-coverage (>=99%) module count claims in README.md")
+        self.assertEqual(len(set(high_cov_pairs)), 1, f"Inconsistent >=99% module counts in README.md: {high_cov_pairs}")
+        doc_ge99_num = int(high_cov_pairs[0][0])
+        doc_ge99_den = int(high_cov_pairs[0][1])
+        actual_ge99_num = sum(
+            1
+            for f_obj in norm_prod_files.values()
+            if float(f_obj["summary"]["percent_covered"]) >= 99.0 - 1e-9
+        )
+        self.assertEqual(
+            doc_ge99_den,
+            len(prod_py_rel),
+            f"README >=99% module denominator {doc_ge99_den} != {len(prod_py_rel)} production files",
+        )
+        self.assertEqual(
+            doc_ge99_num,
+            actual_ge99_num,
+            f"README >=99% module count {doc_ge99_num}/{doc_ge99_den} != coverage JSON actual {actual_ge99_num}/{len(prod_py_rel)}",
+        )
 
     def _audit_readme_and_diagrams(
         self,
@@ -3865,11 +3917,18 @@ process.stdout.write(JSON.stringify({
                         f"README Section 6 documents nonexistent class/symbol '{sym_nm}' in {rel_py}!",
                     )
                     resolved_sec6_symbols.append((mod_name, sym_nm))
-        self.assertGreaterEqual(len(resolved_sec6_symbols), 56)
+        expected_sym_min = int(self.VERIFIED_COVERAGE_BASELINE["expected_sec6_runtime_symbols"])
+        self.assertGreaterEqual(len(resolved_sec6_symbols), expected_sym_min)
+        if enforce_exact_coverage_baseline:
+            self.assertEqual(
+                len(resolved_sec6_symbols),
+                expected_sym_min,
+                f"README Section 6 runtime symbol inventory {len(resolved_sec6_symbols)} != expected {expected_sym_min}!",
+            )
 
         # 3. Verify live test-suite count & byte-for-byte parity of ALL THREE saved SVG files on disk
         n_test_suites = sum(1 for attr in dir(self.__class__) if attr.startswith("test_"))
-        self.assertEqual(n_test_suites, 30)
+        self.assertEqual(n_test_suites, 31)
         for expected_phrase in (
             f"{n_test_suites}-suite",
             f"{n_test_suites} Unit Suites",
@@ -3877,7 +3936,7 @@ process.stdout.write(JSON.stringify({
             f"The {n_test_suites} test suites",
         ):
             self.assertIn(expected_phrase, readme_txt)
-        for stale_n in (25, 26, 27, 28, 29):
+        for stale_n in (25, 26, 27, 28, 29, 30):
             self.assertNotIn(f"{stale_n}-suite", readme_txt)
             self.assertNotIn(f"The {stale_n} test suites", readme_txt)
 
@@ -4015,19 +4074,42 @@ process.stdout.write(JSON.stringify({
                 float(self.VERIFIED_COVERAGE_BASELINE["percent_covered_1dp"]),
                 f"README coverage percentage {doc_cov_pct}% != verified baseline {self.VERIFIED_COVERAGE_BASELINE['percent_covered_1dp']}%!",
             )
-        cov_json_env = os.environ.get("KINGMAKING_COVERAGE_JSON", "").strip()
-        if coverage_json is not None:
-            self._reconcile_readme_coverage_json(readme_txt, coverage_json)
-        elif cov_json_env and os.path.isfile(cov_json_env):
-            with open(cov_json_env, "r", encoding="utf-8") as cjf:
-                self._reconcile_readme_coverage_json(readme_txt, json.load(cjf))
-
         prov_files = main_mod.compute_source_code_provenance()["source_file_sha256"]
         prod_py_rel = sorted(k for k in prov_files if k.endswith(".py") and k != "test_replication.py")
         py_cnt_matches = re.findall(r"all\s+(\d+)\s+Python\s+files", readme_txt)
         self.assertGreaterEqual(len(py_cnt_matches), 2)
         for p_tok in py_cnt_matches:
             self.assertEqual(int(p_tok), len(prod_py_rel))
+
+        high_cov_pairs = re.findall(
+            r"`?(\d+)\s*(?:/|\s+of\s+)\s*(\d+)`?\s*files\s+at\s+`?99%[–-]100%`?",
+            readme_txt,
+        )
+        self.assertGreaterEqual(len(high_cov_pairs), 2, "Expected >=2 high-coverage (>=99%) module claims in README.md")
+        self.assertEqual(len(set(high_cov_pairs)), 1, f"Inconsistent >=99% module counts in README.md: {high_cov_pairs}")
+        doc_ge99_num = int(high_cov_pairs[0][0])
+        doc_ge99_den = int(high_cov_pairs[0][1])
+        self.assertEqual(doc_ge99_den, len(prod_py_rel))
+        self.assertGreaterEqual(doc_ge99_num, 0)
+        self.assertLessEqual(doc_ge99_num, doc_ge99_den)
+        if enforce_exact_coverage_baseline:
+            self.assertEqual(
+                doc_ge99_num,
+                int(self.VERIFIED_COVERAGE_BASELINE["high_cov_ge99_modules"]),
+                f"README >=99% module count {doc_ge99_num}/{doc_ge99_den} != verified baseline "
+                f"{self.VERIFIED_COVERAGE_BASELINE['high_cov_ge99_modules']}/{len(prod_py_rel)}!",
+            )
+
+        cov_json_env = os.environ.get("KINGMAKING_COVERAGE_JSON", "").strip()
+        if coverage_json is not None:
+            self._reconcile_readme_coverage_json(readme_txt, coverage_json)
+        elif cov_json_env:
+            self.assertTrue(
+                os.path.isfile(cov_json_env),
+                f"KINGMAKING_COVERAGE_JSON points to nonexistent coverage JSON file: {cov_json_env!r}",
+            )
+            with open(cov_json_env, "r", encoding="utf-8") as cjf:
+                self._reconcile_readme_coverage_json(readme_txt, json.load(cjf))
         try:
             import coverage as _cov_pkg
         except ImportError:
@@ -4214,7 +4296,14 @@ process.stdout.write(JSON.stringify({
             self.assertFalse(in_inline_math, f"Unclosed '$' inline math span at README.md:L{line_no}")
         self.assertFalse(in_fence, "Unclosed fenced code block in README.md")
         self.assertFalse(in_display, "Unclosed '$$' display math block in README.md")
-        self.assertGreaterEqual(validated_math_spans, 210)
+        expected_math_min = int(self.VERIFIED_COVERAGE_BASELINE["expected_readme_math_spans"])
+        self.assertGreaterEqual(validated_math_spans, expected_math_min)
+        if enforce_exact_coverage_baseline:
+            self.assertEqual(
+                validated_math_spans,
+                expected_math_min,
+                f"README mathematical span inventory {validated_math_spans} != expected {expected_math_min}!",
+            )
 
     def test_readme_completeness_links_cli_flags_and_counts_accuracy(self):
         """
@@ -4939,16 +5028,22 @@ process.stdout.write(JSON.stringify({ gridUnf, kpiUnf10, phiDviHtml, phiCvHtml, 
         with self.assertRaises(AssertionError):
             self._audit_readme_and_diagrams(mut_cov_pair, live_diag_dir, raw_manifest)
 
-        # Reconcile valid README against matching coverage JSON (passes) vs. mismatched coverage JSON (fails)
+        # Reconcile valid README against matching full-17-module coverage JSON (passes) vs. mismatched coverage JSON (fails)
+        prod_py_rel_18 = sorted(
+            k for k in main_mod.compute_source_code_provenance()["source_file_sha256"]
+            if k.endswith(".py") and k != "test_replication.py"
+        )
+        expected_ge99 = int(self.VERIFIED_COVERAGE_BASELINE["high_cov_ge99_modules"])
+        files_fixture_18 = {}
+        for idx_f, rp_f in enumerate(prod_py_rel_18):
+            pct_f = 99.6 if idx_f < expected_ge99 else 97.2
+            files_fixture_18[rp_f] = {"summary": {"percent_covered": pct_f}}
         matching_cov_json = {
             "totals": {
                 "covered_lines": int(self.VERIFIED_COVERAGE_BASELINE["covered_statements"]),
                 "num_statements": tot_b,
             },
-            "files": {
-                "main.py": {"summary": {"percent_covered": 98.5}},
-                "kingmaking/core.py": {"summary": {"percent_covered": 100.0}},
-            },
+            "files": files_fixture_18,
         }
         self._reconcile_readme_coverage_json(valid_readme, matching_cov_json)
         bad_cov_json = copy.deepcopy(matching_cov_json)
@@ -4959,6 +5054,382 @@ process.stdout.write(JSON.stringify({ gridUnf, kpiUnf10, phiDviHtml, phiCvHtml, 
         low_file_cov_json["files"]["main.py"]["summary"]["percent_covered"] = 91.0
         with self.assertRaises(AssertionError):
             self._reconcile_readme_coverage_json(valid_readme, low_file_cov_json)
+
+    def test_round19_independent_audit_fixes(self):
+        """
+        Round 19 Audit Regression Suite:
+          1. P1: Beta-quantile & spectral Legendre expected maximum funded quality across large
+                 candidate pools up to M=10,000 and m=5,000 at Pi=0.05 (3.8008 > random 3.6776),
+                 automatic grid-refinement branch, conditional density conservation, benchmark
+                 bracketing, and zero-precision (Pi=1e-20..1e-300) / high-precision (Pi=1e8) limits.
+          2. P1: Independent 1D/2D reference integration & zero-precision continuity verification
+                 for exact_prob_winner_funded (Python) and probWinnerFunded / exactMaxFundedAndApparentWin
+                 (Node JS) across (100,5,3.6522), (1000,50,0.05), (1000,500,0.05), (10000,500,0.05),
+                 and Pi=1e-20 (5.000000% across M=100, 1000, 10000), plus expanded 18-pair convergence audit.
+          3. P2: Simulator missing-manifest & malformed-manifest empirical data guards (stripping or
+                 corrupting nvca_bootstrap_records, empirical_deals_records, and
+                 independent_empirical_diagnostics renders explicit 'unavailable or malformed' notices
+                 and zero obsolete 585 / 2.01 / $445m / calibratable Q1-2026 fallback values).
+          4. P3: README & coverage JSON negative mutation guards rejecting 17/17 (>=99%) module
+                 inflation, nonexistent KINGMAKING_COVERAGE_JSON file paths, incomplete/extra
+                 production module sets in coverage JSON, and deleted Section 6 symbols or math spans.
+        """
+        import copy
+        import math
+        import re as _re
+        import shutil
+        import subprocess
+        from unittest import mock
+        from scipy import integrate, special, stats
+        import main as main_mod
+        import script4_generate_pdf as s4
+        from kingmaking import quadrature
+
+        # 1. P1.1: Large-pool Beta-quantile spectral expected maximum funded quality (Pi = 0.05 & boundary limits)
+        auditor_emax_benchmarks = [
+            (100, 5, 1.5795, 3e-4),
+            (1000, 500, 3.1678, 3e-4),
+            (10000, 500, 3.4250, 3e-4),
+            (10000, 2500, 3.7127, 3e-4),
+            (10000, 5000, 3.8008, 3e-4),
+        ]
+        for M_b, m_b, exp_val, tol_b in auditor_emax_benchmarks:
+            v_def = quadrature.exact_expected_max_funded_quality(0.05, m=m_b, M=M_b)
+            v_ref = quadrature.exact_expected_max_funded_quality(0.05, m=m_b, M=M_b, n_grid=1280, grid_bound=11.0)
+            rand_b = quadrature.exact_lambda_mM(1, m_b)
+            perf_b = quadrature.exact_lambda_mM(1, M_b)
+            self.assertAlmostEqual(v_def, exp_val, delta=tol_b)
+            self.assertLess(abs(v_def - v_ref), 1e-6)
+            self.assertGreater(v_def, rand_b)
+            self.assertLess(v_def, perf_b)
+
+        # Explicitly confirm (M=10000, m=5000) random benchmark is ~3.6776 and Pi=0.05 gives ~3.8008 > 3.6776
+        rand_5000 = quadrature.exact_lambda_mM(1, 5000)
+        self.assertAlmostEqual(rand_5000, 3.6776, places=4)
+        self.assertAlmostEqual(quadrature.exact_expected_max_funded_quality(1e-20, m=5000, M=10000), rand_5000, places=7)
+        self.assertAlmostEqual(quadrature.exact_expected_max_funded_quality(1e-300, m=5000, M=10000), rand_5000, places=7)
+        self.assertAlmostEqual(
+            quadrature.exact_expected_max_funded_quality(1e8, m=5, M=100),
+            quadrature.exact_lambda_mM(1, 100),
+            places=5,
+        )
+        # m = 1 edge case (random benchmark = E[Z_1] = 0.0) & tiny positive gamma underflow guard (Pi = 1e-323 -> 0)
+        self.assertGreater(quadrature.exact_expected_max_funded_quality(0.5, m=1, M=50), 0.0)
+        self.assertAlmostEqual(quadrature.exact_expected_max_funded_quality(1e-320, m=1, M=50, sigma_q=1e-170), 0.0, places=12)
+        self.assertAlmostEqual(quadrature.exact_prob_winner_funded(1e-320, m=5, M=100, sigma_q=1e-170), 0.05, places=12)
+
+        # Exercise automatic grid-refinement branch in exact_expected_max_funded_quality when coarse mass err > 1e-6
+        orig_eval_spec = quadrature._eval_spectral_expected_std_max
+        call_counter = {"n": 0}
+
+        def _force_one_refinement(*args, **kwargs):
+            call_counter["n"] += 1
+            val_s, out_m, err_m = orig_eval_spec(*args, **kwargs)
+            if call_counter["n"] == 1:
+                return val_s, out_m, 5e-5
+            return val_s, out_m, err_m
+
+        with mock.patch.object(quadrature, "_eval_spectral_expected_std_max", side_effect=_force_one_refinement):
+            refined_v = quadrature.exact_expected_max_funded_quality(0.05, m=5, M=100)
+        self.assertEqual(call_counter["n"], 2)
+        self.assertAlmostEqual(refined_v, 1.579516, places=5)
+
+        # 2. P1.2: Independent numerical reference integration & zero-precision continuity
+        def _independent_reference_prob_winner_funded(Pi_val: float, m_val: int, M_val: int, n_ref: int = 160) -> float:
+            """
+            Independent composite Gauss-Legendre + Owen (1956) T-function Bivariate-Normal
+            reference integrator (using neither the sin^2 outer transform nor Genz 2004 BVN).
+            """
+            gam = math.sqrt(float(Pi_val))
+            hyp = math.hypot(1.0, gam)
+            rho_bvn = -gam / hyp
+            s1m = math.sqrt(max(1e-300, 1.0 - rho_bvn * rho_bvn))
+
+            edges_u = (0.0, 0.05, 0.50, 0.95, 0.999, 1.0)
+            gx, gw = np.polynomial.legendre.leggauss(int(n_ref) // 4)
+            u_list, wu_list = [], []
+            for ua, ub in zip(edges_u[:-1], edges_u[1:]):
+                hl_u, md_u = 0.5 * (ub - ua), 0.5 * (ub + ua)
+                u_list.append(md_u + hl_u * gx)
+                wu_list.append(hl_u * gw)
+            u_arr = np.concatenate(u_list)
+            wu_arr = np.concatenate(wu_list)
+            lp = np.log(u_arr) / float(M_val)
+            cdf_z = np.exp(lp)
+            z1 = np.where(
+                lp > -0.5,
+                -special.ndtri(np.clip(-np.expm1(lp), 1e-300, 0.5)),
+                special.ndtri(np.clip(cdf_z, 1e-300, 0.999999)),
+            )
+
+            p0 = float(m_val) / float(M_val)
+            zp0 = float(special.ndtri(p0))
+            ph0 = max(float(stats.norm.pdf(zp0)), 1e-12)
+            bsd = math.sqrt((p0 * (1.0 - p0)) / float(M_val + 1))
+            haz = stats.norm.pdf(z1) / np.maximum(cdf_z, 1e-300)
+            vt = np.clip(1.0 - z1 * haz - haz * haz, 1e-6, 1.0)
+            esd = np.hypot(np.sqrt(vt) * gam, 1.0)
+            ec = (-haz - z1) * gam - esd * zp0
+            hw = np.clip(9.5 * esd * (bsd / ph0), 1e-4, 9.5)
+            elo = np.clip(ec - hw, -9.5, 9.5)
+            ehi = np.clip(ec + hw, -9.5, 9.5)
+            elm = 0.5 * (-9.5 + elo)
+            erm = 0.5 * (ehi + 9.5)
+
+            gxs, gws = np.polynomial.legendre.leggauss(24)
+            gxm, gwm = np.polynomial.legendre.leggauss(72)
+            ep_l, we_l = [], []
+            for pa, pb, px, pw in (
+                (np.full_like(elo, -9.5), elm, gxs, gws),
+                (elm, elo, gxs, gws),
+                (elo, ehi, gxm, gwm),
+                (ehi, erm, gxs, gws),
+                (erm, np.full_like(ehi, 9.5), gxs, gws),
+            ):
+                hl_e = 0.5 * (pb - pa)[:, None]
+                md_e = 0.5 * (pb + pa)[:, None]
+                ep_l.append(md_e + hl_e * px[None, :])
+                we_l.append(hl_e * pw[None, :])
+            eps = np.hstack(ep_l)
+            we = stats.norm.pdf(eps) * np.hstack(we_l)
+
+            h = np.broadcast_to(z1[:, None], eps.shape)
+            k = -(z1[:, None] * (gam / hyp) + (1.0 / hyp) * eps)
+            h_safe = np.where(np.abs(h) < 1e-14, 1e-14, h)
+            k_safe = np.where(np.abs(k) < 1e-14, 1e-14, k)
+            t_hk = np.where(np.abs(h) < 1e-14, 0.0, special.owens_t(h_safe, (k - rho_bvn * h) / (h_safe * s1m)))
+            t_kh = np.where(np.abs(k) < 1e-14, 0.0, special.owens_t(k_safe, (h - rho_bvn * k) / (k_safe * s1m)))
+            ind = np.where((h * k > 0.0) | ((h * k == 0.0) & ((h + k) >= 0.0)), 0.0, 0.5)
+            p_plus = np.clip(0.5 * (stats.norm.cdf(h) + stats.norm.cdf(k)) - t_hk - t_kh - ind, 0.0, cdf_z[:, None])
+            th = np.clip(p_plus / np.maximum(cdf_z[:, None], 1e-300), 0.0, 1.0)
+            cond = special.betainc(M_val - m_val, m_val, 1.0 - th)
+            return float(np.sum(wu_arr[:, None] * we * cond))
+
+        auditor_prob_benchmarks = [
+            (100, 5, 3.6522, 85.2247),
+            (1000, 50, 0.05, 16.9000),
+            (1000, 500, 0.05, 76.5059),
+            (10000, 500, 0.05, 20.5431),
+        ]
+        for M_p, m_p, pi_p_val, auditor_pct in auditor_prob_benchmarks:
+            py_pct = quadrature.exact_prob_winner_funded(pi_p_val, m=m_p, M=M_p) * 100.0
+            ind_pct = _independent_reference_prob_winner_funded(pi_p_val, m_p, M_p) * 100.0
+            self.assertLess(abs(py_pct - ind_pct), 5e-5, f"Owen-T reference mismatch on ({M_p},{m_p},{pi_p_val}): {py_pct} vs {ind_pct}")
+            self.assertAlmostEqual(py_pct, auditor_pct, delta=3e-4)
+
+        # Zero-precision continuity across M=100, 1000, 10000 and diverse funding shares
+        for M_z, m_z in ((100, 5), (1000, 50), (1000, 500), (10000, 500), (10000, 2500), (10000, 5000)):
+            theo_lim_pct = 100.0 * float(m_z) / float(M_z)
+            self.assertAlmostEqual(quadrature.exact_prob_winner_funded(1e-20, m=m_z, M=M_z) * 100.0, theo_lim_pct, places=6)
+            self.assertAlmostEqual(quadrature.exact_prob_winner_funded(1e-300, m=m_z, M=M_z) * 100.0, theo_lim_pct, places=6)
+
+        exp_conv = quadrature.audit_quadrature_convergence()
+        self.assertGreaterEqual(exp_conv["n_pool_funding_pairs_audited"], 15)
+        self.assertLess(exp_conv["max_prob_quad_96_vs_128_diff"], 1e-6)
+        self.assertLess(exp_conv["max_emax_grid_320_vs_640_diff"], 1e-5)
+        self.assertLess(exp_conv["max_zero_precision_prob_diff"], 1e-7)
+        self.assertLess(exp_conv["max_zero_precision_emax_diff"], 1e-6)
+
+        # 3. P1.2 (JS) & P2: Node VM verification of large-pool/zero-precision JS parity & stripped/malformed empirical fallbacks
+        raw_manifest = core.load_results_manifest(core.RESULTS_JSON_PATH)
+        tpl_path = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+        sim_full_html = s4.build_simulator_html(raw_manifest, tpl_path)
+        m_span = _re.search(r"(/\*__MANIFEST_START__\*/)([\s\S]*?)(/\*__MANIFEST_END__\*/)", sim_full_html)
+        self.assertIsNotNone(m_span)
+
+        emb_stripped = json.loads(m_span.group(2))
+        emb_stripped.pop("nvca_bootstrap_records", None)
+        emb_stripped.pop("empirical_deals_records", None)
+        emb_stripped.pop("independent_empirical_diagnostics", None)
+        sim_stripped_html = sim_full_html[: m_span.start(2)] + json.dumps(emb_stripped) + sim_full_html[m_span.end(2) :]
+
+        emb_malformed = json.loads(m_span.group(2))
+        emb_malformed["nvca_bootstrap_records"] = [
+            {"period": "2021", "year_numeric": 2021.0, "total_funds": "585", "top_k_count": 10, "top_k_capital_share": 0.13},
+            {"period": "2026-Q1", "year_numeric": 2026.2, "total_funds": 172, "top_k_count": 5, "top_k_capital_share": 0.731},
+        ]
+        emb_malformed["empirical_deals_records"] = [{"deal_id": "bad", "company": ""}]
+        sim_malformed_html = sim_full_html[: m_span.start(2)] + json.dumps(emb_malformed) + sim_full_html[m_span.end(2) :]
+
+        node_bin = shutil.which("node")
+        self.assertIsNotNone(node_bin)
+        if node_bin:
+            js_r19 = """
+const fs = require("fs");
+const vm = require("vm");
+function bootSim(html) {
+  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)[1];
+  const elements = new Map();
+  function makeEl(id, initProps = {}) {
+    const el = Object.assign({
+      id, value: "1.25", min: "0.001", max: "250", step: "any", innerHTML: "", textContent: "",
+      style: { setProperty(){} }, dataset: {},
+      setAttribute(k, v){ this[k] = String(v); }, getAttribute(k){ return this[k] || ""; },
+      appendChild(){}, remove(){},
+      classList: { toggle(){}, add(){}, remove(){}, contains(){ return false; } },
+      addEventListener(){}, querySelector(){ return makeEl("c"); }, querySelectorAll(){ return []; },
+      getBoundingClientRect(){ return { width: 640, height: 320, left: 0, top: 0 }; }
+    }, initProps);
+    elements.set(id, el);
+    return el;
+  }
+  for (const [id, defVal] of [["sl-F","3.0"],["sl-alpha","1.25"],["sl-rho0","0.20"],["sl-phi","0.30"],["sl-r","0.00"],["sl-piy","0.25"],["sl-delta","0.50"],["sl-nref","100"]]) {
+    const m = html.match(new RegExp('<input id="' + id + '"[^>]*value="([^"]+)"'));
+    makeEl(id, { value: m ? m[1] : defVal });
+  }
+  const ctx = {
+    console, HTMLElement: function(){}, Math, Number, String, Boolean, Array, Object, JSON,
+    RegExp, Error, Set, Map, Float64Array, parseFloat, parseInt, isNaN, isFinite,
+    setTimeout: (fn)=>fn(), clearTimeout(){}, requestAnimationFrame: (fn)=>fn(),
+    navigator: { clipboard: { writeText: async()=>{} } },
+    window: { addEventListener(){}, innerWidth: 1440 },
+    document: {
+      createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+      getElementById: (id) => elements.get(id) || makeEl(id),
+      querySelector: (s) => makeEl(s), querySelectorAll(){ return []; }, addEventListener(){}
+    }
+  };
+  ctx.window.document = ctx.document;
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(script, ctx);
+  return { ctx, elements };
+}
+const inp = JSON.parse(fs.readFileSync(0, "utf8"));
+const full = bootSim(inp.fullHtml);
+const strip = bootSim(inp.strippedHtml);
+const malf = bootSim(inp.malformedHtml);
+const jsProbs = inp.probCases.map((c) => full.ctx.probWinnerFunded(c.Pi, c.m, c.M) * 100.0);
+const jsEmax = inp.emaxCases.map((c) => full.ctx.exactMaxFundedAndApparentWin(c.Pi, 1.0, c.m, c.M).maxFundedQ);
+process.stdout.write(JSON.stringify({
+  jsProbs,
+  jsEmax,
+  stripDiii: strip.elements.get("tbody-table-diii").innerHTML,
+  stripFig9a: strip.elements.get("stage-fig9a").innerHTML,
+  stripDeals: strip.elements.get("tbody-deals").innerHTML,
+  stripFig9b: strip.elements.get("stage-fig9b").innerHTML,
+  stripDiv: strip.elements.get("tbody-table-div").innerHTML,
+  stripDvi: strip.elements.get("tbody-table-dvi").innerHTML,
+  malfDiii: malf.elements.get("tbody-table-diii").innerHTML,
+  malfDeals: malf.elements.get("tbody-deals").innerHTML
+}));
+"""
+            prob_cases_19 = [
+                {"Pi": 3.6522, "m": 5, "M": 100},
+                {"Pi": 0.05, "m": 50, "M": 1000},
+                {"Pi": 0.05, "m": 500, "M": 1000},
+                {"Pi": 0.05, "m": 500, "M": 10000},
+                {"Pi": 50.0, "m": 2500, "M": 10000},
+                {"Pi": 1e-20, "m": 5, "M": 100},
+                {"Pi": 1e-20, "m": 50, "M": 1000},
+                {"Pi": 1e-20, "m": 500, "M": 10000},
+                {"Pi": 1e-300, "m": 500, "M": 10000},
+            ]
+            emax_cases_19 = [
+                {"Pi": 0.05, "m": 5, "M": 100},
+                {"Pi": 0.05, "m": 500, "M": 1000},
+                {"Pi": 0.05, "m": 500, "M": 10000},
+                {"Pi": 0.05, "m": 2500, "M": 10000},
+                {"Pi": 0.05, "m": 5000, "M": 10000},
+                {"Pi": 1e-20, "m": 5000, "M": 10000},
+            ]
+            pr19 = subprocess.run(
+                [node_bin, "-e", js_r19],
+                input=json.dumps({
+                    "fullHtml": sim_full_html,
+                    "strippedHtml": sim_stripped_html,
+                    "malformedHtml": sim_malformed_html,
+                    "probCases": prob_cases_19,
+                    "emaxCases": emax_cases_19,
+                }),
+                cwd=BASE_DIR,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(pr19.returncode, 0, f"Node Round-19 probe failed: {pr19.stderr}")
+            r19_out = json.loads(pr19.stdout)
+            for c_p, js_p in zip(prob_cases_19, r19_out["jsProbs"]):
+                py_p = quadrature.exact_prob_winner_funded(c_p["Pi"], m=c_p["m"], M=c_p["M"]) * 100.0
+                self.assertLess(abs(js_p - py_p), 1e-5, f"JS vs Python probWinnerFunded mismatch on {c_p}: {js_p} vs {py_p}")
+            for c_e, js_e in zip(emax_cases_19, r19_out["jsEmax"]):
+                py_e = quadrature.exact_expected_max_funded_quality(c_e["Pi"], m=c_e["m"], M=c_e["M"])
+                self.assertLess(abs(js_e - py_e), 1e-4, f"JS vs Python E[max q] mismatch on {c_e}: {js_e} vs {py_e}")
+
+            for html_frag in (
+                r19_out["stripDiii"],
+                r19_out["stripFig9a"],
+                r19_out["stripDeals"],
+                r19_out["stripFig9b"],
+                r19_out["stripDiv"],
+                r19_out["stripDvi"],
+                r19_out["malfDiii"],
+                r19_out["malfDeals"],
+            ):
+                self.assertIn("unavailable or malformed", html_frag)
+            for forbidden_tok in ("585", "2.01", "2.0056", "445", "1532", "Calibratable"):
+                self.assertNotIn(forbidden_tok, r19_out["stripDiii"])
+                self.assertNotIn(forbidden_tok, r19_out["stripFig9a"])
+                self.assertNotIn(forbidden_tok, r19_out["malfDiii"])
+
+        # 4. P3: Negative README & coverage JSON mutation tests
+        with open(os.path.join(BASE_DIR, "README.md"), "r", encoding="utf-8") as rf:
+            valid_readme = rf.read()
+        live_diag_dir = os.path.join(BASE_DIR, "outputs", "diagrams")
+
+        # Mutation A: 14/17 -> 17/17 modules >= 99% (rejected both with and without coverage JSON!)
+        mut_17_of_17 = valid_readme.replace("`14/17` files at `99%–100%`", "`17/17` files at `99%–100%`").replace(
+            "14 of 17 files at `99%–100%`", "17 of 17 files at `99%–100%`"
+        )
+        self.assertNotEqual(mut_17_of_17, valid_readme)
+        with self.assertRaises(AssertionError):
+            self._audit_readme_and_diagrams(mut_17_of_17, live_diag_dir, raw_manifest)
+
+        prod_py_rel_19 = sorted(
+            k for k in main_mod.compute_source_code_provenance()["source_file_sha256"]
+            if k.endswith(".py") and k != "test_replication.py"
+        )
+        exp_ge99_19 = int(self.VERIFIED_COVERAGE_BASELINE["high_cov_ge99_modules"])
+        full_cov_fixture = {
+            "totals": {
+                "covered_lines": int(self.VERIFIED_COVERAGE_BASELINE["covered_statements"]),
+                "num_statements": int(self.VERIFIED_COVERAGE_BASELINE["total_statements"]),
+            },
+            "files": {
+                rp: {"summary": {"percent_covered": 99.7 if idx < exp_ge99_19 else 97.4}}
+                for idx, rp in enumerate(prod_py_rel_19)
+            },
+        }
+        with self.assertRaises(AssertionError):
+            self._reconcile_readme_coverage_json(mut_17_of_17, full_cov_fixture)
+
+        # Mutation B: KINGMAKING_COVERAGE_JSON set to nonexistent path -> MUST FAIL EXPLICITLY
+        missing_cov_path = os.path.join(BASE_DIR, "outputs", "nonexistent_round19_coverage_report.json")
+        self.assertFalse(os.path.exists(missing_cov_path))
+        with mock.patch.dict(os.environ, {"KINGMAKING_COVERAGE_JSON": missing_cov_path}, clear=False):
+            with self.assertRaises(AssertionError):
+                self._audit_readme_and_diagrams(valid_readme, live_diag_dir, raw_manifest)
+
+        # Mutation C: Coverage JSON missing a production module or containing an unexpected module -> MUST FAIL
+        incomplete_cov_json = copy.deepcopy(full_cov_fixture)
+        incomplete_cov_json["files"].pop("kingmaking/quadrature.py")
+        with self.assertRaises(AssertionError):
+            self._reconcile_readme_coverage_json(valid_readme, incomplete_cov_json)
+
+        extra_mod_cov_json = copy.deepcopy(full_cov_fixture)
+        extra_mod_cov_json["files"]["kingmaking/rogue_untracked_module.py"] = {"summary": {"percent_covered": 100.0}}
+        with self.assertRaises(AssertionError):
+            self._reconcile_readme_coverage_json(valid_readme, extra_mod_cov_json)
+
+        # Mutation D: Deleting a documented runtime symbol in Section 6 or a math span in README -> MUST FAIL
+        mut_del_sym = valid_readme.replace(", `audit_quadrature_convergence()`", "", 1)
+        self.assertNotEqual(mut_del_sym, valid_readme)
+        with self.assertRaises(AssertionError):
+            self._audit_readme_and_diagrams(mut_del_sym, live_diag_dir, raw_manifest)
+
+        mut_del_math = valid_readme.replace("($F$)", "(F)", 1)
+        self.assertNotEqual(mut_del_math, valid_readme)
+        with self.assertRaises(AssertionError):
+            self._audit_readme_and_diagrams(mut_del_math, live_diag_dir, raw_manifest)
 
 
 if __name__ == "__main__":

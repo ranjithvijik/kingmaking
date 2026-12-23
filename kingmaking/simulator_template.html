@@ -1659,13 +1659,88 @@
     // 1. Exact Mathematical, Gaussian Quadrature & Order-Statistic Solvers
     // =========================================================================
     const LAMBDA_5_100 = 2.018205;
-    const FEATURED_DEALS = [
-      { name: "Mistral (€105m)", short: "Mistral", F: 113 },
-      { name: "Periodic Labs ($300m)", short: "Periodic", F: 300 },
-      { name: "Poolside ($500m)", short: "Poolside", F: 500 },
-      { name: "SSI Seed ($1bn)", short: "SSI $1bn", F: 1000 },
-      { name: "SSI / TML ($2bn)", short: "SSI/TML $2bn", F: 2000 }
-    ];
+
+    function isValidNvcaRecord(r) {
+      if (!r || typeof r !== "object") return false;
+      if (typeof r.period !== "string" || r.period.trim().length === 0) return false;
+      if (typeof r.year_numeric !== "number" || !Number.isFinite(r.year_numeric)) return false;
+      if (typeof r.total_funds !== "number" || !Number.isInteger(r.total_funds) || r.total_funds <= 0) return false;
+      if (typeof r.top_k_count !== "number" || !Number.isInteger(r.top_k_count) || r.top_k_count <= 0 || r.top_k_count >= r.total_funds) return false;
+      if (typeof r.top_k_capital_share !== "number" || !Number.isFinite(r.top_k_capital_share) || r.top_k_capital_share <= 0.0 || r.top_k_capital_share >= 1.0) return false;
+      if (typeof r.is_observed !== "boolean" || typeof r.excluded_from_structural_calibration !== "boolean") return false;
+      if (typeof r.unit_type !== "string" || r.unit_type.trim().length === 0) return false;
+      if (typeof r.data_provenance !== "string" || r.data_provenance.trim().length === 0) return false;
+      if (typeof r.alpha_lorenz !== "number" || !Number.isFinite(r.alpha_lorenz) || r.alpha_lorenz <= 1.0) return false;
+      if (typeof r.alpha_fs_unbiased !== "number" || !Number.isFinite(r.alpha_fs_unbiased)) return false;
+      return true;
+    }
+
+    function getValidatedNvcaRecords() {
+      const raw = MANIFEST && MANIFEST.nvca_bootstrap_records;
+      if (!Array.isArray(raw) || raw.length === 0 || !raw.every(isValidNvcaRecord)) {
+        return { valid: false, records: [] };
+      }
+      return { valid: true, records: raw };
+    }
+
+    function isValidDealRecord(d) {
+      if (!d || typeof d !== "object") return false;
+      if (typeof d.deal_id !== "number" || !Number.isInteger(d.deal_id)) return false;
+      if (typeof d.company !== "string" || d.company.trim().length === 0) return false;
+      if (typeof d.round_type !== "string" || d.round_type.trim().length === 0) return false;
+      if (typeof d.date !== "string" || d.date.trim().length === 0) return false;
+      if (typeof d.amount_usd_millions !== "number" || !Number.isFinite(d.amount_usd_millions) || d.amount_usd_millions <= 0.0) return false;
+      if (typeof d.single_round !== "boolean") return false;
+      if (typeof d.technical_evidence_status !== "string" || d.technical_evidence_status.trim().length === 0) return false;
+      return true;
+    }
+
+    function getValidatedDealRecords() {
+      const raw = MANIFEST && MANIFEST.empirical_deals_records;
+      if (!Array.isArray(raw) || raw.length === 0 || !raw.every(isValidDealRecord)) {
+        return { valid: false, records: [] };
+      }
+      return { valid: true, records: raw };
+    }
+
+    function buildFeaturedDealsFromRecords(dealRecords) {
+      if (!Array.isArray(dealRecords) || dealRecords.length === 0) return [];
+      const byAmount = new Map();
+      for (const d of dealRecords) {
+        if (!d.single_round || !d.overlay_featured) continue;
+        const fVal = Number(d.amount_usd_millions);
+        if (!byAmount.has(fVal)) byAmount.set(fVal, []);
+        byAmount.get(fVal).push(d);
+      }
+      return Array.from(byAmount.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([fVal, items]) => {
+          const shortNames = items.map((it) => {
+            const co = String(it.company);
+            if (co.includes("Safe Superintelligence")) return "SSI";
+            if (co.includes("Thinking Machines")) return "TML";
+            if (co.includes("Periodic")) return "Periodic";
+            if (co.includes("Mistral")) return "Mistral";
+            return co.split(" ")[0];
+          });
+          const uniqShort = Array.from(new Set(shortNames)).join("/");
+          const fDisp = fVal >= 1000 ? `$${(fVal / 1000).toFixed(fVal % 1000 === 0 ? 0 : 1)}bn` : `$${fVal}m`;
+          return {
+            name: `${uniqShort} (${fDisp})`,
+            short: fVal >= 1000 ? `${uniqShort} ${fDisp}` : uniqShort,
+            F: fVal
+          };
+        });
+    }
+
+    function renderUnavailableStage(stageId, legId, message) {
+      const st = document.getElementById(stageId);
+      if (st) {
+        st.innerHTML = `<div role="status" class="data-unavailable-notice" style="padding:2.2rem 1.2rem;text-align:center;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;font-size:0.86rem;font-weight:600;">${escHtml(message)}</div>`;
+      }
+      const lg = legId ? document.getElementById(legId) : null;
+      if (lg) lg.innerHTML = "";
+    }
 
     const COLORS = {
       blue: "#0072B2",
@@ -1937,19 +2012,114 @@
       return 1.0 - bt * betaContFrac(b, a, 1.0 - x) / b;
     }
 
-    // 96-pt outer Gauss-Legendre & probabilist Gauss-Hermite + 20-pt Genz (2004) Bivariate Normal inner rule
-    const GL96 = buildGaussLegendre(96);
-    const GH96 = buildProbabilistGaussHermite(96);
-    const GL20 = buildGaussLegendre(20);
-    const GH96_ACT_Z = [];
-    const GH96_ACT_P = [];
-    for (let j = 0; j < 96; j++) {
-      if (GH96.p[j] >= 1e-17) {
-        GH96_ACT_Z.push(GH96.z[j]);
-        GH96_ACT_P.push(GH96.p[j]);
+    function regIncompleteBetaInv(a, b, q) {
+      if (q <= 0.0) return 0.0;
+      if (q >= 1.0) return 1.0;
+      const logBetaPrefix = logGamma(a + b) - logGamma(a) - logGamma(b);
+      let lo = 0.0, hi = 1.0;
+      const mean = a / (a + b);
+      const sd = Math.sqrt((a * b) / ((a + b) * (a + b) * (a + b + 1.0)));
+      let x = Math.min(1.0 - 1e-12, Math.max(1e-12, mean + sd * normPpf(Math.min(1.0 - 1e-12, Math.max(1e-12, q)))));
+      for (let it = 0; it < 48; it++) {
+        const fx = regIncompleteBetaLogPre(a, b, logBetaPrefix, x) - q;
+        if (Math.abs(fx) <= 1e-14) break;
+        if (fx < 0.0) lo = x;
+        else hi = x;
+        const logPdf = logBetaPrefix + (a - 1.0) * Math.log(Math.max(x, 1e-300)) + (b - 1.0) * Math.log1p(-Math.min(x, 1.0 - 1e-16));
+        const pdf = logPdf > -740.0 ? Math.exp(logPdf) : 0.0;
+        if (pdf > 1e-280) {
+          const cand = x - fx / pdf;
+          x = (cand > lo && cand < hi) ? cand : 0.5 * (lo + hi);
+        } else {
+          x = 0.5 * (lo + hi);
+        }
+        if (hi - lo <= 1e-15 * Math.max(1e-12, x)) break;
       }
+      return Math.min(1.0, Math.max(0.0, x));
     }
+
+    function buildSin2OuterRule(n) {
+      const gl = buildGaussLegendre(n);
+      const t = new Float64Array(n);
+      const sinH = new Float64Array(n);
+      const u = new Float64Array(n);
+      const omU = new Float64Array(n);
+      const w = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const ti = 0.5 * (gl.x[i] + 1.0);
+        const sh = Math.sin(0.5 * Math.PI * ti);
+        const ch = Math.cos(0.5 * Math.PI * ti);
+        t[i] = ti;
+        sinH[i] = sh;
+        u[i] = sh * sh;
+        omU[i] = ch * ch;
+        w[i] = 0.25 * Math.PI * Math.sin(Math.PI * ti) * gl.w[i];
+      }
+      return { n, t, sinH, u, omU, w };
+    }
+
+    function buildLegendreRightTailRule(k) {
+      const gl = buildGaussLegendre(k);
+      const P = Array.from({ length: k }, () => new Float64Array(k + 1));
+      for (let j = 0; j < k; j++) {
+        const x = gl.x[j];
+        P[j][0] = 1.0;
+        P[j][1] = x;
+        for (let deg = 2; deg <= k; deg++) {
+          P[j][deg] = ((2.0 * deg - 1.0) * x * P[j][deg - 1] - (deg - 1.0) * P[j][deg - 2]) / deg;
+        }
+      }
+      const J = Array.from({ length: k }, () => new Float64Array(k));
+      for (let i = 0; i < k; i++) {
+        J[0][i] = 1.0 - gl.x[i];
+        for (let deg = 1; deg < k; deg++) {
+          J[deg][i] = (P[i][deg - 1] - P[i][deg + 1]) / (2.0 * deg + 1.0);
+        }
+      }
+      const mr = Array.from({ length: k }, () => new Float64Array(k));
+      for (let j = 0; j < k; j++) {
+        for (let i = 0; i < k; i++) {
+          let s = 0.0;
+          for (let deg = 0; deg < k; deg++) {
+            s += 0.5 * (2.0 * deg + 1.0) * P[j][deg] * J[deg][i];
+          }
+          mr[j][i] = gl.w[j] * s;
+        }
+      }
+      return { k, x: gl.x, w: gl.w, mr };
+    }
+
+    // Endpoint-smoothed 64-pt outer sin^2 rule + adaptive rank-transition rule + 14-pt Genz (2004) BVN rule
+    const OUTER_SIN2_64 = buildSin2OuterRule(64);
+    const OUTER_SIN2_36 = buildSin2OuterRule(36);
+    const GL10 = buildGaussLegendre(10);
+    const GL16_INNER = buildGaussLegendre(16);
+    const GL38 = buildGaussLegendre(38);
+    const GL14 = buildGaussLegendre(14);
+    const SPEC_TAIL_18 = buildLegendreRightTailRule(18);
     const PROB_WIN_CACHE = new Map();
+    const MAX_FUND_CACHE = new Map();
+    const BETA_QUANT_CACHE = new Map();
+
+    function getBetaQuantileNodes36(mInt, MInt) {
+      const key = `${mInt}|${MInt}`;
+      if (BETA_QUANT_CACHE.has(key)) return BETA_QUANT_CACHE.get(key);
+      const nOut = OUTER_SIN2_36.n;
+      const uArr = new Float64Array(nOut);
+      const omuArr = new Float64Array(nOut);
+      const sTildeArr = new Float64Array(nOut);
+      for (let i = 0; i < nOut; i++) {
+        const u = regIncompleteBetaInv(MInt - mInt, mInt + 1, OUTER_SIN2_36.u[i]);
+        const omu = regIncompleteBetaInv(mInt + 1, MInt - mInt, OUTER_SIN2_36.omU[i]);
+        uArr[i] = u;
+        omuArr[i] = omu;
+        sTildeArr[i] = u <= 0.5 ? normPpf(Math.max(u, 1e-300)) : -normPpf(Math.max(omu, 1e-300));
+      }
+      const res = { u: uArr, omu: omuArr, sTilde: sTildeArr };
+      if (BETA_QUANT_CACHE.size >= 32) BETA_QUANT_CACHE.clear();
+      BETA_QUANT_CACHE.set(key, res);
+      return res;
+    }
 
     function probWinnerFunded(Pi, mFunded = null, mCand = null) {
       const hc = (typeof activeHiddenConfig !== "undefined" && activeHiddenConfig) ? activeHiddenConfig : null;
@@ -1959,102 +2129,153 @@
       const mInt = Math.max(1, Math.min(MInt - 1, halfUpRoundPos(mFundUse)));
       const piVal = Number(Pi);
       if (!Number.isFinite(piVal) || piVal <= 0.0) return mInt / MInt;
+      const gamma = Math.sqrt(piVal);
+      if (gamma <= 0.0) return mInt / MInt;
 
       const cacheKey = `${piVal.toPrecision(15)}|${mInt}|${MInt}`;
       if (PROB_WIN_CACHE.has(cacheKey)) return PROB_WIN_CACHE.get(cacheKey);
 
-      const tau = 1.0 / Math.sqrt(piVal);
+      const hyp = Math.hypot(1.0, gamma);
+      const invHyp = gamma / hyp;
+      const tauInvHyp = 1.0 / hyp;
       const invM = 1.0 / MInt;
       const nRem = MInt - 1;
       const aBeta = MInt - mInt;
       const bBeta = mInt;
       const logBetaPrefix = logGamma(aBeta + bBeta) - logGamma(aBeta) - logGamma(bBeta);
       const useFastSum = mInt <= 16 && MInt <= 180;
-      const nGh = GH96_ACT_Z.length;
-      const useGenz = piVal <= 25.0;
-      const sinT = new Float64Array(20);
-      const inv2Cos2 = new Float64Array(20);
-      const wG = new Float64Array(20);
-      let invHypot = 0.0;
+      const useGenz = gamma <= 5.0;
+      const sinT = new Float64Array(14);
+      const inv2Cos2 = new Float64Array(14);
+      const wG = new Float64Array(14);
       let lowCut = 0.0;
+      let tau = 0.0;
       if (useGenz) {
-        invHypot = 1.0 / Math.sqrt(1.0 + tau * tau);
-        const asinR = Math.asin(-invHypot);
-        const halfAsin = 0.5 * asinR;
+        const halfAsin = -0.5 * Math.asin(Math.min(1.0, Math.max(-1.0, invHyp)));
         const scaleW = halfAsin / (2.0 * Math.PI);
-        for (let k = 0; k < 20; k++) {
-          const th = halfAsin * (GL20.x[k] + 1.0);
+        for (let k = 0; k < 14; k++) {
+          const th = halfAsin * (GL14.x[k] + 1.0);
           sinT[k] = Math.sin(th);
           const cs = Math.cos(th);
           inv2Cos2[k] = 0.5 / (cs * cs);
-          wG[k] = scaleW * GL20.w[k];
+          wG[k] = scaleW * GL14.w[k];
         }
       } else {
+        tau = 1.0 / gamma;
         lowCut = -10.0 - Math.sqrt(2.0 * Math.log(Math.max(MInt, 2)));
       }
 
-      let total = 0.0;
-      for (let i = 0; i < 96; i++) {
-        const u = 0.5 * (1.0 + GL96.x[i]);
-        const wU = 0.5 * GL96.w[i];
-        const logPhi = Math.log(u) * invM;
-        const cdfZ1 = Math.exp(logPhi);
-        const z1 = logPhi > -0.5 ? normIsf(-Math.expm1(logPhi)) : normPpf(cdfZ1);
-        const z1Sq = z1 * z1;
-        let rowSum = 0.0;
-        for (let j = 0; j < nGh; j++) {
-          const s1 = z1 + tau * GH96_ACT_Z[j];
-          let pPlus = 0.0;
-          if (useGenz) {
-            const kv = -s1 * invHypot;
-            const kvSq = kv * kv;
-            const twoHK = 2.0 * z1 * kv;
-            let gInt = 0.0;
-            for (let k = 0; k < 20; k++) {
-              gInt += wG[k] * Math.exp(-(z1Sq + kvSq - twoHK * sinT[k]) * inv2Cos2[k]);
-            }
-            pPlus = cdfZ1 * normCdf(kv) + gInt;
-          } else {
-            const a = Math.min(z1, Math.max(lowCut, s1 - 9.0 * tau));
-            const b = Math.min(z1, Math.max(lowCut, s1 + 9.0 * tau));
-            if (b > a) {
-              const half = 0.5 * (b - a), mid = 0.5 * (b + a);
-              for (let k = 0; k < 20; k++) {
-                const xv = mid + half * GL20.x[k];
-                pPlus += GL20.w[k] * normPdf(xv) * normCdf((xv - s1) / tau);
-              }
-              pPlus *= half;
-            }
-            if (z1 > b) {
-              pPlus += Math.max(0.0, cdfZ1 - normCdf(b));
-            }
+      function evalCondAtEps(z1, z1Sq, cdfZ1, eps1) {
+        let pPlus = 0.0;
+        if (useGenz) {
+          const kv = -(z1 * invHyp + tauInvHyp * eps1);
+          const kvSq = kv * kv;
+          const twoHK = 2.0 * z1 * kv;
+          let gInt = 0.0;
+          for (let k = 0; k < 14; k++) {
+            gInt += wG[k] * Math.exp(-(z1Sq + kvSq - twoHK * sinT[k]) * inv2Cos2[k]);
           }
-          const th = Math.min(1.0, Math.max(0.0, pPlus / Math.max(cdfZ1, 1e-300)));
-          let cond = 0.0;
-          if (th <= 0.0) {
-            cond = 1.0;
-          } else if (th < 1.0) {
-            if (useFastSum) {
-              const omt = 1.0 - th;
-              const omtPow = Math.pow(omt, nRem);
-              if (omtPow > 1e-300) {
-                const ratio = th / omt;
-                let term = omtPow;
-                cond = term;
-                for (let r = 1; r < mInt; r++) {
-                  term *= ratio * ((nRem - r + 1) / r);
-                  cond += term;
-                }
-              } else {
-                cond = regIncompleteBetaLogPre(aBeta, bBeta, logBetaPrefix, omt);
-              }
-            } else {
-              cond = regIncompleteBetaLogPre(aBeta, bBeta, logBetaPrefix, 1.0 - th);
+          pPlus = cdfZ1 * normCdf(kv) + gInt;
+        } else {
+          const s1 = z1 + tau * eps1;
+          const a = Math.min(z1, Math.max(lowCut, s1 - 9.0 * tau));
+          const b = Math.min(z1, Math.max(lowCut, s1 + 9.0 * tau));
+          if (b > a) {
+            const half = 0.5 * (b - a), mid = 0.5 * (b + a);
+            for (let k = 0; k < 14; k++) {
+              const xv = mid + half * GL14.x[k];
+              pPlus += GL14.w[k] * normPdf(xv) * normCdf((xv - s1) * gamma);
             }
+            pPlus *= half;
           }
-          rowSum += GH96_ACT_P[j] * cond;
+          if (z1 > b) {
+            pPlus += Math.max(0.0, cdfZ1 - normCdf(b));
+          }
         }
-        total += wU * rowSum;
+        const th = Math.min(1.0, Math.max(0.0, pPlus / Math.max(cdfZ1, 1e-300)));
+        if (th <= 0.0) return 1.0;
+        if (th >= 1.0) return 0.0;
+        if (useFastSum) {
+          const omt = 1.0 - th;
+          const omtPow = Math.pow(omt, nRem);
+          if (omtPow > 1e-300) {
+            const ratio = th / omt;
+            let term = omtPow, cond = term;
+            for (let r = 1; r < mInt; r++) {
+              term *= ratio * ((nRem - r + 1) / r);
+              cond += term;
+            }
+            return cond;
+          }
+          return regIncompleteBetaLogPre(aBeta, bBeta, logBetaPrefix, omt);
+        }
+        return regIncompleteBetaLogPre(aBeta, bBeta, logBetaPrefix, 1.0 - th);
+      }
+
+      const E_MAX = 9.5;
+      const p0 = mInt / MInt;
+      const zP0 = normPpf(Math.min(1.0 - 1e-15, Math.max(1e-15, p0)));
+      const phiZp0 = Math.max(normPdf(zP0), 1e-12);
+      const betaSd = Math.sqrt((p0 * (1.0 - p0)) / (MInt + 1.0));
+
+      let total = 0.0;
+      for (let i = 0; i < 64; i++) {
+        const ti = OUTER_SIN2_64.t[i];
+        const omUi = OUTER_SIN2_64.omU[i];
+        const logU = ti <= 0.5 ? 2.0 * Math.log(Math.max(OUTER_SIN2_64.sinH[i], 1e-300)) : Math.log1p(-omUi);
+        const logPhi = logU * invM;
+        const cdfZ1 = Math.exp(logPhi);
+        const sfZ1 = omUi < 1e-7
+          ? (omUi * invM) * (1.0 + 0.5 * (1.0 - invM) * omUi)
+          : -Math.expm1(logPhi);
+        const z1 = ti > 0.5
+          ? -normPpf(Math.min(0.5, Math.max(1e-300, sfZ1)))
+          : normPpf(Math.min(0.999999, Math.max(1e-300, cdfZ1)));
+        const z1Sq = z1 * z1;
+
+        const haz = normPdf(z1) / Math.max(cdfZ1, 1e-300);
+        const muTrunc = -haz;
+        const varTrunc = Math.min(1.0, Math.max(1e-6, 1.0 - z1 * haz - haz * haz));
+        const effSdOverTau = Math.hypot(Math.sqrt(varTrunc) * gamma, 1.0);
+        const epsCenter = (muTrunc - z1) * gamma - effSdOverTau * zP0;
+        const epsHw = Math.min(E_MAX, Math.max(1e-4, 9.0 * effSdOverTau * (betaSd / phiZp0)));
+        const eLo = Math.min(E_MAX, Math.max(-E_MAX, epsCenter - epsHw));
+        const eHi = Math.min(E_MAX, Math.max(-E_MAX, epsCenter + epsHw));
+        const eL0 = Math.max(-E_MAX, eLo - 3.2);
+        const eR0 = Math.min(E_MAX, eHi + 3.2);
+
+        let rowSum = 0.0;
+        const panels = [
+          [eL0, eLo, GL10],
+          [eLo, eHi, GL38],
+          [eHi, eR0, GL10]
+        ];
+        if (eL0 > -E_MAX && evalCondAtEps(z1, z1Sq, cdfZ1, eL0) > 1e-11) {
+          panels.unshift([-E_MAX, eL0, GL16_INNER]);
+        }
+        if (eR0 < E_MAX) {
+          if (evalCondAtEps(z1, z1Sq, cdfZ1, eR0) > 1.0 - 1e-11) {
+            rowSum += normSf(eR0);
+          } else {
+            const eRMid = 0.5 * (eR0 + E_MAX);
+            panels.push([eR0, eRMid, GL16_INNER], [eRMid, E_MAX, GL16_INNER]);
+          }
+        }
+
+        for (let pIdx = 0; pIdx < panels.length; pIdx++) {
+          const pa = panels[pIdx][0], pb = panels[pIdx][1], rule = panels[pIdx][2];
+          const hlP = 0.5 * (pb - pa);
+          if (hlP <= 1e-15) continue;
+          const mdP = 0.5 * (pb + pa);
+          const nNodes = rule.x.length;
+          for (let j = 0; j < nNodes; j++) {
+            const eps1 = mdP + hlP * rule.x[j];
+            const wEps = normPdf(eps1) * hlP * rule.w[j];
+            if (wEps <= 1e-300) continue;
+            rowSum += wEps * evalCondAtEps(z1, z1Sq, cdfZ1, eps1);
+          }
+        }
+        total += OUTER_SIN2_64.w[i] * rowSum;
       }
       const resVal = Math.min(1.0, Math.max(0.0, total));
       if (PROB_WIN_CACHE.size >= 512) PROB_WIN_CACHE.clear();
@@ -2062,81 +2283,141 @@
       return resVal;
     }
 
-    // Order-statistic quadrature for E[max_{j in funded} q_j] & apparent ex-post winner (+1 sigma_q boost)
-    const Z_GRID_80 = [];
-    const PHI_Z_80 = [];
-    for (let i = 0; i < 80; i++) {
-      const zv = -5.2 + (11.6 * i) / 79.0;
-      Z_GRID_80.push(zv);
-      PHI_Z_80.push(normPdf(zv));
-    }
-    const DZ_80 = 11.6 / 79.0;
+    // Beta-quantile & spectral Legendre quadrature for E[max_{j in funded} q_j] & apparent ex-post winner
+    function exactMaxFundedAndApparentWin(Pi, boost = 1.0, mFunded = null, mCand = null) {
+      const hc = (typeof activeHiddenConfig !== "undefined" && activeHiddenConfig) ? activeHiddenConfig : null;
+      const mCandUse = mCand != null ? mCand : (hc && Number.isFinite(Number(hc.mCandidates)) ? hc.mCandidates : 100);
+      const mFundUse = mFunded != null ? mFunded : (hc && Number.isFinite(Number(hc.mFunded)) ? hc.mFunded : 5);
+      const MInt = Math.max(2, halfUpRoundPos(mCandUse));
+      const mInt = Math.max(1, Math.min(MInt - 1, halfUpRoundPos(mFundUse)));
+      const piVal = Number(Pi);
+      const boostVal = Number.isFinite(Number(boost)) ? Number(boost) : 1.0;
+      const gamma = (Number.isFinite(piVal) && piVal > 0.0) ? Math.sqrt(piVal) : 0.0;
+      const cacheKey = `${gamma.toPrecision(12)}|${boostVal.toFixed(6)}|${mInt}|${MInt}`;
+      if (MAX_FUND_CACHE.has(cacheKey)) return MAX_FUND_CACHE.get(cacheKey);
 
-    function exactMaxFundedAndApparentWin(Pi, boost = 1.0) {
-      const tau = 1.0 / Math.sqrt(Math.max(1e-6, Pi));
-      const sigS = Math.sqrt(1.0 + tau * tau);
-      const sh = 0.5 * (3.25 - 0.55), sm = 0.5 * (3.25 + 0.55);
-      let expMaxQ = 0.0, expAppWin = 0.0;
-      const gHi = new Float64Array(80);
-      const gLo = new Float64Array(80);
-      const GHi = new Float64Array(80);
-      const GLo = new Float64Array(80);
+      const hyp = Math.hypot(1.0, gamma);
+      const bound = Math.max(8.5, 7.0 + Math.sqrt(2.0 * Math.log(Math.max(MInt, 2))));
+      const zPeak = Math.sqrt(2.0 * Math.log(Math.max(MInt, 2)));
+      const K = SPEC_TAIL_18.k;
+      const gx = SPEC_TAIL_18.x, gw = SPEC_TAIL_18.w, mr = SPEC_TAIL_18.mr;
+      const bq = getBetaQuantileNodes36(mInt, MInt);
 
-      for (let k = 0; k < 16; k++) {
-        const sNode = sm + sh * GL_X[k];
-        const u = Math.max(1e-15, Math.min(1.0 - 1e-15, normCdf(sNode)));
-        const omu = 1.0 - u;
-        const fOrd = Math.exp(LOG_ORD_COEFF_95_100 + 94.0 * Math.log(u) + 5.0 * Math.log(omu)) * normPdf(sNode);
-        const wOrd = sh * GL_W[k] * fOrd;
-        const T = sigS * sNode;
+      let expMaxQ = 0.0;
+      let expAppWin = 0.0;
+      const nOut = OUTER_SIN2_36.n;
+      const gPan = Array.from({ length: 9 }, () => new Float64Array(K));
+      const zPan = Array.from({ length: 9 }, () => new Float64Array(K));
+      const wPan = Array.from({ length: 9 }, () => new Float64Array(K));
+      const hlPan = new Float64Array(9);
+      const massPan = new Float64Array(9);
+      const gBarAll = Array.from({ length: 9 }, () => new Float64Array(K));
+      const gLoPan = Array.from({ length: 9 }, () => new Float64Array(K));
+      const massLoPan = new Float64Array(9);
+      const gBarLoAll = Array.from({ length: 9 }, () => new Float64Array(K));
 
-        for (let i = 0; i < 80; i++) {
-          const pAb = normCdf((Z_GRID_80[i] - T) / tau);
-          gHi[i] = (PHI_Z_80[i] * pAb) / omu;
-          gLo[i] = (PHI_Z_80[i] * (1.0 - pAb)) / u;
+      for (let qIdx = 0; qIdx < nOut; qIdx++) {
+        const wOut = OUTER_SIN2_36.w[qIdx];
+        const u = bq.u[qIdx];
+        const omu = bq.omu[qIdx];
+        const sh = bq.sTilde[qIdx] * hyp;
+
+        let cLo = -2.0, cHi = 2.0;
+        if (gamma > 0.25) {
+          const zCut = Math.min(bound, Math.max(-bound, sh / gamma));
+          const hw = Math.min(3.0, 8.5 / gamma);
+          cLo = Math.min(bound, Math.max(-bound, zCut - hw));
+          cHi = Math.min(bound, Math.max(-bound, zCut + hw));
         }
-        GHi[0] = 0.0;
-        GLo[0] = 0.0;
-        for (let i = 1; i < 80; i++) {
-          GHi[i] = GHi[i - 1] + 0.5 * (gHi[i - 1] + gHi[i]) * DZ_80;
-          GLo[i] = GLo[i - 1] + 0.5 * (gLo[i - 1] + gLo[i]) * DZ_80;
-        }
-        const totHi = Math.max(1e-15, GHi[79]);
-        const totLo = Math.max(1e-15, GLo[79]);
-        for (let i = 0; i < 80; i++) {
-          GHi[i] = Math.min(1.0, Math.max(0.0, GHi[i] / totHi));
-          GLo[i] = Math.min(1.0, Math.max(0.0, GLo[i] / totLo));
-        }
+        const negEdges = [-bound, -3.0, Math.min(cLo, 0.0), Math.min(cHi, 0.0), 0.0].sort((a, b) => a - b);
+        const posEdges = [0.0, Math.min(2.0, 0.6 * zPeak + 0.5), Math.min(bound - 0.5, zPeak + 1.0), Math.max(cLo, 0.0), Math.max(cHi, 0.0), bound].sort((a, b) => a - b);
 
-        // 1. E[max_{j in S} q_j | T] = integral (1{z>=0} - G_hi(z)^5) dz
-        let muMax = 0.0;
-        for (let i = 0; i < 80; i++) {
-          const gp5 = Math.pow(GHi[i], 5);
-          const ig = Z_GRID_80[i] >= 0 ? 1.0 - gp5 : -gp5;
-          muMax += (i === 0 || i === 79 ? 0.5 : 1.0) * ig * DZ_80;
-        }
-        expMaxQ += wOrd * muMax;
-
-        // 2. Apparent ex-post winner probability (+boost to funded m=5)
-        const shiftSteps = boost / DZ_80;
-        let pApp = 0.0, prevLo95 = 0.0;
-        for (let i = 0; i < 80; i++) {
-          const curLo95 = Math.pow(GLo[i], 95);
-          const dLo = curLo95 - prevLo95;
-          prevLo95 = curLo95;
-          const srcIdx = i - shiftSteps;
-          let gShift = 0.0;
-          if (srcIdx >= 79) gShift = 1.0;
-          else if (srcIdx > 0) {
-            const i0 = Math.floor(srcIdx);
-            const fr = srcIdx - i0;
-            gShift = (1.0 - fr) * GHi[i0] + fr * GHi[i0 + 1];
+        let totHi = 0.0, totLo = 0.0;
+        for (let p = 0; p < 9; p++) {
+          const pa = p < 4 ? negEdges[p] : posEdges[p - 4];
+          const pb = p < 4 ? negEdges[p + 1] : posEdges[p - 3];
+          const hl = 0.5 * (pb - pa), md = 0.5 * (pb + pa);
+          hlPan[p] = hl;
+          let mHi = 0.0, mLo = 0.0;
+          for (let j = 0; j < K; j++) {
+            const zv = md + hl * gx[j];
+            const wv = hl * gw[j];
+            zPan[p][j] = zv;
+            wPan[p][j] = wv;
+            const phiZ = normPdf(zv);
+            const pAb = normCdf(gamma * zv - sh);
+            const gh = (phiZ * pAb) / Math.max(omu, 1e-300);
+            const glv = (phiZ * (1.0 - pAb)) / Math.max(u, 1e-300);
+            gPan[p][j] = gh;
+            gLoPan[p][j] = glv;
+            mHi += gh * wv;
+            mLo += glv * wv;
           }
-          pApp += (1.0 - Math.pow(gShift, 5)) * dLo;
+          massPan[p] = mHi;
+          massLoPan[p] = mLo;
+          totHi += mHi;
+          totLo += mLo;
         }
-        expAppWin += wOrd * pApp;
+        totHi = Math.max(totHi, 1e-300);
+        totLo = Math.max(totLo, 1e-300);
+
+        let rCumHi = 0.0, rCumLo = 0.0, muMax = 0.0;
+        for (let p = 8; p >= 0; p--) {
+          const hl = hlPan[p];
+          for (let i = 0; i < K; i++) {
+            let tailH = 0.0, tailL = 0.0;
+            for (let j = 0; j < K; j++) {
+              tailH += gPan[p][j] * mr[j][i];
+              tailL += gLoPan[p][j] * mr[j][i];
+            }
+            const gbH = Math.min(1.0, Math.max(0.0, (rCumHi + hl * tailH) / totHi));
+            const gbL = Math.min(1.0, Math.max(0.0, (rCumLo + hl * tailL) / totLo));
+            gBarAll[p][i] = gbH;
+            gBarLoAll[p][i] = gbL;
+            const logG = gbH < 1.0 ? Math.log1p(-gbH) : -Infinity;
+            const ig = p >= 4
+              ? (gbH < 1.0 ? -Math.expm1(mInt * logG) : 1.0)
+              : (gbH < 1.0 ? -Math.exp(mInt * logG) : 0.0);
+            muMax += ig * wPan[p][i];
+          }
+          rCumHi += massPan[p];
+          rCumLo += massLoPan[p];
+        }
+        expMaxQ += wOut * muMax;
+
+        const flatZ = [], flatGHi = [], flatGLo = [];
+        for (let p = 0; p < 9; p++) {
+          if (hlPan[p] <= 1e-14) continue;
+          for (let i = 0; i < K; i++) {
+            flatZ.push(zPan[p][i]);
+            flatGHi.push(1.0 - gBarAll[p][i]);
+            flatGLo.push(1.0 - gBarLoAll[p][i]);
+          }
+        }
+        let pApp = 0.0, prevLoPow = 0.0, ptr = 0;
+        const nFl = flatZ.length, nUnf = MInt - mInt;
+        for (let idx = 0; idx < nFl; idx++) {
+          const curLoPow = Math.pow(Math.min(1.0, Math.max(0.0, flatGLo[idx])), nUnf);
+          const dLo = Math.max(0.0, curLoPow - prevLoPow);
+          prevLoPow = curLoPow;
+          const zTarget = flatZ[idx] - boostVal;
+          let gShift = 0.0;
+          if (zTarget >= flatZ[nFl - 1]) {
+            gShift = 1.0;
+          } else if (zTarget > flatZ[0]) {
+            while (ptr + 1 < nFl && flatZ[ptr + 1] < zTarget) ptr++;
+            const denom = Math.max(1e-15, flatZ[ptr + 1] - flatZ[ptr]);
+            const fr = Math.min(1.0, Math.max(0.0, (zTarget - flatZ[ptr]) / denom));
+            gShift = (1.0 - fr) * flatGHi[ptr] + fr * flatGHi[ptr + 1];
+          }
+          pApp += (1.0 - Math.pow(Math.min(1.0, Math.max(0.0, gShift)), mInt)) * dLo;
+        }
+        expAppWin += wOut * pApp;
       }
-      return { maxFundedQ: expMaxQ, apparentWinPct: Math.min(100.0, Math.max(0.0, expAppWin * 100.0)) };
+      const outObj = { maxFundedQ: expMaxQ, apparentWinPct: Math.min(100.0, Math.max(0.0, expAppWin * 100.0)) };
+      if (MAX_FUND_CACHE.size >= 256) MAX_FUND_CACHE.clear();
+      MAX_FUND_CACHE.set(cacheKey, outObj);
+      return outObj;
     }
 
     // Two-category Gauss-Legendre/Hermite quadrature for Figure 8(b) (M_A=50 biased, M_B=50 alt paradigm)
@@ -2331,34 +2612,39 @@
         && MANIFEST.independent_empirical_diagnostics
         && MANIFEST.independent_empirical_diagnostics.distribution_comparison_2025
         && MANIFEST.independent_empirical_diagnostics.distribution_comparison_2025.lognormal;
-      const mu = (lnObj && Number.isFinite(Number(lnObj.mu_log_m))) ? Number(lnObj.mu_log_m) : 3.337737487084526;
-      const sigma = (lnObj && Number.isFinite(Number(lnObj.sigma))) ? Number(lnObj.sigma) : 1.6751707758056913;
-      return { mu, sigma };
+      const mu = (lnObj && typeof lnObj.mu_log_m === "number" && Number.isFinite(lnObj.mu_log_m)) ? lnObj.mu_log_m : NaN;
+      const sigma = (lnObj && typeof lnObj.sigma === "number" && Number.isFinite(lnObj.sigma) && lnObj.sigma > 0.0) ? lnObj.sigma : NaN;
+      return { valid: Number.isFinite(mu) && Number.isFinite(sigma), mu, sigma };
     }
     function lognormalImpliedPopulation(kappa, nRef) {
-      const { mu, sigma } = getLognormal2025Params();
+      const { valid, mu, sigma } = getLognormal2025Params();
+      if (!valid) return NaN;
       const sfRef = normSfExact((Math.log(100.0 / kappa) - mu) / sigma);
       return sfRef > 0 ? nRef / sfRef : 0.0;
     }
     function lognormalKingmakersN(F, kappa, nRef) {
-      const { mu, sigma } = getLognormal2025Params();
+      const { valid, mu, sigma } = getLognormal2025Params();
+      if (!valid) return NaN;
       const sfRef = normSfExact((Math.log(100.0 / kappa) - mu) / sigma);
       const sfF = normSfExact((Math.log(F / kappa) - mu) / sigma);
       return sfRef > 0 ? nRef * (sfF / sfRef) : 0.0;
     }
     function lognormalThresholdFStar(kappa, rho, nRef) {
-      const { mu, sigma } = getLognormal2025Params();
+      const { valid, mu, sigma } = getLognormal2025Params();
+      if (!valid) return null;
       const sfRef = normSfExact((Math.log(100.0 / kappa) - mu) / sigma);
       const targetSf = sfRef / (nRef * rho);
       if (!(targetSf > 0 && targetSf < 1.0)) return null;
       return kappa * Math.exp(mu + sigma * (-normPpfExact(targetSf)));
     }
     function lognormalFixedPopKingmakersN(F, kappa, nPop) {
-      const { mu, sigma } = getLognormal2025Params();
+      const { valid, mu, sigma } = getLognormal2025Params();
+      if (!valid || !Number.isFinite(nPop)) return NaN;
       return nPop * normSfExact((Math.log(F / kappa) - mu) / sigma);
     }
     function lognormalFixedPopThresholdFStar(kappa, rho, nPop) {
-      const { mu, sigma } = getLognormal2025Params();
+      const { valid, mu, sigma } = getLognormal2025Params();
+      if (!valid || !Number.isFinite(nPop) || nPop <= 0) return null;
       const targetSf = 1.0 / (nPop * rho);
       if (!(targetSf > 0 && targetSf < 1.0)) return null;
       return kappa * Math.exp(mu + sigma * (-normPpfExact(targetSf)));
@@ -3174,7 +3460,10 @@
       if (isCustomAlpha) {
         fig1Series.push({ pts: nAct, color: COLORS.purple, width: 2.6, shortName: `Active α = ${p.alpha.toFixed(2)}`, yFormat: (v) => v.toFixed(1) });
       }
-      const fig1Markers = FEATURED_DEALS.map((d, idx) => ({
+      const validatedNvca = getValidatedNvcaRecords();
+      const validatedDeals = getValidatedDealRecords();
+      const featuredDeals = buildFeaturedDealsFromRecords(validatedDeals.records);
+      const fig1Markers = featuredDeals.map((d, idx) => ({
         x: d.F,
         y: Math.max(0.35, kingmakersN(d.F, p.alpha, p.nRef)),
         color: COLORS.vermilion,
@@ -3242,7 +3531,7 @@
         const col = [COLORS.blue, COLORS.vermilion, COLORS.green][idx];
         return { x: fs, y: effectiveJudgments(kingmakersN(fs, p.alpha, p.nRef), rv), color: col, r: 4.2, title: `F*(ρ=${rv}) = ${fmtCost(fs)}` };
       });
-      FEATURED_DEALS.forEach((d) => {
+      featuredDeals.forEach((d) => {
         fStarMarkers2a.push({ x: d.F, y: effectiveJudgments(kingmakersN(d.F, p.alpha, p.nRef), p.rho0), color: COLORS.vermilion, diamond: true, title: d.name });
       });
       fStarMarkers2a.push({ x: p.F, y: neffCur, color: COLORS.ink, r: 4.8, title: `Active F = ${fmtCost(p.F)}` });
@@ -3581,7 +3870,7 @@
       });
       const homogCurve = fNetGrid.map((f) => [f, effectiveJudgments(kingmakersN(f, p.alpha, p.nRef), avgRho)]);
 
-      const fig5Deals = FEATURED_DEALS.filter((d) => d.F <= fMaxNet).map((d) => {
+      const fig5Deals = featuredDeals.filter((d) => d.F <= fMaxNet).map((d) => {
         const nt = kingmakersN(d.F, p.alpha, p.nRef);
         return {
           x: d.F,
@@ -4024,110 +4313,101 @@
       `).join("");
 
       // =====================================================================
-      // SECTION 5: FIGURE 9(a), FIGURE 9(b), 16 DEALS TABLE & TABLE DIII
+      // SECTION 5: FIGURE 9(a), FIGURE 9(b), DEALS TABLE & TABLE DIII
       // =====================================================================
-      const nvcaRecs = (MANIFEST.nvca_bootstrap_records && MANIFEST.nvca_bootstrap_records.length)
-        ? MANIFEST.nvca_bootstrap_records
-        : [
-            { period: "2015", year_numeric: 2015.0, total_funds: 512, top_k_count: 10, top_k_capital_share: 0.165, alpha_hat: 1.8439, alpha_se: 0.23, alpha_ci95_lo: 1.38, alpha_ci95_hi: 2.29, F_star_hat_m: 508, F_star_ci95_lo_m: 370, F_star_ci95_hi_m: 877 },
-            { period: "2018", year_numeric: 2018.0, total_funds: 615, top_k_count: 10, top_k_capital_share: 0.184, alpha_hat: 1.6987, alpha_se: 0.19, alpha_ci95_lo: 1.31, alpha_ci95_hi: 2.06, F_star_hat_m: 583, F_star_ci95_lo_m: 428, F_star_ci95_hi_m: 989 },
-            { period: "2021", year_numeric: 2021.0, total_funds: 585, top_k_count: 10, top_k_capital_share: 0.130, alpha_hat: 2.0056, alpha_se: 0.24, alpha_ci95_lo: 1.51, alpha_ci95_hi: 2.47, F_star_hat_m: 445, F_star_ci95_lo_m: 337, F_star_ci95_hi_m: 727 },
-            { period: "2024", year_numeric: 2024.0, total_funds: 562, top_k_count: 10, top_k_capital_share: 0.298, alpha_hat: 1.4281, alpha_se: 0.15, alpha_ci95_lo: 1.13, alpha_ci95_hi: 1.73, F_star_hat_m: 814, F_star_ci95_lo_m: 566, F_star_ci95_hi_m: 1416 },
-            { period: "2025", year_numeric: 2025.0, total_funds: 585, top_k_count: 10, top_k_capital_share: 0.329, alpha_hat: 1.3759, alpha_se: 0.14, alpha_ci95_lo: 1.12, alpha_ci95_hi: 1.66, F_star_hat_m: 881, F_star_ci95_lo_m: 609, F_star_ci95_hi_m: 1451 },
-            { period: "2026-Q1", year_numeric: 2026.2, total_funds: 172, top_k_count: 5, top_k_capital_share: 0.731, alpha_hat: 1.0972, alpha_se: 0.06, alpha_ci95_lo: 1.02, alpha_ci95_hi: 1.24, F_star_hat_m: 1532, F_star_ci95_lo_m: 1122, F_star_ci95_hi_m: 1891 }
-          ];
+      const nvcaRecs = validatedNvca.records;
+      if (!validatedNvca.valid) {
+        renderUnavailableStage(
+          "stage-fig9a",
+          "leg-fig9a",
+          "Validated empirical NVCA concentration records unavailable or malformed in embedded manifest; structural vintage calibration disabled."
+        );
+      } else {
+        const nvcaAnnualObsRecs = nvcaRecs.filter((r) => Boolean(r.is_observed) && String(r.unit_type) === "funds");
+        const nvcaObsLorenzPts = nvcaAnnualObsRecs.map((r) => [r.year_numeric, Number(r.alpha_lorenz)]);
+        const nvcaObsFsPts = nvcaAnnualObsRecs.map((r) => [r.year_numeric, Number(r.alpha_fs_unbiased)]);
+        const nvcaMarkers = nvcaRecs.map((r) => {
+          const isObs = Boolean(r.is_observed);
+          const isFirmUnit = String(r.unit_type) !== "funds";
+          const aFs = Number(r.alpha_fs_unbiased);
+          const aLor = Number(r.alpha_lorenz);
+          return {
+            x: r.year_numeric,
+            y: aFs,
+            color: !isObs ? COLORS.slate : (isFirmUnit ? COLORS.amber : COLORS.blue),
+            hollow: !isObs || isFirmUnit,
+            r: isObs ? 5.4 : 4.2,
+            ciLo: isObs && r.alpha_ci95_lo != null ? r.alpha_ci95_lo : null,
+            ciHi: isObs && r.alpha_ci95_hi != null ? r.alpha_ci95_hi : null,
+            label: isObs ? `${r.period} (${(r.top_k_capital_share * 100).toFixed(1)}%)` : "",
+            dy: r.period === "2026-Q1" ? 16 : -10,
+            title: `${r.period}: α̂_Lorenz = ${aLor.toFixed(2)}, α̃_FS = ${aFs.toFixed(2)}${!isObs ? " (synthetic benchmark, no CI)" : (isFirmUnit ? " (firm/fund descriptive moment, excluded from structural fit)" : " (observed annual fund moment)")}`
+          };
+        });
 
-      const nvcaAnnualObsRecs = nvcaRecs.filter((r) => {
-        const isObs = r.is_observed != null ? Boolean(r.is_observed) : (r.data_provenance !== "calibrated_historical_benchmark");
-        return isObs && String(r.unit_type || "funds") === "funds";
-      });
-      const nvcaObsLorenzPts = nvcaAnnualObsRecs.map((r) => [r.year_numeric, r.alpha_lorenz != null ? r.alpha_lorenz : r.alpha_hat]);
-      const nvcaObsFsPts = nvcaAnnualObsRecs.map((r) => [r.year_numeric, r.alpha_fs_unbiased != null ? r.alpha_fs_unbiased : r.alpha_hat]);
-      const nvcaMarkers = nvcaRecs.map((r) => {
-        const isObs = r.is_observed != null ? Boolean(r.is_observed) : (r.data_provenance !== "calibrated_historical_benchmark");
-        const isFirmUnit = String(r.unit_type || "funds") !== "funds";
-        const aFs = r.alpha_fs_unbiased != null ? r.alpha_fs_unbiased : r.alpha_hat;
-        const aLor = r.alpha_lorenz != null ? r.alpha_lorenz : r.alpha_hat;
-        return {
-          x: r.year_numeric,
-          y: aFs,
-          color: !isObs ? COLORS.slate : (isFirmUnit ? COLORS.amber : COLORS.blue),
-          hollow: !isObs || isFirmUnit,
-          r: isObs ? 5.4 : 4.2,
-          ciLo: isObs && r.alpha_ci95_lo != null ? r.alpha_ci95_lo : null,
-          ciHi: isObs && r.alpha_ci95_hi != null ? r.alpha_ci95_hi : null,
-          label: isObs ? `${r.period} (${(r.top_k_capital_share * 100).toFixed(1)}%)` : "",
-          dy: r.period === "2026-Q1" ? 16 : -10,
-          title: `${r.period}: α̂_Lorenz = ${aLor.toFixed(2)}, α̃_FS = ${aFs.toFixed(2)}${!isObs ? " (synthetic benchmark, no CI)" : (isFirmUnit ? " (firm/fund descriptive moment, excluded from structural fit)" : " (observed annual fund moment)")}`
-        };
-      });
-
-      mountInteractiveChart("stage-fig9a", {
-        logX: false, xMin: 2014.6, xMax: 2026.8, yMin: 0.25, yMax: 2.5,
-        xTicks: [{ v: 2015, l: "2015" }, { v: 2017, l: "2017" }, { v: 2019, l: "2019" }, { v: 2021, l: "2021" }, { v: 2023, l: "2023" }, { v: 2025, l: "2025" }],
-        yTicks: [{ v: 0.5, l: "0.5" }, { v: 1.0, l: "1.0" }, { v: 1.5, l: "1.5" }, { v: 2.0, l: "2.0" }, { v: 2.4, l: "2.4" }],
-        xLabel: "Fundraising vintage year (NVCA / PitchBook)",
-        yLabel: "Pareto tail exponent, α_t",
-        hLines: [
-          { y: 1.25, color: COLORS.vermilion, dash: "5,3", label: "Paper baseline α = 1.25" },
-          { y: p.alpha, color: COLORS.purple, dash: "2.5,3", label: Math.abs(p.alpha - 1.25) > 0.01 ? `Active α = ${p.alpha.toFixed(2)}` : "" }
-        ],
-        series: [
-          { pts: nvcaObsLorenzPts, color: COLORS.slate, dash: "2.5,3", width: 1.5, shortName: "Observed Lorenz α̂_Lorenz", yFormat: (v) => v.toFixed(3) },
-          { pts: nvcaObsFsPts, color: COLORS.blue, dash: "5,3", width: 1.6, opacity: 0.55, shortName: "Observed FS α̃_FS", yFormat: (v) => v.toFixed(3) }
-        ],
-        markers: nvcaMarkers,
-        xFormat: (yr) => `Vintage ~ ${yr.toFixed(1)}`,
-        onClickX: (yr) => {
-          const nearest = nvcaRecs.reduce((a, b) => (Math.abs(b.year_numeric - yr) < Math.abs(a.year_numeric - yr) ? b : a));
-          const loadAlpha = nearest.alpha_lorenz != null ? Number(nearest.alpha_lorenz) : Number(nearest.alpha_hat);
-          const nIsObs = nearest.is_observed != null ? Boolean(nearest.is_observed) : (nearest.data_provenance !== "calibrated_historical_benchmark");
-          const nFs = nearest.alpha_fs_unbiased != null ? Number(nearest.alpha_fs_unbiased) : Number(nearest.alpha_hat);
-          setAlphaFromVintage(loadAlpha, nearest.period, {
-            isObserved: nIsObs,
-            excluded: Boolean(nearest.excluded_from_structural_calibration),
-            unitType: String(nearest.unit_type || "funds"),
-            provenance: String(nearest.data_provenance || ""),
-            withinDomain: nearest.within_theoretical_domain !== false && nFs > 1.0
-          });
-        }
-      });
-      renderLegend("leg-fig9a", [
-        { dot: COLORS.blue, label: "Observed annual NVCA funds α̃_FS (95% FS CI)" },
-        { hollowDot: COLORS.amber, label: "Q1 2026 firm/fund moment (descriptive only)" },
-        { hollowDot: COLORS.slate, label: "Synthetic historical benchmark (unconnected, no CI)" },
-        { color: COLORS.vermilion, dash: true, label: "Baseline α = 1.25" }
-      ]);
+        mountInteractiveChart("stage-fig9a", {
+          logX: false, xMin: 2014.6, xMax: 2026.8, yMin: 0.25, yMax: 2.5,
+          xTicks: [{ v: 2015, l: "2015" }, { v: 2017, l: "2017" }, { v: 2019, l: "2019" }, { v: 2021, l: "2021" }, { v: 2023, l: "2023" }, { v: 2025, l: "2025" }],
+          yTicks: [{ v: 0.5, l: "0.5" }, { v: 1.0, l: "1.0" }, { v: 1.5, l: "1.5" }, { v: 2.0, l: "2.0" }, { v: 2.4, l: "2.4" }],
+          xLabel: "Fundraising vintage year (NVCA / PitchBook)",
+          yLabel: "Pareto tail exponent, α_t",
+          hLines: [
+            { y: 1.25, color: COLORS.vermilion, dash: "5,3", label: "Paper baseline α = 1.25" },
+            { y: p.alpha, color: COLORS.purple, dash: "2.5,3", label: Math.abs(p.alpha - 1.25) > 0.01 ? `Active α = ${p.alpha.toFixed(2)}` : "" }
+          ],
+          series: [
+            { pts: nvcaObsLorenzPts, color: COLORS.slate, dash: "2.5,3", width: 1.5, shortName: "Observed Lorenz α̂_Lorenz", yFormat: (v) => v.toFixed(3) },
+            { pts: nvcaObsFsPts, color: COLORS.blue, dash: "5,3", width: 1.6, opacity: 0.55, shortName: "Observed FS α̃_FS", yFormat: (v) => v.toFixed(3) }
+          ],
+          markers: nvcaMarkers,
+          xFormat: (yr) => `Vintage ~ ${yr.toFixed(1)}`,
+          onClickX: (yr) => {
+            const nearest = nvcaRecs.reduce((a, b) => (Math.abs(b.year_numeric - yr) < Math.abs(a.year_numeric - yr) ? b : a));
+            const loadAlpha = Number(nearest.alpha_lorenz);
+            const nIsObs = Boolean(nearest.is_observed);
+            const nFs = Number(nearest.alpha_fs_unbiased);
+            setAlphaFromVintage(loadAlpha, nearest.period, {
+              isObserved: nIsObs,
+              excluded: Boolean(nearest.excluded_from_structural_calibration),
+              unitType: String(nearest.unit_type),
+              provenance: String(nearest.data_provenance),
+              withinDomain: nearest.within_theoretical_domain !== false && nFs > 1.0
+            });
+          }
+        });
+        renderLegend("leg-fig9a", [
+          { dot: COLORS.blue, label: "Observed annual NVCA funds α̃_FS (95% FS CI)" },
+          { hollowDot: COLORS.amber, label: "Q1 2026 firm/fund moment (descriptive only)" },
+          { hollowDot: COLORS.slate, label: "Synthetic historical benchmark (unconnected, no CI)" },
+          { color: COLORS.vermilion, dash: true, label: "Baseline α = 1.25" }
+        ]);
+      }
 
       // Figure 9(b): Frontier Neolab Rounds vs Valuation & Dynamic F* Band (Log-Log Scatter)
-      const allDeals = (MANIFEST.empirical_deals_records && MANIFEST.empirical_deals_records.length)
-        ? MANIFEST.empirical_deals_records
-        : [
-            { deal_id: 1, company: "Mistral AI", round_type: "Seed", date: "2023-06", amount_usd_millions: 113, valuation_usd_millions: 260, category: "Foundation LLM", cited_in_paper: true, lead_or_key_backers: "Lightspeed, Bpifrance, Eric Schmidt", valuation_missing: 0 },
-            { deal_id: 9, company: "World Labs", round_type: "Seed/Series A", date: "2024-09", amount_usd_millions: 230, valuation_usd_millions: 1000, category: "Spatial / World Model", cited_in_paper: false, lead_or_key_backers: "Andreessen Horowitz, NEA, Radical Ventures, Nvidia", valuation_missing: 0 },
-            { deal_id: 10, company: "Safe Superintelligence (SSI)", round_type: "Seed", date: "2024-09", amount_usd_millions: 1000, valuation_usd_millions: 5000, category: "Alignment / Superintelligence", cited_in_paper: true, lead_or_key_backers: "Andreessen Horowitz, Sequoia, DST Global, NFDG", valuation_missing: 0 },
-            { deal_id: 11, company: "Poolside", round_type: "Series B", date: "2024-10", amount_usd_millions: 500, valuation_usd_millions: 3000, category: "Code Foundation Model", cited_in_paper: false, lead_or_key_backers: "Bain Capital Ventures, Nvidia, DST Global", valuation_missing: 0 },
-            { deal_id: 14, company: "Safe Superintelligence (SSI)", round_type: "Series B", date: "2025-04", amount_usd_millions: 2000, valuation_usd_millions: 32000, category: "Alignment / Superintelligence", cited_in_paper: true, lead_or_key_backers: "Greenoaks, Lightspeed, Andreessen Horowitz", valuation_missing: 0 },
-            { deal_id: 15, company: "Thinking Machines Lab", round_type: "Seed", date: "2025-07", amount_usd_millions: 2000, valuation_usd_millions: 12000, category: "Multimodal / Frontier AI", cited_in_paper: true, lead_or_key_backers: "Andreessen Horowitz, Nvidia, Accel, Conviction", valuation_missing: 0 }
-          ];
-
+      const allDeals = validatedDeals.records;
       const nSingleLedger = allDeals.filter((d) => d.single_round !== false).length;
       const nQuarLedger = allDeals.length - nSingleLedger;
       const hdrDealsEl = document.getElementById("hdr-deals-summary");
       if (hdrDealsEl) {
-        hdrDealsEl.textContent = nQuarLedger > 0
-          ? `${nSingleLedger} Verified Single-Round Frontier AI Raises + ${nQuarLedger} Quarantined Records (${allDeals.length} Ledger Entries)`
-          : `${nSingleLedger} Verified Single-Round Frontier AI Raises`;
+        if (!validatedDeals.valid) {
+          hdrDealsEl.textContent = "Validated Frontier AI Transaction Records Unavailable in Manifest";
+        } else {
+          hdrDealsEl.textContent = nQuarLedger > 0
+            ? `${nSingleLedger} Verified Single-Round Frontier AI Raises + ${nQuarLedger} Quarantined Records (${allDeals.length} Ledger Entries)`
+            : `${nSingleLedger} Verified Single-Round Frontier AI Raises`;
+        }
       }
       const sec5HeadEl = document.getElementById("sec5-deals-heading");
       if (sec5HeadEl) {
-        sec5HeadEl.textContent =
-          `5. Observed NVCA Moments vs. Historical Benchmarks & Frontier AI Rounds (Figure 9, Tables DIII–DVI & ${nSingleLedger} Single + ${nQuarLedger} Quarantined Records)`;
+        sec5HeadEl.textContent = validatedDeals.valid
+          ? `5. Observed NVCA Moments vs. Historical Benchmarks & Frontier AI Rounds (Figure 9, Tables DIII–DVI & ${nSingleLedger} Single + ${nQuarLedger} Quarantined Records)`
+          : "5. Observed NVCA Moments vs. Historical Benchmarks & Frontier AI Rounds (Validated Transaction Records Unavailable)";
       }
       const tblDealsHeadEl = document.getElementById("tbl-deals-heading");
       if (tblDealsHeadEl) {
-        tblDealsHeadEl.textContent =
-          `Empirical Dataset: ${nSingleLedger} Verified Single-Round Frontier AI Raises + ${nQuarLedger} Quarantined Multi-Round Records (${allDeals.length} Total Entries, 2023–2025)`;
+        tblDealsHeadEl.textContent = validatedDeals.valid
+          ? `Empirical Dataset: ${nSingleLedger} Verified Single-Round Frontier AI Raises + ${nQuarLedger} Quarantined Multi-Round Records (${allDeals.length} Total Entries, 2023–2025)`
+          : "Empirical Dataset: Validated Frontier AI Transaction Records Unavailable or Malformed in Manifest";
       }
 
       const psiCfg = p.psiPilot;
@@ -4136,313 +4416,348 @@
 
       const fStarLo = thresholdFStar(alphaHi, p.rho0, p.nRef);
       const fStarHi = thresholdFStar(alphaLo, p.rho0, p.nRef);
-      const fig9bMarkers = allDeals
-        .filter((d) => d.single_round !== false && !d.valuation_missing && Number(d.valuation_usd_millions) > 0)
-        .map((d) => {
-          const fv = Number(d.amount_usd_millions);
-          const vv = Number(d.valuation_usd_millions) / 1000.0;
-          const cited = Boolean(d.cited_in_paper);
-          let lbl = "";
-          if (d.company === "Mistral AI") lbl = "Mistral AI";
-          else if (d.company === "World Labs") lbl = "World Labs";
-          else if (d.company === "Poolside" && fv === 500) lbl = "Poolside";
-          else if (String(d.company).includes("Safe Superintelligence") && fv === 1000) lbl = "SSI (Seed)";
-          else if (String(d.company).includes("Safe Superintelligence") && fv === 2000) lbl = "SSI (Ser. B)";
-          else if (String(d.company).includes("Thinking Machines")) lbl = "Thinking Machines";
+      if (!validatedDeals.valid) {
+        renderUnavailableStage(
+          "stage-fig9b",
+          "leg-fig9b",
+          "Validated frontier AI transaction records unavailable or malformed in embedded manifest."
+        );
+        document.getElementById("tbody-deals").innerHTML =
+          `<tr><td colspan="10" role="status" class="data-unavailable-cell" style="text-align:center;padding:1rem;color:#b91c1c;background:#fef2f2;font-weight:600;">Validated frontier AI transaction records unavailable or malformed in embedded manifest.</td></tr>`;
+      } else {
+        const fig9bMarkers = allDeals
+          .filter((d) => d.single_round !== false && !d.valuation_missing && Number(d.valuation_usd_millions) > 0)
+          .map((d) => {
+            const fv = Number(d.amount_usd_millions);
+            const vv = Number(d.valuation_usd_millions) / 1000.0;
+            const cited = Boolean(d.cited_in_paper);
+            let lbl = "";
+            if (d.company === "Mistral AI") lbl = "Mistral AI";
+            else if (d.company === "World Labs") lbl = "World Labs";
+            else if (d.company === "Poolside" && fv === 500) lbl = "Poolside";
+            else if (String(d.company).includes("Safe Superintelligence") && fv === 1000) lbl = "SSI (Seed)";
+            else if (String(d.company).includes("Safe Superintelligence") && fv === 2000) lbl = "SSI (Ser. B)";
+            else if (String(d.company).includes("Thinking Machines")) lbl = "Thinking Machines";
 
-          const nImp = kingmakersN(fv, p.alpha, p.nRef);
-          const neffImp = effectiveJudgments(nImp, p.rho0);
-          return {
-            x: fv,
-            y: vv,
-            diamond: cited,
-            size: 5.8,
-            fill: cited ? COLORS.vermilion : undefined,
-            color: cited ? COLORS.vermilion : COLORS.blue,
-            r: 4.8,
-            label: lbl,
-            dy: fv === 2000 && vv < 20 ? 15 : -9,
-            title: `${d.company} (${d.round_type}): F = $${fv}m, Val = $${vv.toFixed(2)}bn`,
-            tooltipHtml:
-              `<div class="tt-head">${escHtml(d.company)} (${escHtml(d.round_type)}, ${escHtml(d.date)})</div>` +
-              `<div class="tt-row"><span class="tt-name">Round size F</span><span class="tt-val">${fmtCost(fv)}</span></div>` +
-              `<div class="tt-row"><span class="tt-name">Post-money val</span><span class="tt-val">$${vv.toFixed(2)}bn</span></div>` +
-              `<div class="tt-row"><span class="tt-name">Implied n(F)</span><span class="tt-val">${nImp.toFixed(1)}</span></div>` +
-              `<div class="tt-row"><span class="tt-name">Implied n_eff</span><span class="tt-val">${neffImp.toFixed(2)}</span></div>`
-          };
+            const nImp = kingmakersN(fv, p.alpha, p.nRef);
+            const neffImp = effectiveJudgments(nImp, p.rho0);
+            return {
+              x: fv,
+              y: vv,
+              diamond: cited,
+              size: 5.8,
+              fill: cited ? COLORS.vermilion : undefined,
+              color: cited ? COLORS.vermilion : COLORS.blue,
+              r: 4.8,
+              label: lbl,
+              dy: fv === 2000 && vv < 20 ? 15 : -9,
+              title: `${d.company} (${d.round_type}): F = $${fv}m, Val = $${vv.toFixed(2)}bn`,
+              tooltipHtml:
+                `<div class="tt-head">${escHtml(d.company)} (${escHtml(d.round_type)}, ${escHtml(d.date)})</div>` +
+                `<div class="tt-row"><span class="tt-name">Round size F</span><span class="tt-val">${fmtCost(fv)}</span></div>` +
+                `<div class="tt-row"><span class="tt-name">Post-money val</span><span class="tt-val">$${vv.toFixed(2)}bn</span></div>` +
+                `<div class="tt-row"><span class="tt-name">Implied n(F)</span><span class="tt-val">${nImp.toFixed(1)}</span></div>` +
+                `<div class="tt-row"><span class="tt-name">Implied n_eff</span><span class="tt-val">${neffImp.toFixed(2)}</span></div>`
+            };
+          });
+
+        mountInteractiveChart("stage-fig9b", {
+          logX: true, logY: true, xMin: 50, xMax: 3200, yMin: 0.2, yMax: 45,
+          xTicks: [{ v: 50, l: "50" }, { v: 100, l: "100" }, { v: 300, l: "300" }, { v: 1000, l: "1,000" }, { v: 2500, l: "2,500" }],
+          yTicks: [{ v: 0.3, l: "0.3" }, { v: 1, l: "1" }, { v: 3, l: "3" }, { v: 10, l: "10" }, { v: 30, l: "30" }],
+          xLabel: "Pre-product round size F ($ millions, log scale)",
+          yLabel: "Post-money valuation ($ billions, log scale)",
+          vBands: [{ x1: Math.max(50, fStarLo), x2: Math.min(3200, fStarHi), fill: "rgba(213, 94, 0, 0.12)" }],
+          vLines: [{ x: fStar, color: COLORS.vermilion, width: 1.7, label: `F* = ${fmtCost(fStar)}` }],
+          markers: fig9bMarkers,
+          pointHoverOnly: true,
+          onClickX: (fv) => setCostFromChart(fv)
         });
+        renderLegend("leg-fig9b", [
+          { dot: COLORS.vermilion, label: "Rounds cited in Zava (2026)" },
+          { dot: COLORS.blue, label: "Other 2023–25 pre-product neolabs" },
+          { fill: "rgba(213, 94, 0, 0.22)", stroke: COLORS.vermilion, label: "Frontier sensitivity range around F*" }
+        ]);
 
-      mountInteractiveChart("stage-fig9b", {
-        logX: true, logY: true, xMin: 50, xMax: 3200, yMin: 0.2, yMax: 45,
-        xTicks: [{ v: 50, l: "50" }, { v: 100, l: "100" }, { v: 300, l: "300" }, { v: 1000, l: "1,000" }, { v: 2500, l: "2,500" }],
-        yTicks: [{ v: 0.3, l: "0.3" }, { v: 1, l: "1" }, { v: 3, l: "3" }, { v: 10, l: "10" }, { v: 30, l: "30" }],
-        xLabel: "Pre-product round size F ($ millions, log scale)",
-        yLabel: "Post-money valuation ($ billions, log scale)",
-        vBands: [{ x1: Math.max(50, fStarLo), x2: Math.min(3200, fStarHi), fill: "rgba(213, 94, 0, 0.12)" }],
-        vLines: [{ x: fStar, color: COLORS.vermilion, width: 1.7, label: `F* = ${fmtCost(fStar)}` }],
-        markers: fig9bMarkers,
-        pointHoverOnly: true,
-        onClickX: (fv) => setCostFromChart(fv)
-      });
-      renderLegend("leg-fig9b", [
-        { dot: COLORS.vermilion, label: "Rounds cited in Zava (2026)" },
-        { dot: COLORS.blue, label: "Other 2023–25 pre-product neolabs" },
-        { fill: "rgba(213, 94, 0, 0.22)", stroke: COLORS.vermilion, label: "Frontier sensitivity range around F*" }
-      ]);
-
-      // 16 Frontier AI Deals Table (Live Filter + Click-to-Set-F + Live Model Columns + Verified Source Link)
-      const qFilter = (document.getElementById("deal-filter").value || "").trim().toLowerCase();
-      const filteredDeals = allDeals.filter((d) => {
-        if (!qFilter) return true;
-        const hay = `${d.company} ${d.round_type} ${d.category} ${d.lead_or_key_backers} ${d.date}`.toLowerCase();
-        return hay.includes(qFilter);
-      });
-      document.getElementById("tbody-deals").innerHTML = filteredDeals.map((d) => {
-        const fv = Number(d.amount_usd_millions);
-        const valRaw = d.valuation_missing || !d.valuation_usd_millions ? null : Number(d.valuation_usd_millions);
-        const valTxt = valRaw ? `${fmtCost(valRaw)} (${(valRaw / fv).toFixed(1)}×)` : "Undisclosed";
-        const nD = kingmakersN(fv, p.alpha, p.nRef);
-        const neffD = effectiveJudgments(nD, p.rho0);
-        const elD = absElasticity(nD, p.rho0, p.alpha);
-        const isAbove = fv >= fStar;
-        const isNearActive = Math.abs(fv - p.F) / Math.max(1, p.F) < 0.04;
-        const srcUrl = String(d.source_url || "");
-        const srcLink = srcUrl.startsWith("https://")
-          ? ` <a href="${escHtml(srcUrl)}" target="_blank" rel="noopener noreferrer" class="deal-src-link" title="Primary source citation" style="color:var(--c-blue);text-decoration:none;font-size:0.78rem;">↗</a>`
-          : "";
-        const isSingle = d.single_round !== false;
-        const techStatus = String(d.technical_evidence_status || "");
-        let evidenceBadge = "";
-        if (!isSingle) {
-          evidenceBadge += ` <span style="font-size:0.67rem;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:4px;padding:0.05rem 0.3rem;font-weight:600;" title="Combined/cumulative multi-round total; quarantined from single-round statistics">[quarantined multi-round]</span>`;
-        }
-        if (techStatus === "partner_or_private_testing_reported") {
-          evidenceBadge += ` <span style="font-size:0.68rem;color:#0369a1;font-weight:500;" title="Pre-commercial product, reported private partner or customer testing pre-round">[partner testing]</span>`;
-        } else if (techStatus === "public_model_announcement_pre_round") {
-          evidenceBadge += ` <span style="font-size:0.68rem;color:#7c3aed;font-weight:500;" title="Pre-commercial product, closed after public trained-model announcement (e.g. Magic LTM-1)">[prior model announcement]</span>`;
-        } else if (techStatus === "public_demo_or_paper_pre_round" || d.pre_technical_evidence === false) {
-          evidenceBadge += ` <span style="font-size:0.68rem;color:var(--c-amber);font-weight:500;" title="Pre-commercial product, closed after early public technical paper or demo">[prior public demo]</span>`;
-        }
-        const datePrecTip = d.date_precision === "announcement_month" ? "Announcement month (distinct close date undisclosed)" : "Round close month";
-        const isBelowRef = fv < 100.0 - 1e-6;
-        const extrapTag = isBelowRef
-          ? ` <span style="font-size:0.65rem;color:#64748b;" title="Below calibrated F_ref = $100m domain (power-law extrapolation)">[&lt;$100m]</span>`
-          : "";
-        return `<tr class="is-clickable ${isNearActive ? 'is-highlight' : ''}" data-deal-f="${fv}" data-deal-label="${escHtml(d.company)} (${escHtml(d.round_type)})" style="${!isSingle ? 'opacity:0.84;' : ''}">
-          <th scope="row">${escHtml(d.company)}${d.cited_in_paper ? ' <span style="color:var(--c-vermilion);" title="Cited in Zava (2026)">★</span>' : ''}${evidenceBadge}${srcLink}</th>
-          <td>${escHtml(d.round_type)} · <span class="num-data" title="${escHtml(datePrecTip)}">${escHtml(d.date)}</span></td>
-          <td class="num-data" style="text-align:right;font-weight:700;">${fmtCost(fv)}${extrapTag}</td>
-          <td class="num-data" style="text-align:right;">${valTxt}</td>
-          <td>${escHtml(d.category)}</td>
-          <td style="font-size:0.74rem;color:var(--ink-muted);">${escHtml(d.lead_or_key_backers)}</td>
-          <td class="num-data" style="text-align:right;">${nD.toFixed(1)}</td>
-          <td class="num-data" style="text-align:right;">${neffD.toFixed(2)}</td>
-          <td class="num-data" style="text-align:right;">${elD.toFixed(2)}</td>
-          <td><span class="status-pill ${isAbove ? 'pill-above' : 'pill-below'}">${isAbove ? 'Above F*' : 'Below F*'}</span></td>
-        </tr>`;
-      }).join("");
-      document.querySelectorAll("#tbody-deals a.deal-src-link").forEach((aEl) => {
-        aEl.addEventListener("click", (evt) => evt.stopPropagation());
-      });
-      document.querySelectorAll("#tbody-deals tr[data-deal-f]").forEach((tr) => {
-        tr.addEventListener("click", () => setCostFromChart(parseFloat(tr.dataset.dealF), tr.dataset.dealLabel || ""));
-      });
+        const qFilter = (document.getElementById("deal-filter").value || "").trim().toLowerCase();
+        const filteredDeals = allDeals.filter((d) => {
+          if (!qFilter) return true;
+          const hay = `${d.company} ${d.round_type} ${d.category} ${d.lead_or_key_backers} ${d.date}`.toLowerCase();
+          return hay.includes(qFilter);
+        });
+        document.getElementById("tbody-deals").innerHTML = filteredDeals.map((d) => {
+          const fv = Number(d.amount_usd_millions);
+          const valRaw = d.valuation_missing || !d.valuation_usd_millions ? null : Number(d.valuation_usd_millions);
+          const valTxt = valRaw ? `${fmtCost(valRaw)} (${(valRaw / fv).toFixed(1)}×)` : "Undisclosed";
+          const nD = kingmakersN(fv, p.alpha, p.nRef);
+          const neffD = effectiveJudgments(nD, p.rho0);
+          const elD = absElasticity(nD, p.rho0, p.alpha);
+          const isAbove = fv >= fStar;
+          const isNearActive = Math.abs(fv - p.F) / Math.max(1, p.F) < 0.04;
+          const srcUrl = String(d.source_url || "");
+          const srcLink = srcUrl.startsWith("https://")
+            ? ` <a href="${escHtml(srcUrl)}" target="_blank" rel="noopener noreferrer" class="deal-src-link" title="Primary source citation" style="color:var(--c-blue);text-decoration:none;font-size:0.78rem;">↗</a>`
+            : "";
+          const isSingle = d.single_round !== false;
+          const techStatus = String(d.technical_evidence_status || "");
+          let evidenceBadge = "";
+          if (!isSingle) {
+            evidenceBadge += ` <span style="font-size:0.67rem;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:4px;padding:0.05rem 0.3rem;font-weight:600;" title="Combined/cumulative multi-round total; quarantined from single-round statistics">[quarantined multi-round]</span>`;
+          }
+          if (techStatus === "partner_or_private_testing_reported") {
+            evidenceBadge += ` <span style="font-size:0.68rem;color:#0369a1;font-weight:500;" title="Pre-commercial product, reported private partner or customer testing pre-round">[partner testing]</span>`;
+          } else if (techStatus === "public_model_announcement_pre_round") {
+            evidenceBadge += ` <span style="font-size:0.68rem;color:#7c3aed;font-weight:500;" title="Pre-commercial product, closed after public trained-model announcement (e.g. Magic LTM-1)">[prior model announcement]</span>`;
+          } else if (techStatus === "public_demo_or_paper_pre_round" || d.pre_technical_evidence === false) {
+            evidenceBadge += ` <span style="font-size:0.68rem;color:var(--c-amber);font-weight:500;" title="Pre-commercial product, closed after early public technical paper or demo">[prior public demo]</span>`;
+          }
+          const datePrecTip = d.date_precision === "announcement_month" ? "Announcement month (distinct close date undisclosed)" : "Round close month";
+          const isBelowRef = fv < 100.0 - 1e-6;
+          const extrapTag = isBelowRef
+            ? ` <span style="font-size:0.65rem;color:#64748b;" title="Below calibrated F_ref = $100m domain (power-law extrapolation)">[&lt;$100m]</span>`
+            : "";
+          return `<tr class="is-clickable ${isNearActive ? 'is-highlight' : ''}" data-deal-f="${fv}" data-deal-label="${escHtml(d.company)} (${escHtml(d.round_type)})" style="${!isSingle ? 'opacity:0.84;' : ''}">
+            <th scope="row">${escHtml(d.company)}${d.cited_in_paper ? ' <span style="color:var(--c-vermilion);" title="Cited in Zava (2026)">★</span>' : ''}${evidenceBadge}${srcLink}</th>
+            <td>${escHtml(d.round_type)} · <span class="num-data" title="${escHtml(datePrecTip)}">${escHtml(d.date)}</span></td>
+            <td class="num-data" style="text-align:right;font-weight:700;">${fmtCost(fv)}${extrapTag}</td>
+            <td class="num-data" style="text-align:right;">${valTxt}</td>
+            <td>${escHtml(d.category)}</td>
+            <td style="font-size:0.74rem;color:var(--ink-muted);">${escHtml(d.lead_or_key_backers)}</td>
+            <td class="num-data" style="text-align:right;">${nD.toFixed(1)}</td>
+            <td class="num-data" style="text-align:right;">${neffD.toFixed(2)}</td>
+            <td class="num-data" style="text-align:right;">${elD.toFixed(2)}</td>
+            <td><span class="status-pill ${isAbove ? 'pill-above' : 'pill-below'}">${isAbove ? 'Above F*' : 'Below F*'}</span></td>
+          </tr>`;
+        }).join("");
+        document.querySelectorAll("#tbody-deals a.deal-src-link").forEach((aEl) => {
+          aEl.addEventListener("click", (evt) => evt.stopPropagation());
+        });
+        document.querySelectorAll("#tbody-deals tr[data-deal-f]").forEach((tr) => {
+          tr.addEventListener("click", () => setCostFromChart(parseFloat(tr.dataset.dealF), tr.dataset.dealLabel || ""));
+        });
+      }
 
       // Table DIII: All 12 Historical NVCA Vintages (Gating Synthetic Benchmarks & Excluded Mixed-Unit Rows)
-      document.getElementById("tbody-table-diii").innerHTML = nvcaRecs.map((r) => {
-        const aLor = r.alpha_lorenz != null ? Number(r.alpha_lorenz) : Number(r.alpha_hat);
-        const aFs = r.alpha_fs_unbiased != null ? Number(r.alpha_fs_unbiased) : Number(r.alpha_hat);
-        const isObs = r.is_observed != null ? Boolean(r.is_observed) : (r.data_provenance !== "calibrated_historical_benchmark");
-        const inDomain = r.within_theoretical_domain !== false && aFs > 1.0;
-        const unitStr = String(r.unit_type || "funds");
-        const isExcluded = Boolean(r.excluded_from_structural_calibration) || !isObs || unitStr !== "funds" || !inDomain;
-        const liveFs = thresholdFStar(aLor, p.rho0, p.nRef);
-        const isNearA = !isExcluded && Math.abs(aLor - p.alpha) < 0.005;
-        const prov = String(r.data_provenance || "");
-        let provBadge = "";
-        if (!isExcluded && prov === "exact_published") {
-          provBadge = '<span class="status-pill pill-pass">Observed NVCA (Calibratable)</span>';
-        } else if (!isExcluded && isObs) {
-          provBadge = '<span class="status-pill" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">Observed 13% (Calibratable)</span>';
-        } else if (isObs && unitStr !== "funds") {
-          provBadge = '<span class="status-pill" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;">Descriptive Firm/Fund (Gated)</span>';
-        } else {
-          provBadge = '<span class="status-pill" style="background:#f8fafc;color:#475569;border:1px solid #cbd5e1;">Synthetic Benchmark (Gated)</span>';
-        }
-        const commTxt = r.total_commitments_usd_bn ? `$${Number(r.total_commitments_usd_bn).toFixed(1)}bn` : "—";
-        const ciCross = (isObs && r.ci_within_theoretical_domain === false) ? "*" : "";
-        const ciTxt = (isObs && r.alpha_ci95_lo != null && r.alpha_ci95_hi != null)
-          ? `[${Number(r.alpha_ci95_lo).toFixed(2)}, ${Number(r.alpha_ci95_hi).toFixed(2)}]${ciCross}`
-          : "—";
-        const fsLorM = r.F_star_lorenz_m != null ? Number(r.F_star_lorenz_m) : thresholdFStar(aLor, 0.20, 100);
-        const fsUnbTxt = (inDomain && r.F_star_hat_m != null)
-          ? `$${Math.round(Number(r.F_star_hat_m)).toLocaleString()}m`
-          : (inDomain ? `$${Math.round(thresholdFStar(aFs, 0.20, 100)).toLocaleString()}m` : "N/A*");
-        const extrapTip = (!inDomain && r.F_star_extrapolated_m != null)
-          ? `Outside α > 1 continuum domain (algebraic continuation: $${Math.round(Number(r.F_star_extrapolated_m)).toLocaleString()}m)`
-          : "";
-        const unitFlag = unitStr === "firms_over_funds" ? " (5 firms / 172 funds — excluded from fund-level calibration)" : "";
-        const rowStyle = isExcluded ? "cursor:not-allowed;opacity:0.86;" : "";
-        return `<tr class="${!isExcluded ? 'is-clickable' : ''} ${isNearA ? 'is-highlight' : ''}" style="${rowStyle}" data-vintage-alpha="${aLor}" data-vintage-lbl="${escHtml(r.period)}" data-vintage-obs="${isObs}" data-vintage-excl="${isExcluded}" data-vintage-unit="${escHtml(unitStr)}" data-vintage-prov="${escHtml(prov)}" data-vintage-dom="${inDomain}">
-          <th scope="row">${escHtml(r.period)}</th>
-          <td>${provBadge}</td>
-          <td class="num-data" style="text-align:right;">${commTxt}</td>
-          <td class="num-data" style="text-align:right;" title="${escHtml(unitFlag)}">${r.top_k_count} / ${r.total_funds}${unitStr === "firms_over_funds" ? "†" : ""}</td>
-          <td class="num-data" style="text-align:right;">${(r.top_k_capital_share * 100).toFixed(1)}%</td>
-          <td class="num-data" style="text-align:right;font-weight:700;" title="Exact α̂_Lorenz = ${aLor.toFixed(6)}, α̃_FS = ${aFs.toFixed(6)}">${aLor.toFixed(2)} / ${aFs.toFixed(2)}</td>
-          <td class="num-data" style="text-align:right;">${ciTxt}</td>
-          <td class="num-data" style="text-align:right;" title="${escHtml(extrapTip)}">$${Math.round(fsLorM).toLocaleString()}m / ${fsUnbTxt}</td>
-          <td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">${isExcluded ? "—" : fmtCost(liveFs)}</td>
-        </tr>`;
-      }).join("");
-      document.querySelectorAll("#tbody-table-diii tr[data-vintage-alpha]").forEach((tr) => {
-        tr.addEventListener("click", () => setAlphaFromVintage(
-          parseFloat(tr.dataset.vintageAlpha),
-          tr.dataset.vintageLbl,
-          {
-            isObserved: tr.dataset.vintageObs === "true",
-            excluded: tr.dataset.vintageExcl === "true",
-            unitType: tr.dataset.vintageUnit || "funds",
-            provenance: tr.dataset.vintageProv || "",
-            withinDomain: tr.dataset.vintageDom !== "false"
+      if (!validatedNvca.valid) {
+        document.getElementById("tbody-table-diii").innerHTML =
+          `<tr><td colspan="9" role="status" class="data-unavailable-cell" style="text-align:center;padding:1rem;color:#b91c1c;background:#fef2f2;font-weight:600;">Validated empirical NVCA concentration records unavailable or malformed in embedded manifest; structural vintage calibration disabled.</td></tr>`;
+      } else {
+        document.getElementById("tbody-table-diii").innerHTML = nvcaRecs.map((r) => {
+          const aLor = Number(r.alpha_lorenz);
+          const aFs = Number(r.alpha_fs_unbiased);
+          const isObs = Boolean(r.is_observed);
+          const inDomain = r.within_theoretical_domain !== false && aFs > 1.0;
+          const unitStr = String(r.unit_type);
+          const isExcluded = Boolean(r.excluded_from_structural_calibration) || !isObs || unitStr !== "funds" || !inDomain;
+          const liveFs = thresholdFStar(aLor, p.rho0, p.nRef);
+          const isNearA = !isExcluded && Math.abs(aLor - p.alpha) < 0.005;
+          const prov = String(r.data_provenance);
+          let provBadge = "";
+          if (!isExcluded && prov === "exact_published") {
+            provBadge = '<span class="status-pill pill-pass">Observed NVCA (Calibratable)</span>';
+          } else if (!isExcluded && isObs) {
+            provBadge = '<span class="status-pill" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">Observed 13% (Calibratable)</span>';
+          } else if (isObs && unitStr !== "funds") {
+            provBadge = '<span class="status-pill" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;">Descriptive Firm/Fund (Gated)</span>';
+          } else {
+            provBadge = '<span class="status-pill" style="background:#f8fafc;color:#475569;border:1px solid #cbd5e1;">Synthetic Benchmark (Gated)</span>';
           }
-        ));
-      });
+          const commTxt = r.total_commitments_usd_bn ? `$${Number(r.total_commitments_usd_bn).toFixed(1)}bn` : "—";
+          const ciCross = (isObs && r.ci_within_theoretical_domain === false) ? "*" : "";
+          const ciTxt = (isObs && r.alpha_ci95_lo != null && r.alpha_ci95_hi != null)
+            ? `[${Number(r.alpha_ci95_lo).toFixed(2)}, ${Number(r.alpha_ci95_hi).toFixed(2)}]${ciCross}`
+            : "—";
+          const fsLorM = r.F_star_lorenz_m != null ? Number(r.F_star_lorenz_m) : thresholdFStar(aLor, 0.20, 100);
+          const fsUnbTxt = (inDomain && r.F_star_hat_m != null)
+            ? `$${Math.round(Number(r.F_star_hat_m)).toLocaleString()}m`
+            : (inDomain ? `$${Math.round(thresholdFStar(aFs, 0.20, 100)).toLocaleString()}m` : "N/A*");
+          const extrapTip = (!inDomain && r.F_star_extrapolated_m != null)
+            ? `Outside α > 1 continuum domain (algebraic continuation: $${Math.round(Number(r.F_star_extrapolated_m)).toLocaleString()}m)`
+            : "";
+          const unitFlag = unitStr === "firms_over_funds" ? " (5 firms / 172 funds — excluded from fund-level calibration)" : "";
+          const rowStyle = isExcluded ? "cursor:not-allowed;opacity:0.86;" : "";
+          return `<tr class="${!isExcluded ? 'is-clickable' : ''} ${isNearA ? 'is-highlight' : ''}" style="${rowStyle}" data-vintage-alpha="${aLor}" data-vintage-lbl="${escHtml(r.period)}" data-vintage-obs="${isObs}" data-vintage-excl="${isExcluded}" data-vintage-unit="${escHtml(unitStr)}" data-vintage-prov="${escHtml(prov)}" data-vintage-dom="${inDomain}">
+            <th scope="row">${escHtml(r.period)}</th>
+            <td>${provBadge}</td>
+            <td class="num-data" style="text-align:right;">${commTxt}</td>
+            <td class="num-data" style="text-align:right;" title="${escHtml(unitFlag)}">${r.top_k_count} / ${r.total_funds}${unitStr === "firms_over_funds" ? "†" : ""}</td>
+            <td class="num-data" style="text-align:right;">${(r.top_k_capital_share * 100).toFixed(1)}%</td>
+            <td class="num-data" style="text-align:right;font-weight:700;" title="Exact α̂_Lorenz = ${aLor.toFixed(6)}, α̃_FS = ${aFs.toFixed(6)}">${aLor.toFixed(2)} / ${aFs.toFixed(2)}</td>
+            <td class="num-data" style="text-align:right;">${ciTxt}</td>
+            <td class="num-data" style="text-align:right;" title="${escHtml(extrapTip)}">$${Math.round(fsLorM).toLocaleString()}m / ${fsUnbTxt}</td>
+            <td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">${isExcluded ? "—" : fmtCost(liveFs)}</td>
+          </tr>`;
+        }).join("");
+        document.querySelectorAll("#tbody-table-diii tr[data-vintage-alpha]").forEach((tr) => {
+          tr.addEventListener("click", () => setAlphaFromVintage(
+            parseFloat(tr.dataset.vintageAlpha),
+            tr.dataset.vintageLbl,
+            {
+              isObserved: tr.dataset.vintageObs === "true",
+              excluded: tr.dataset.vintageExcl === "true",
+              unitType: tr.dataset.vintageUnit || "funds",
+              provenance: tr.dataset.vintageProv || "",
+              withinDomain: tr.dataset.vintageDom !== "false"
+            }
+          ));
+        });
+      }
 
       // Table DIV: Within-Vintage 2025 Moments + 2015-2024 Historical Validation & Fixed-Ref vs. Fixed-Pop Lognormal Robustness
       const tdivEl = document.getElementById("tbody-table-div");
       if (tdivEl) {
-        const idiag = MANIFEST.independent_empirical_diagnostics || {};
-        const dcmp = idiag.distribution_comparison_2025 || {};
-        const fm = dcmp.within_vintage_four_moment_validation || dcmp.four_moment_out_of_sample_comparison || {};
-        const hist = dcmp.historical_2015_2024_validation || {
-          pareto_median_mae_usd_m: 15.96, lognormal_median_mae_usd_m: 4.20,
-          pareto_better_median_count: 2, lognormal_better_median_count: 8,
-          pareto_capital_share_mae_pp: 17.39, lognormal_capital_share_mae_pp: 7.55,
-          pareto_better_capital_share_count: 3, lognormal_better_capital_share_count: 27,
-          lognormal_better_total_count: 35, n_total_moment_comparisons: 40
-        };
-        const brs = (fm.capital_brackets && fm.capital_brackets.length === 3) ? fm.capital_brackets : [
-          { threshold_usd_m: 250, observed_share_pct: 69.552239, pareto_pred_share_agg_mean_pct: 45.785654, lognormal_pred_share_agg_mean_pct: 64.490026 },
-          { threshold_usd_m: 500, observed_share_pct: 52.238806, pareto_pred_share_agg_mean_pct: 35.283238, lognormal_pred_share_agg_mean_pct: 48.317409 },
-          { threshold_usd_m: 1000, observed_share_pct: 34.477612, pareto_pred_share_agg_mean_pct: 27.189890, lognormal_pred_share_agg_mean_pct: 32.420727 }
-        ];
-        const parMed = (dcmp.full_pareto && dcmp.full_pareto.implied_median_m) ? Number(dcmp.full_pareto.implied_median_m) : 51.78;
-        const lnMed = (dcmp.lognormal && dcmp.lognormal.implied_median_m) ? Number(dcmp.lognormal.implied_median_m) : 28.16;
-        const parKmin = (dcmp.full_pareto && dcmp.full_pareto.k_min_m) ? Number(dcmp.full_pareto.k_min_m) : 31.29;
+        const idiag = (MANIFEST && typeof MANIFEST.independent_empirical_diagnostics === "object" && MANIFEST.independent_empirical_diagnostics)
+          ? MANIFEST.independent_empirical_diagnostics
+          : null;
+        const dcmp = (idiag && typeof idiag.distribution_comparison_2025 === "object" && idiag.distribution_comparison_2025)
+          ? idiag.distribution_comparison_2025
+          : null;
+        const fm = dcmp ? (dcmp.within_vintage_four_moment_validation || dcmp.four_moment_out_of_sample_comparison || null) : null;
+        const hist = dcmp ? dcmp.historical_2015_2024_validation : null;
+        const brs = (fm && Array.isArray(fm.capital_brackets) && fm.capital_brackets.length === 3) ? fm.capital_brackets : null;
+        const hasValidDistDiag = Boolean(
+          dcmp && hist && brs
+          && dcmp.full_pareto && Number.isFinite(Number(dcmp.full_pareto.implied_median_m)) && Number.isFinite(Number(dcmp.full_pareto.k_min_m))
+          && dcmp.lognormal && Number.isFinite(Number(dcmp.lognormal.implied_median_m))
+          && getLognormal2025Params().valid
+        );
         const fmtPair = (nVal, withZeroProb = false) => {
+          if (!Number.isFinite(nVal)) return "N/A";
           const ne = effectiveJudgments(Math.max(1.0, nVal), p.rho0);
           const fl = nVal < 1.0 - 1e-9 ? "*" : "";
           const p0Txt = withZeroProb ? ` (${(100.0 * Math.exp(-nVal)).toFixed(1)}%)` : "";
           return `${nVal.toFixed(1)}/${ne.toFixed(2)}${fl}${p0Txt}`;
         };
         const parRowCells = [100, 300, 1000, 2000].map((fv) => fmtPair(kingmakersN(fv, p.alpha, p.nRef), fv === 2000));
-        const popK1 = lognormalImpliedPopulation(1.00, p.nRef);
-        const lnRefSpecs = [
-          { kappa: 1.00, lbl: "LN fixed-n_ref (κ = 1.00, K ≥ F)" },
-          { kappa: 0.50, lbl: "LN fixed-n_ref (κ = 0.50, K ≥ 2F)" },
-          { kappa: 0.25, lbl: "LN fixed-n_ref (κ = 0.25, K ≥ 4F)" }
-        ];
-        const lnPopSpecs = [
-          { kappa: 0.50, lbl: `LN fixed-N_pop (κ = 0.50, N = ${Math.round(popK1)})` },
-          { kappa: 0.25, lbl: `LN fixed-N_pop (κ = 0.25, N = ${Math.round(popK1)})` }
-        ];
         const ceilShareAtFStar = (100.0 / (2.0 - p.rho0)).toFixed(1);
-        const panelARows = [
-          `<tr style="background:#f8fafc;"><th colspan="7" style="text-align:left;font-size:0.76rem;color:var(--ink-muted);">Panel A — Within-Vintage 2025 NVCA Moments &amp; 2015–2024 Historical Validation (${hist.lognormal_better_total_count}/${hist.n_total_moment_comparisons} Historical Moments Favor Lognormal)</th></tr>`,
-          `<tr><th scope="row">2025 median fund size (Pareto k<sub>min</sub> = $${parKmin.toFixed(2)}m)</th><td class="num-data" style="text-align:right;">$26.00m</td><td class="num-data" style="text-align:right;">$${parMed.toFixed(2)}m</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">$${lnMed.toFixed(2)}m</td><td class="num-data" style="text-align:right;">+$${(lnMed - 26.0).toFixed(2)}m vs +$${(parMed - 26.0).toFixed(2)}m</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">k<sub>min</sub> &gt; median</td><td style="text-align:right;">—</td></tr>`,
-          ...brs.map((b) => {
-            const tm = Number(b.threshold_usd_m);
-            const tLbl = tm >= 1000 ? `$${(tm / 1000).toFixed(0)}bn` : `$${tm.toFixed(0)}m`;
-            const obsP = Number(b.observed_share_pct);
-            const parP = Number(b.pareto_pred_share_agg_mean_pct);
-            const lnP = Number(b.lognormal_pred_share_agg_mean_pct);
-            return `<tr><th scope="row">2025 capital in funds ≥ ${tLbl}</th><td class="num-data" style="text-align:right;">${obsP.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${parP.toFixed(2)}%</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">${lnP.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${(lnP - obsP).toFixed(2)} pp vs ${(parP - obsP).toFixed(2)} pp</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Within-vintage</td><td style="text-align:right;">—</td></tr>`;
-          }),
-          `<tr><th scope="row">2015–2024 median fund-size MAE (10 vintages)</th><td class="num-data" style="text-align:right;">10 yrs</td><td class="num-data" style="text-align:right;">$${Number(hist.pareto_median_mae_usd_m).toFixed(2)}m (${hist.pareto_better_median_count}/10)</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">$${Number(hist.lognormal_median_mae_usd_m).toFixed(2)}m (${hist.lognormal_better_median_count}/10)</td><td class="num-data" style="text-align:right;">-73.7% MAE</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Official Yearbook</td><td style="text-align:right;">—</td></tr>`,
-          `<tr><th scope="row">2015–2024 capital-bracket MAE (30 cells)</th><td class="num-data" style="text-align:right;">30 cells</td><td class="num-data" style="text-align:right;">${Number(hist.pareto_capital_share_mae_pp).toFixed(2)} pp (${hist.pareto_better_capital_share_count}/30)</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">${Number(hist.lognormal_capital_share_mae_pp).toFixed(2)} pp (${hist.lognormal_better_capital_share_count}/30)</td><td class="num-data" style="text-align:right;">-56.6% MAE</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Official Yearbook</td><td style="text-align:right;">—</td></tr>`,
-          ...(() => {
-            const altB = dcmp.alternative_parametric_and_nonparametric_benchmarks || {};
-            const fams = altB.families || {};
-            const h4 = (altB.historical_2015_2024_four_family_comparison || {}).by_family || {};
-            const npB = altB.nonparametric_2025_single_vintage_bounds || {};
-            const extra = [];
-            if (fams.weibull && fams.upper_truncated_pareto && fams.lognormal && fams.full_pareto) {
-              extra.push(`<tr><th scope="row">2025 6-bracket disjoint KL divergence D<sub>KL</sub></th><td class="num-data" style="text-align:right;">6 brackets</td><td class="num-data" style="text-align:right;">Par: ${Number(fams.full_pareto.disjoint_6bracket_kl_divergence).toFixed(4)} · TruncPar: ${Number(fams.upper_truncated_pareto.disjoint_6bracket_kl_divergence).toFixed(4)}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">LN: ${Number(fams.lognormal.disjoint_6bracket_kl_divergence).toFixed(4)} · Weib: ${Number(fams.weibull.disjoint_6bracket_kl_divergence).toFixed(4)}</td><td class="num-data" style="text-align:right;">Weib/LN lowest KL</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Descriptive 2k+2N<sub>disc</sub>D<sub>KL</sub></td><td style="text-align:right;">—</td></tr>`);
-            }
-            if (h4.weibull && h4.upper_truncated_pareto && h4.lognormal && h4.full_pareto) {
-              const nrRh = p.nRef * p.rho0;
-              const parG = dcmp.pareto_global || {};
-              const kminP = Number(parG.k_min_usd_m || 31.29);
-              const a25P = Number(parG.alpha_lorenz || 1.3759126709448255);
-              const sRefP = 100.0 <= kminP ? 1.0 : Math.pow(kminP / 100.0, a25P);
-              const fsPar25 = (nrRh > 0.0 && (sRefP / nrRh) < 1.0) ? (kminP * Math.pow(sRefP / nrRh, -1.0 / a25P)) : null;
-
-              const tpFam = fams.upper_truncated_pareto || {};
-              const aTp = Number(tpFam.alpha_truncated || 1.1328);
-              const k0Tp = Number(tpFam.k_min_usd_m || 33.42);
-              const kMxTp = Number(tpFam.k_max_usd_m || 4600.0);
-              const sRefTp = 100.0 <= k0Tp ? 1.0 : (100.0 >= kMxTp ? 0.0 : ((Math.pow(100.0, -aTp) - Math.pow(kMxTp, -aTp)) / (Math.pow(k0Tp, -aTp) - Math.pow(kMxTp, -aTp))));
-              const tSfTp = nrRh > 0.0 ? (sRefTp / nrRh) : 0.0;
-              const fsTp25 = (sRefTp > 0.0 && nrRh > 0.0 && tSfTp > 0.0 && tSfTp < 1.0)
-                ? Math.pow(Math.pow(kMxTp, -aTp) + tSfTp * (Math.pow(k0Tp, -aTp) - Math.pow(kMxTp, -aTp)), -1.0 / aTp)
-                : null;
-
-              const wbFam = fams.weibull || {};
-              const bWb = Number(wbFam.beta_shape || 0.4533);
-              const lWb = Number(wbFam.lambda_scale_usd_m || 51.05);
-              const negLogWb = nrRh > 0.0 ? (Math.pow(100.0 / lWb, bWb) + Math.log(nrRh)) : -1.0;
-              const fsWb25 = (nrRh > 0.0 && negLogWb > 0.0) ? (lWb * Math.pow(negLogWb, 1.0 / bWb)) : null;
-              const fsLn25 = lognormalThresholdFStar(1.0, p.rho0, p.nRef);
-
-              const posFams25 = [
-                { lbl: "Weib", val: fsWb25 },
-                { lbl: "LN", val: fsLn25 },
-                { lbl: "TruncPar", val: fsTp25 },
-                { lbl: "Par", val: fsPar25 }
-              ].filter((it) => it.val != null && Number.isFinite(it.val) && it.val > 0.0);
-              const fmtFs25 = (v) => v < 1.0 ? `$${v.toFixed(2)}m` : `$${Math.round(v).toLocaleString()}m`;
-              let fs25Cell = "2025 F* (0/4): N/A";
-              if (posFams25.length >= 2) {
-                const vals25 = posFams25.map((it) => it.val);
-                fs25Cell = `2025 F* (${posFams25.length}/4): ${fmtFs25(Math.min(...vals25))}–${fmtFs25(Math.max(...vals25))}`;
-              } else if (posFams25.length === 1) {
-                fs25Cell = `2025 F* (1/4, ${posFams25[0].lbl}): ${fmtFs25(posFams25[0].val)}`;
+        let panelARows = [];
+        if (!hasValidDistDiag) {
+          panelARows = [
+            `<tr style="background:#f8fafc;"><th colspan="7" style="text-align:left;font-size:0.76rem;color:var(--ink-muted);">Panel A — Within-Vintage 2025 NVCA Moments &amp; 2015–2024 Historical Validation</th></tr>`,
+            `<tr><td colspan="7" role="status" class="data-unavailable-cell" style="text-align:center;padding:0.9rem;color:#b91c1c;background:#fef2f2;font-weight:600;">Validated NVCA distributional diagnostics unavailable or malformed in embedded manifest.</td></tr>`
+          ];
+        } else {
+          const parMed = Number(dcmp.full_pareto.implied_median_m);
+          const lnMed = Number(dcmp.lognormal.implied_median_m);
+          const parKmin = Number(dcmp.full_pareto.k_min_m);
+          const obsMed25 = Number.isFinite(Number(dcmp.nvca_2025_official_median_m)) ? Number(dcmp.nvca_2025_official_median_m) : 26.0;
+          panelARows = [
+            `<tr style="background:#f8fafc;"><th colspan="7" style="text-align:left;font-size:0.76rem;color:var(--ink-muted);">Panel A — Within-Vintage 2025 NVCA Moments &amp; 2015–2024 Historical Validation (${hist.lognormal_better_total_count}/${hist.n_total_moment_comparisons} Historical Moments Favor Lognormal)</th></tr>`,
+            `<tr><th scope="row">2025 median fund size (Pareto k<sub>min</sub> = $${parKmin.toFixed(2)}m)</th><td class="num-data" style="text-align:right;">$${obsMed25.toFixed(2)}m</td><td class="num-data" style="text-align:right;">$${parMed.toFixed(2)}m</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">$${lnMed.toFixed(2)}m</td><td class="num-data" style="text-align:right;">+$${(lnMed - obsMed25).toFixed(2)}m vs +$${(parMed - obsMed25).toFixed(2)}m</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">k<sub>min</sub> &gt; median</td><td style="text-align:right;">—</td></tr>`,
+            ...brs.map((b) => {
+              const tm = Number(b.threshold_usd_m);
+              const tLbl = tm >= 1000 ? `$${(tm / 1000).toFixed(0)}bn` : `$${tm.toFixed(0)}m`;
+              const obsP = Number(b.observed_share_pct);
+              const parP = Number(b.pareto_pred_share_agg_mean_pct);
+              const lnP = Number(b.lognormal_pred_share_agg_mean_pct);
+              return `<tr><th scope="row">2025 capital in funds ≥ ${tLbl}</th><td class="num-data" style="text-align:right;">${obsP.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${parP.toFixed(2)}%</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">${lnP.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${(lnP - obsP).toFixed(2)} pp vs ${(parP - obsP).toFixed(2)} pp</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Within-vintage</td><td style="text-align:right;">—</td></tr>`;
+            }),
+            `<tr><th scope="row">2015–2024 median fund-size MAE (10 vintages)</th><td class="num-data" style="text-align:right;">10 yrs</td><td class="num-data" style="text-align:right;">$${Number(hist.pareto_median_mae_usd_m).toFixed(2)}m (${hist.pareto_better_median_count}/10)</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">$${Number(hist.lognormal_median_mae_usd_m).toFixed(2)}m (${hist.lognormal_better_median_count}/10)</td><td class="num-data" style="text-align:right;">-${((1.0 - Number(hist.lognormal_median_mae_usd_m) / Math.max(1e-9, Number(hist.pareto_median_mae_usd_m))) * 100.0).toFixed(1)}% MAE</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Official Yearbook</td><td style="text-align:right;">—</td></tr>`,
+            `<tr><th scope="row">2015–2024 capital-bracket MAE (30 cells)</th><td class="num-data" style="text-align:right;">30 cells</td><td class="num-data" style="text-align:right;">${Number(hist.pareto_capital_share_mae_pp).toFixed(2)} pp (${hist.pareto_better_capital_share_count}/30)</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">${Number(hist.lognormal_capital_share_mae_pp).toFixed(2)} pp (${hist.lognormal_better_capital_share_count}/30)</td><td class="num-data" style="text-align:right;">-${((1.0 - Number(hist.lognormal_capital_share_mae_pp) / Math.max(1e-9, Number(hist.pareto_capital_share_mae_pp))) * 100.0).toFixed(1)}% MAE</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Official Yearbook</td><td style="text-align:right;">—</td></tr>`,
+            ...(() => {
+              const altB = dcmp.alternative_parametric_and_nonparametric_benchmarks || {};
+              const fams = altB.families || {};
+              const h4 = (altB.historical_2015_2024_four_family_comparison || {}).by_family || {};
+              const npB = altB.nonparametric_2025_single_vintage_bounds || {};
+              const extra = [];
+              if (fams.weibull && fams.upper_truncated_pareto && fams.lognormal && fams.full_pareto) {
+                extra.push(`<tr><th scope="row">2025 6-bracket disjoint KL divergence D<sub>KL</sub></th><td class="num-data" style="text-align:right;">6 brackets</td><td class="num-data" style="text-align:right;">Par: ${Number(fams.full_pareto.disjoint_6bracket_kl_divergence).toFixed(4)} · TruncPar: ${Number(fams.upper_truncated_pareto.disjoint_6bracket_kl_divergence).toFixed(4)}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">LN: ${Number(fams.lognormal.disjoint_6bracket_kl_divergence).toFixed(4)} · Weib: ${Number(fams.weibull.disjoint_6bracket_kl_divergence).toFixed(4)}</td><td class="num-data" style="text-align:right;">Weib/LN lowest KL</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Descriptive 2k+2N<sub>disc</sub>D<sub>KL</sub></td><td style="text-align:right;">—</td></tr>`);
               }
-              extra.push(`<tr><th scope="row">2015–2024 4-family historical KL &amp; median MAE (10 yrs)</th><td class="num-data" style="text-align:right;">10 vintages</td><td class="num-data" style="text-align:right;">KL: Weib ${Number(h4.weibull.historical_2015_2024_mean_6bracket_kl).toFixed(4)} (${h4.weibull.historical_6bracket_kl_vintage_wins_of_10}/10) · LN ${Number(h4.lognormal.historical_2015_2024_mean_6bracket_kl).toFixed(4)}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">Med MAE: TruncPar $${Number(h4.upper_truncated_pareto.historical_2015_2024_median_mae_usd_m).toFixed(2)}m · LN $${Number(h4.lognormal.historical_2015_2024_median_mae_usd_m).toFixed(2)}m</td><td class="num-data" style="text-align:right;">Cap MAE: Weib ${Number(h4.weibull.historical_2015_2024_capital_share_mae_pp).toFixed(2)} pp</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">${fs25Cell}</td><td style="text-align:right;">—</td></tr>`);
-            }
-            const fwd3 = (altB.forward_2021_to_2025_three_family_validation || {}).by_family || {};
-            if (fwd3.weibull && fwd3.lognormal && fwd3.full_pareto) {
-              extra.push(`<tr><th scope="row">2021→2022–2025 forward out-of-sample forecast (frozen 2021)</th><td class="num-data" style="text-align:right;">4 yrs OOS</td><td class="num-data" style="text-align:right;">Med MAE: Weib $${Number(fwd3.weibull.median_mae_usd_m).toFixed(2)}m · LN $${Number(fwd3.lognormal.median_mae_usd_m).toFixed(2)}m · Par $${Number(fwd3.full_pareto.median_mae_usd_m).toFixed(2)}m</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">KL: Weib ${Number(fwd3.weibull.mean_6bracket_kl_divergence).toFixed(4)} · LN ${Number(fwd3.lognormal.mean_6bracket_kl_divergence).toFixed(4)} · Par ${Number(fwd3.full_pareto.mean_6bracket_kl_divergence).toFixed(4)}</td><td class="num-data" style="text-align:right;">2025 Top-10: Weib ${Number(fwd3.weibull.predicted_2025_top10_share_pct).toFixed(1)}% vs 32.9%</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Cap MAE: Weib ${Number(fwd3.weibull.capital_share_mae_pp).toFixed(2)} pp</td><td style="text-align:right;">—</td></tr>`);
-            }
-            if (npB.exact_single_vintage_2025_funds_ge_1bn_range) {
-              const r1 = npB.exact_single_vintage_2025_funds_ge_1bn_range;
-              extra.push(`<tr><th scope="row">Non-parametric 2025 NVCA single-vintage bounds</th><td class="num-data" style="text-align:right;">N = 585</td><td class="num-data" style="text-align:right;">≥$1bn: ${r1[0]}–${r1[1]} funds (8–9 firms)</td><td class="num-data" style="text-align:right;font-weight:700;">≥$2bn: ${npB.exact_single_vintage_2025_funds_ge_2bn} funds (${npB.exact_single_vintage_2025_distinct_managers_ge_2bn} firms)</td><td class="num-data" style="text-align:right;">$2bn at κ=0.5: ${npB.exact_single_vintage_2025_funds_for_2bn_at_kappa_0p50}</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Exact accounting</td><td style="text-align:right;">—</td></tr>`);
-            }
-            const cj = (idiag.constant_alpha_concentration_jump_test || {}).formal_pooled_null_hypothesis_test;
-            const pan = ((idiag.observed_nvca_concentration_panel_2015_2025 || {}).trends || {}).mega_fund_ge_1bn_share_pct;
-            if (cj && pan) {
-              const pOmni = cj.p_value_refitted_omnibus_q != null ? Number(cj.p_value_refitted_omnibus_q) : Number(cj.p_value_two_sided_omnibus_q);
-              extra.push(`<tr><th scope="row">2021→2025 refitted pooled H<sub>0</sub> (α<sub>21</sub>=α<sub>25</sub>) &amp; 11-yr ≥$1bn trend</th><td class="num-data" style="text-align:right;">α̂<sub>pool</sub>=${Number(cj.alpha_pooled_hat).toFixed(2)}</td><td class="num-data" style="text-align:right;">Jump p=${Number(cj.p_value_one_sided_jump).toFixed(3)} (refit J p=${pOmni.toFixed(3)})</td><td class="num-data" style="text-align:right;">Contraction: +${Number(cj.mechanical_fund_contraction_effect_pp).toFixed(2)} pp (${Number(cj.mechanical_share_of_observed_jump_pct).toFixed(1)}%)</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">≥$1bn τ=${Number(pan.kendall_tau).toFixed(2)} (p=${Number(pan.kendall_two_sided_p_value).toFixed(3)})</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Refitted per draw</td><td style="text-align:right;">—</td></tr>`);
-            }
-            return extra;
-          })()
-        ];
+              if (h4.weibull && h4.upper_truncated_pareto && h4.lognormal && h4.full_pareto && fams.weibull && fams.upper_truncated_pareto && fams.full_pareto) {
+                const nrRh = p.nRef * p.rho0;
+                const kminP = Number(fams.full_pareto.k_min_usd_m || parKmin);
+                const a25P = Number(fams.full_pareto.alpha_lorenz);
+                const sRefP = (Number.isFinite(kminP) && Number.isFinite(a25P)) ? (100.0 <= kminP ? 1.0 : Math.pow(kminP / 100.0, a25P)) : 0.0;
+                const fsPar25 = (sRefP > 0.0 && nrRh > 0.0 && (sRefP / nrRh) < 1.0) ? (kminP * Math.pow(sRefP / nrRh, -1.0 / a25P)) : null;
+
+                const tpFam = fams.upper_truncated_pareto;
+                const aTp = Number(tpFam.alpha_truncated);
+                const k0Tp = Number(tpFam.k_min_usd_m);
+                const kMxTp = Number(tpFam.k_max_usd_m);
+                const sRefTp = 100.0 <= k0Tp ? 1.0 : (100.0 >= kMxTp ? 0.0 : ((Math.pow(100.0, -aTp) - Math.pow(kMxTp, -aTp)) / (Math.pow(k0Tp, -aTp) - Math.pow(kMxTp, -aTp))));
+                const tSfTp = nrRh > 0.0 ? (sRefTp / nrRh) : 0.0;
+                const fsTp25 = (sRefTp > 0.0 && nrRh > 0.0 && tSfTp > 0.0 && tSfTp < 1.0)
+                  ? Math.pow(Math.pow(kMxTp, -aTp) + tSfTp * (Math.pow(k0Tp, -aTp) - Math.pow(kMxTp, -aTp)), -1.0 / aTp)
+                  : null;
+
+                const wbFam = fams.weibull;
+                const bWb = Number(wbFam.beta_shape);
+                const lWb = Number(wbFam.lambda_scale_usd_m);
+                const negLogWb = nrRh > 0.0 ? (Math.pow(100.0 / lWb, bWb) + Math.log(nrRh)) : -1.0;
+                const fsWb25 = (nrRh > 0.0 && negLogWb > 0.0) ? (lWb * Math.pow(negLogWb, 1.0 / bWb)) : null;
+                const fsLn25 = lognormalThresholdFStar(1.0, p.rho0, p.nRef);
+
+                const posFams25 = [
+                  { lbl: "Weib", val: fsWb25 },
+                  { lbl: "LN", val: fsLn25 },
+                  { lbl: "TruncPar", val: fsTp25 },
+                  { lbl: "Par", val: fsPar25 }
+                ].filter((it) => it.val != null && Number.isFinite(it.val) && it.val > 0.0);
+                const fmtFs25 = (v) => v < 1.0 ? `$${v.toFixed(2)}m` : `$${Math.round(v).toLocaleString()}m`;
+                let fs25Cell = "2025 F* (0/4): N/A";
+                if (posFams25.length >= 2) {
+                  const vals25 = posFams25.map((it) => it.val);
+                  fs25Cell = `2025 F* (${posFams25.length}/4): ${fmtFs25(Math.min(...vals25))}–${fmtFs25(Math.max(...vals25))}`;
+                } else if (posFams25.length === 1) {
+                  fs25Cell = `2025 F* (1/4, ${posFams25[0].lbl}): ${fmtFs25(posFams25[0].val)}`;
+                }
+                extra.push(`<tr><th scope="row">2015–2024 4-family historical KL &amp; median MAE (10 yrs)</th><td class="num-data" style="text-align:right;">10 vintages</td><td class="num-data" style="text-align:right;">KL: Weib ${Number(h4.weibull.historical_2015_2024_mean_6bracket_kl).toFixed(4)} (${h4.weibull.historical_6bracket_kl_vintage_wins_of_10}/10) · LN ${Number(h4.lognormal.historical_2015_2024_mean_6bracket_kl).toFixed(4)}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">Med MAE: TruncPar $${Number(h4.upper_truncated_pareto.historical_2015_2024_median_mae_usd_m).toFixed(2)}m · LN $${Number(h4.lognormal.historical_2015_2024_median_mae_usd_m).toFixed(2)}m</td><td class="num-data" style="text-align:right;">Cap MAE: Weib ${Number(h4.weibull.historical_2015_2024_capital_share_mae_pp).toFixed(2)} pp</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">${fs25Cell}</td><td style="text-align:right;">—</td></tr>`);
+              }
+              const fwd3 = (altB.forward_2021_to_2025_three_family_validation || {}).by_family || {};
+              if (fwd3.weibull && fwd3.lognormal && fwd3.full_pareto) {
+                extra.push(`<tr><th scope="row">2021→2022–2025 forward out-of-sample forecast (frozen 2021)</th><td class="num-data" style="text-align:right;">4 yrs OOS</td><td class="num-data" style="text-align:right;">Med MAE: Weib $${Number(fwd3.weibull.median_mae_usd_m).toFixed(2)}m · LN $${Number(fwd3.lognormal.median_mae_usd_m).toFixed(2)}m · Par $${Number(fwd3.full_pareto.median_mae_usd_m).toFixed(2)}m</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">KL: Weib ${Number(fwd3.weibull.mean_6bracket_kl_divergence).toFixed(4)} · LN ${Number(fwd3.lognormal.mean_6bracket_kl_divergence).toFixed(4)} · Par ${Number(fwd3.full_pareto.mean_6bracket_kl_divergence).toFixed(4)}</td><td class="num-data" style="text-align:right;">2025 Top-10: Weib ${Number(fwd3.weibull.predicted_2025_top10_share_pct).toFixed(1)}% vs 32.9%</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Cap MAE: Weib ${Number(fwd3.weibull.capital_share_mae_pp).toFixed(2)} pp</td><td style="text-align:right;">—</td></tr>`);
+              }
+              if (npB.exact_single_vintage_2025_funds_ge_1bn_range) {
+                const r1 = npB.exact_single_vintage_2025_funds_ge_1bn_range;
+                const n25Tot = Number(npB.total_2025_funds || 585);
+                extra.push(`<tr><th scope="row">Non-parametric 2025 NVCA single-vintage bounds</th><td class="num-data" style="text-align:right;">N = ${n25Tot}</td><td class="num-data" style="text-align:right;">≥$1bn: ${r1[0]}–${r1[1]} funds (8–9 firms)</td><td class="num-data" style="text-align:right;font-weight:700;">≥$2bn: ${npB.exact_single_vintage_2025_funds_ge_2bn} funds (${npB.exact_single_vintage_2025_distinct_managers_ge_2bn} firms)</td><td class="num-data" style="text-align:right;">$2bn at κ=0.5: ${npB.exact_single_vintage_2025_funds_for_2bn_at_kappa_0p50}</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Exact accounting</td><td style="text-align:right;">—</td></tr>`);
+              }
+              const cj = (idiag.constant_alpha_concentration_jump_test || {}).formal_pooled_null_hypothesis_test;
+              const pan = ((idiag.observed_nvca_concentration_panel_2015_2025 || {}).trends || {}).mega_fund_ge_1bn_share_pct;
+              if (cj && pan) {
+                const pOmni = cj.p_value_refitted_omnibus_q != null ? Number(cj.p_value_refitted_omnibus_q) : Number(cj.p_value_two_sided_omnibus_q);
+                extra.push(`<tr><th scope="row">2021→2025 refitted pooled H<sub>0</sub> (α<sub>21</sub>=α<sub>25</sub>) &amp; 11-yr ≥$1bn trend</th><td class="num-data" style="text-align:right;">α̂<sub>pool</sub>=${Number(cj.alpha_pooled_hat).toFixed(2)}</td><td class="num-data" style="text-align:right;">Jump p=${Number(cj.p_value_one_sided_jump).toFixed(3)} (refit J p=${pOmni.toFixed(3)})</td><td class="num-data" style="text-align:right;">Contraction: +${Number(cj.mechanical_fund_contraction_effect_pp).toFixed(2)} pp (${Number(cj.mechanical_share_of_observed_jump_pct).toFixed(1)}%)</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">≥$1bn τ=${Number(pan.kendall_tau).toFixed(2)} (p=${Number(pan.kendall_two_sided_p_value).toFixed(3)})</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Refitted per draw</td><td style="text-align:right;">—</td></tr>`);
+              }
+              return extra;
+            })()
+          ];
+        }
+        const lnParams = getLognormal2025Params();
+        let lnPanelBRows = [];
+        if (!lnParams.valid) {
+          lnPanelBRows = [
+            `<tr><td colspan="7" role="status" class="data-unavailable-cell" style="text-align:center;padding:0.7rem;color:#b91c1c;background:#fef2f2;font-weight:600;">Validated 2025 Lognormal parameters unavailable in embedded manifest.</td></tr>`
+          ];
+        } else {
+          const popK1 = lognormalImpliedPopulation(1.00, p.nRef);
+          const lnRefSpecs = [
+            { kappa: 1.00, lbl: "LN fixed-n_ref (κ = 1.00, K ≥ F)" },
+            { kappa: 0.50, lbl: "LN fixed-n_ref (κ = 0.50, K ≥ 2F)" },
+            { kappa: 0.25, lbl: "LN fixed-n_ref (κ = 0.25, K ≥ 4F)" }
+          ];
+          const lnPopSpecs = [
+            { kappa: 0.50, lbl: `LN fixed-N_pop (κ = 0.50, N = ${Math.round(popK1)})` },
+            { kappa: 0.25, lbl: `LN fixed-N_pop (κ = 0.25, N = ${Math.round(popK1)})` }
+          ];
+          lnPanelBRows = [
+            ...lnRefSpecs.map((sp) => {
+              const impPop = Math.round(lognormalImpliedPopulation(sp.kappa, p.nRef)).toLocaleString();
+              const cVals = [100, 300, 1000, 2000].map((fv) => fmtPair(lognormalKingmakersN(fv, sp.kappa, p.nRef), fv === 2000));
+              const fsLn = lognormalThresholdFStar(sp.kappa, p.rho0, p.nRef);
+              return `<tr><th scope="row">${sp.lbl}</th><td class="num-data" style="text-align:right;">${impPop}</td><td class="num-data" style="text-align:right;">${cVals[0]}</td><td class="num-data" style="text-align:right;">${cVals[1]}</td><td class="num-data" style="text-align:right;">${cVals[2]}</td><td class="num-data" style="text-align:right;">${cVals[3]}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">${fsLn != null ? fmtCost(fsLn) : "N/A"}</td></tr>`;
+            }),
+            ...lnPopSpecs.map((sp) => {
+              const impPop = Math.round(popK1).toLocaleString();
+              const cVals = [100, 300, 1000, 2000].map((fv) => fmtPair(lognormalFixedPopKingmakersN(fv, sp.kappa, popK1), fv === 2000));
+              const fsPop = lognormalFixedPopThresholdFStar(sp.kappa, p.rho0, popK1);
+              return `<tr><th scope="row">${sp.lbl}</th><td class="num-data" style="text-align:right;">${impPop}</td><td class="num-data" style="text-align:right;">${cVals[0]}</td><td class="num-data" style="text-align:right;">${cVals[1]}</td><td class="num-data" style="text-align:right;">${cVals[2]}</td><td class="num-data" style="text-align:right;">${cVals[3]}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-vermilion);">${fsPop != null ? fmtCost(fsPop) : "N/A"}</td></tr>`;
+            })
+          ];
+        }
         const panelBRows = [
           `<tr style="background:#f8fafc;"><th colspan="7" style="text-align:left;font-size:0.76rem;color:var(--ink-muted);">Panel B — Live Eligibility n(F)/n<sub>eff</sub>(F), Implied Population N<sub>pop</sub>, $2bn Zero-Investor Risk Pr(N=0), &amp; F* (n(F*)=1/ρ₀ attains ${ceilShareAtFStar}% of ceiling)</th></tr>`,
           `<tr class="is-highlight"><th scope="row">Active Pareto (α = ${fmtDec(p.alpha, 2)})</th><td class="num-data" style="text-align:right;">—</td><td class="num-data" style="text-align:right;">${parRowCells[0]}</td><td class="num-data" style="text-align:right;">${parRowCells[1]}</td><td class="num-data" style="text-align:right;">${parRowCells[2]}</td><td class="num-data" style="text-align:right;">${parRowCells[3]}</td><td class="num-data" style="text-align:right;font-weight:700;">${fmtCost(fStar)}</td></tr>`,
-          ...lnRefSpecs.map((sp) => {
-            const impPop = Math.round(lognormalImpliedPopulation(sp.kappa, p.nRef)).toLocaleString();
-            const cVals = [100, 300, 1000, 2000].map((fv) => fmtPair(lognormalKingmakersN(fv, sp.kappa, p.nRef), fv === 2000));
-            const fsLn = lognormalThresholdFStar(sp.kappa, p.rho0, p.nRef);
-            return `<tr><th scope="row">${sp.lbl}</th><td class="num-data" style="text-align:right;">${impPop}</td><td class="num-data" style="text-align:right;">${cVals[0]}</td><td class="num-data" style="text-align:right;">${cVals[1]}</td><td class="num-data" style="text-align:right;">${cVals[2]}</td><td class="num-data" style="text-align:right;">${cVals[3]}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">${fsLn != null ? fmtCost(fsLn) : "N/A"}</td></tr>`;
-          }),
-          ...lnPopSpecs.map((sp) => {
-            const impPop = Math.round(popK1).toLocaleString();
-            const cVals = [100, 300, 1000, 2000].map((fv) => fmtPair(lognormalFixedPopKingmakersN(fv, sp.kappa, popK1), fv === 2000));
-            const fsPop = lognormalFixedPopThresholdFStar(sp.kappa, p.rho0, popK1);
-            return `<tr><th scope="row">${sp.lbl}</th><td class="num-data" style="text-align:right;">${impPop}</td><td class="num-data" style="text-align:right;">${cVals[0]}</td><td class="num-data" style="text-align:right;">${cVals[1]}</td><td class="num-data" style="text-align:right;">${cVals[2]}</td><td class="num-data" style="text-align:right;">${cVals[3]}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-vermilion);">${fsPop != null ? fmtCost(fsPop) : "N/A"}</td></tr>`;
-          })
+          ...lnPanelBRows
         ];
         tdivEl.innerHTML = panelARows.concat(panelBRows).join("");
       }
@@ -4451,7 +4766,8 @@
       const tdvEl = document.getElementById("tbody-table-dv");
       if (tdvEl) {
         const lamPar2b = Math.max(1e-15, kingmakersN(2000.0, p.alpha, p.nRef));
-        const lamLn2b = Math.max(1e-15, lognormalKingmakersN(2000.0, 0.25, p.nRef));
+        const hasLnDv = getLognormal2025Params().valid;
+        const lamLn2b = hasLnDv ? Math.max(1e-15, lognormalKingmakersN(2000.0, 0.25, p.nRef)) : null;
         const discB = discreteConcaveEnvelopeNeff(lamPar2b, p.rho0);
         const dispGrid = [
           { r: 0.5, lbl: "r_disp = 0.5 (strong LP cycle clustering)", hi: false },
@@ -4465,19 +4781,19 @@
           `<tr style="background:#f8fafc;"><th colspan="7" style="text-align:left;font-size:0.76rem;color:var(--ink-muted);">Panel A — Negative-Binomial Dispersion Grid (λ<sub>Par</sub> = ${lamPar2b.toFixed(2)}, Tight Discrete Concave Envelope B<sub>d</sub>(λ) = ${discB.toFixed(3)})</th></tr>`,
           ...dispGrid.map((g) => {
             const parM = stochasticNeffPGF(lamPar2b, p.rho0, g.r);
-            const lnM = stochasticNeffPGF(lamLn2b, p.rho0, g.r);
+            const lnM = lamLn2b != null ? stochasticNeffPGF(lamLn2b, p.rho0, g.r) : null;
             const cls = g.hi ? ' class="is-highlight"' : "";
-            return `<tr${cls}><th scope="row">${escHtml(g.lbl)}</th><td class="num-data" style="text-align:right;">${parM.varToMean.toFixed(2)}×</td><td class="num-data" style="text-align:right;font-weight:${g.hi ? "700" : "400"};">${parM.probZeroPct.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${parM.expNeff.toFixed(3)} (${parM.condNeff.toFixed(3)})</td><td class="num-data" style="text-align:right;">${parM.jensenPct.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${lnM.probZeroPct.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${lnM.expNeff.toFixed(3)}</td></tr>`;
+            return `<tr${cls}><th scope="row">${escHtml(g.lbl)}</th><td class="num-data" style="text-align:right;">${parM.varToMean.toFixed(2)}×</td><td class="num-data" style="text-align:right;font-weight:${g.hi ? "700" : "400"};">${parM.probZeroPct.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${parM.expNeff.toFixed(3)} (${parM.condNeff.toFixed(3)})</td><td class="num-data" style="text-align:right;">${parM.jensenPct.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${lnM ? `${lnM.probZeroPct.toFixed(2)}%` : "N/A"}</td><td class="num-data" style="text-align:right;">${lnM ? lnM.expNeff.toFixed(3) : "N/A"}</td></tr>`;
           })
         ];
         const mmPar = momentMatchedAvailabilityModels(lamPar2b, p.rho0, 2.0);
-        const mmLn = momentMatchedAvailabilityModels(lamLn2b, p.rho0, 2.0);
+        const mmLn = lamLn2b != null ? momentMatchedAvailabilityModels(lamLn2b, p.rho0, 2.0) : null;
         const panelBdv = [
           `<tr style="background:#f8fafc;"><th colspan="7" style="text-align:left;font-size:0.76rem;color:var(--ink-muted);">Panel B — Four Moment-Matched Availability Distributions (Identical E[N] = ${lamPar2b.toFixed(3)}, Var(N) = ${mmPar[0].varN.toFixed(3)} at r<sub>disp</sub> = 2)</th></tr>`,
           ...mmPar.map((m, idx) => {
-            const ml = mmLn[idx];
+            const ml = mmLn ? mmLn[idx] : null;
             const hi = idx === 1 ? ' class="is-highlight"' : "";
-            return `<tr${hi}><th scope="row">${escHtml(m.lbl)}</th><td class="num-data" style="text-align:right;">Var=${m.varN.toFixed(2)}</td><td class="num-data" style="text-align:right;">${m.probZeroPct.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${m.expNeff.toFixed(4)} (${m.condNeff.toFixed(3)})</td><td class="num-data" style="text-align:right;">${m.jensenPct.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${ml.probZeroPct.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${ml.expNeff.toFixed(3)}</td></tr>`;
+            return `<tr${hi}><th scope="row">${escHtml(m.lbl)}</th><td class="num-data" style="text-align:right;">Var=${m.varN.toFixed(2)}</td><td class="num-data" style="text-align:right;">${m.probZeroPct.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${m.expNeff.toFixed(4)} (${m.condNeff.toFixed(3)})</td><td class="num-data" style="text-align:right;">${m.jensenPct.toFixed(2)}%</td><td class="num-data" style="text-align:right;">${ml ? `${ml.probZeroPct.toFixed(2)}%` : "N/A"}</td><td class="num-data" style="text-align:right;">${ml ? ml.expNeff.toFixed(3) : "N/A"}</td></tr>`;
           })
         ];
         tdvEl.innerHTML = panelAdv.concat(panelBdv).join("");
@@ -4703,17 +5019,22 @@
           ["Priced equity before technical evidence", pricedPreDeals, "Excludes mixed equity/convertible packages (H Company $220m)"],
           ["First listed single round per company", firstDeals, "Eliminates repeat-issuer weighting (Magic, PI, Poolside, Reflection, SSI)"]
         ];
-        const panelBdvi = [
-          `<tr style="background:#f8fafc;"><th colspan="6" style="text-align:left;font-size:0.76rem;color:var(--ink-muted);">Panel B — Pre-Product Sample Restrictions, SEC Form D Initial-Close Proceeds Sensitivity, &amp; Five Structural Identification Boundaries</th></tr>`,
-          ...subRows.map(([lbl, arr, note]) => {
-            const nFirms = new Set(arr.map((d) => d.company)).size;
-            const medAnn = calcMed(arr, false);
-            const medSec = calcMed(arr, true);
-            const nAbv = arr.filter((d) => Number(d.amount_usd_millions) >= fStar).length;
-            return `<tr><th scope="row">${escHtml(lbl)}</th><td class="num-data" style="text-align:right;">${arr.length} rounds</td><td>${nFirms} companies</td><td class="num-data" style="text-align:right;">Announced: $${medAnn.toFixed(1)}m · SEC: $${medSec.toFixed(1)}m</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">${nAbv} ≥ live F*</td><td style="font-size:0.73rem;color:var(--ink-muted);">${escHtml(note)}</td></tr>`;
-          }),
-          `<tr><th scope="row">Identification Boundaries (Unobservables)</th><td class="num-data" style="text-align:right;">17/17 HTTP 200</td><td>5 scope limits</td><td class="num-data" style="text-align:right;">Essential AI: +9.71% over $51.5m Form D</td><td class="num-data" style="text-align:right;">Conditional F*</td><td style="font-size:0.73rem;color:var(--ink-muted);">Essential AI's $56.5m Series A exceeds its initial $51.5m Form D offering by 9.71% (potentially consistent with subsequent closings &amp; 17 CFR § 230.503(a)(3)(ii) exceptions; complete structure unverified). Unobserved: rejected projects, true single-run cost F, diligence timing, true ρ, &amp; counterfactual welfare.</td></tr>`
-        ];
+        const panelBdvi = !validatedDeals.valid
+          ? [
+              `<tr style="background:#f8fafc;"><th colspan="6" style="text-align:left;font-size:0.76rem;color:var(--ink-muted);">Panel B — Pre-Product Sample Restrictions, SEC Form D Initial-Close Proceeds Sensitivity, &amp; Five Structural Identification Boundaries</th></tr>`,
+              `<tr><td colspan="6" role="status" class="data-unavailable-cell" style="text-align:center;padding:0.8rem;color:#b91c1c;background:#fef2f2;font-weight:600;">Validated frontier AI transaction records unavailable or malformed in embedded manifest.</td></tr>`
+            ]
+          : [
+              `<tr style="background:#f8fafc;"><th colspan="6" style="text-align:left;font-size:0.76rem;color:var(--ink-muted);">Panel B — Pre-Product Sample Restrictions, SEC Form D Initial-Close Proceeds Sensitivity, &amp; Five Structural Identification Boundaries</th></tr>`,
+              ...subRows.map(([lbl, arr, note]) => {
+                const nFirms = new Set(arr.map((d) => d.company)).size;
+                const medAnn = calcMed(arr, false);
+                const medSec = calcMed(arr, true);
+                const nAbv = arr.filter((d) => Number(d.amount_usd_millions) >= fStar).length;
+                return `<tr><th scope="row">${escHtml(lbl)}</th><td class="num-data" style="text-align:right;">${arr.length} rounds</td><td>${nFirms} companies</td><td class="num-data" style="text-align:right;">Announced: $${medAnn.toFixed(1)}m · SEC: $${medSec.toFixed(1)}m</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">${nAbv} ≥ live F*</td><td style="font-size:0.73rem;color:var(--ink-muted);">${escHtml(note)}</td></tr>`;
+              }),
+              `<tr><th scope="row">Identification Boundaries (Unobservables)</th><td class="num-data" style="text-align:right;">${allDeals.length}/${allDeals.length} HTTP 200</td><td>5 scope limits</td><td class="num-data" style="text-align:right;">Essential AI: +9.71% over $51.5m Form D</td><td class="num-data" style="text-align:right;">Conditional F*</td><td style="font-size:0.73rem;color:var(--ink-muted);">Essential AI's $56.5m Series A exceeds its initial $51.5m Form D offering by 9.71% (potentially consistent with subsequent closings &amp; 17 CFR § 230.503(a)(3)(ii) exceptions; complete structure unverified). Unobserved: rejected projects, true single-run cost F, diligence timing, true ρ, &amp; counterfactual welfare.</td></tr>`
+            ];
         tdviEl.innerHTML = panelAdvi.concat(panelBdvi).join("");
       }
 
