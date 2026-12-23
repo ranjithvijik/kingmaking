@@ -27,7 +27,11 @@ from kingmaking.core import (
     kingmakers_n,
     precision_valuation,
 )
-from kingmaking.quadrature import exact_lambda_mM, exact_prob_winner_funded
+from kingmaking.quadrature import (
+    exact_lambda_mM,
+    exact_prob_apparent_ex_post_winner,
+    exact_prob_winner_funded,
+)
 
 
 # =============================================================================
@@ -440,6 +444,10 @@ def simulate_dynamic_spawning_and_self_fulfilling(
     rho_path = [float(equilibrium_rho(py, pi_p, r)) if py > 0.0 else 0.0 for py in pi_y_path]
     Pi_path = [float(precision_valuation(n_spawn, py, pi_p, r)) if py > 0.0 else float(n_spawn * pi_p) for py in pi_y_path]
     true_win_path = [float(exact_prob_winner_funded(P_val, m=m, M=M) * 100.0) for P_val in Pi_path]
+    apparent_win_exact_path = [
+        float(exact_prob_apparent_ex_post_winner(P_val, boost_sigma=funding_boost_sigma, m=m, M=M) * 100.0)
+        for P_val in Pi_path
+    ]
 
     rng = np.random.default_rng(seed)
     apparent_hits = np.zeros(len(Pi_path), dtype=np.int64)
@@ -479,6 +487,7 @@ def simulate_dynamic_spawning_and_self_fulfilling(
         "rho_path": rho_path,
         "Pi_path": Pi_path,
         "true_winner_funded_pct": true_win_path,
+        "apparent_expost_winner_exact_pct": apparent_win_exact_path,
         "apparent_expost_winner_pct": apparent_win_path,
     }
 

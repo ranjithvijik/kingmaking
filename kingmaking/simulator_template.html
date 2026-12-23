@@ -1664,21 +1664,97 @@
       if (!r || typeof r !== "object") return false;
       if (typeof r.period !== "string" || r.period.trim().length === 0) return false;
       if (typeof r.year_numeric !== "number" || !Number.isFinite(r.year_numeric)) return false;
-      if (typeof r.total_funds !== "number" || !Number.isInteger(r.total_funds) || r.total_funds <= 0) return false;
+      if (typeof r.total_funds !== "number" || !Number.isInteger(r.total_funds) || r.total_funds <= 1) return false;
       if (typeof r.top_k_count !== "number" || !Number.isInteger(r.top_k_count) || r.top_k_count <= 0 || r.top_k_count >= r.total_funds) return false;
       if (typeof r.top_k_capital_share !== "number" || !Number.isFinite(r.top_k_capital_share) || r.top_k_capital_share <= 0.0 || r.top_k_capital_share >= 1.0) return false;
+      // Minimum feasible top-k concentration bound: top k funds must strictly exceed uniform share k / N
+      const minFeasibleShare = r.top_k_count / r.total_funds;
+      if (!(r.top_k_capital_share > minFeasibleShare + 1e-9)) return false;
       if (typeof r.is_observed !== "boolean" || typeof r.excluded_from_structural_calibration !== "boolean") return false;
-      if (typeof r.unit_type !== "string" || r.unit_type.trim().length === 0) return false;
+      if (typeof r.unit_type !== "string" || (r.unit_type !== "funds" && r.unit_type !== "firms_over_funds")) return false;
       if (typeof r.data_provenance !== "string" || r.data_provenance.trim().length === 0) return false;
       if (typeof r.alpha_lorenz !== "number" || !Number.isFinite(r.alpha_lorenz) || r.alpha_lorenz <= 1.0) return false;
-      if (typeof r.alpha_fs_unbiased !== "number" || !Number.isFinite(r.alpha_fs_unbiased)) return false;
+      // Reconcile reported Lorenz exponent against (k, N, s_k): alpha = 1 / (1 - ln(s_k) / ln(k / N))
+      const denomLog = Math.log(minFeasibleShare);
+      if (!Number.isFinite(denomLog) || Math.abs(denomLog) < 1e-12) return false;
+      const impliedAlphaLorenz = 1.0 / (1.0 - Math.log(r.top_k_capital_share) / denomLog);
+      if (!Number.isFinite(impliedAlphaLorenz) || Math.abs(r.alpha_lorenz - impliedAlphaLorenz) > 1e-4) return false;
+      if (typeof r.alpha_fs_unbiased !== "number" || !Number.isFinite(r.alpha_fs_unbiased) || !(r.alpha_fs_unbiased < r.alpha_lorenz - 1e-6)) return false;
+      // Theoretical domain & calibration eligibility gating (fund-vs-firm, synthetic benchmarks, and alpha_FS <= 1)
+      const expectedInDomain = r.alpha_fs_unbiased > 1.0;
+      if (typeof r.within_theoretical_domain !== "boolean" || r.within_theoretical_domain !== expectedInDomain) return false;
+      const mustExclude = !r.is_observed || r.unit_type !== "funds" || !expectedInDomain;
+      if (r.excluded_from_structural_calibration !== mustExclude) return false;
+      // Confidence interval ordering & synthetic null-CI invariants
+      if (r.is_observed) {
+        if (typeof r.alpha_se !== "number" || !Number.isFinite(r.alpha_se) || r.alpha_se <= 0.0) return false;
+        if (typeof r.alpha_ci95_lo !== "number" || typeof r.alpha_ci95_hi !== "number") return false;
+        if (!Number.isFinite(r.alpha_ci95_lo) || !Number.isFinite(r.alpha_ci95_hi)) return false;
+        if (!(r.alpha_ci95_lo < r.alpha_fs_unbiased && r.alpha_fs_unbiased < r.alpha_ci95_hi)) return false;
+        const hasFStarCiLo = r.F_star_ci95_lo_m !== null && r.F_star_ci95_lo_m !== undefined;
+        const hasFStarCiHi = r.F_star_ci95_hi_m !== null && r.F_star_ci95_hi_m !== undefined;
+        if (hasFStarCiLo !== hasFStarCiHi) return false;
+        if (r.ci_within_theoretical_domain === false && hasFStarCiLo) return false;
+        if (hasFStarCiLo) {
+          if (typeof r.F_star_ci95_lo_m !== "number" || typeof r.F_star_ci95_hi_m !== "number") return false;
+          if (!Number.isFinite(r.F_star_ci95_lo_m) || !Number.isFinite(r.F_star_ci95_hi_m)) return false;
+          if (!(r.F_star_ci95_lo_m > 0.0 && r.F_star_ci95_lo_m < r.F_star_ci95_hi_m)) return false;
+        }
+      } else {
+        if (r.alpha_se !== null || r.alpha_ci95_lo !== null || r.alpha_ci95_hi !== null) return false;
+        if (r.F_star_ci95_lo_m !== null || r.F_star_ci95_hi_m !== null) return false;
+      }
+      if (expectedInDomain) {
+        if (r.F_star_hat_m !== null && r.F_star_hat_m !== undefined) {
+          if (typeof r.F_star_hat_m !== "number" || !Number.isFinite(r.F_star_hat_m) || r.F_star_hat_m <= 0.0) return false;
+        }
+      } else if (r.F_star_hat_m !== null) {
+        return false;
+      }
       return true;
     }
 
     function getValidatedNvcaRecords() {
       const raw = MANIFEST && MANIFEST.nvca_bootstrap_records;
-      if (!Array.isArray(raw) || raw.length === 0 || !raw.every(isValidNvcaRecord)) {
+      if (!Array.isArray(raw) || raw.length < 3 || !raw.every(isValidNvcaRecord)) {
         return { valid: false, records: [] };
+      }
+      const seenPeriods = new Set();
+      const seenYears = new Set();
+      const byPeriod = new Map();
+      for (const r of raw) {
+        const pKey = r.period.trim();
+        const yKey = r.year_numeric.toFixed(4);
+        if (seenPeriods.has(pKey) || seenYears.has(yKey)) {
+          return { valid: false, records: [] };
+        }
+        seenPeriods.add(pKey);
+        seenYears.add(yKey);
+        byPeriod.set(pKey, r);
+      }
+      const r2021 = byPeriod.get("2021");
+      const r2025 = byPeriod.get("2025");
+      const r2026Q1 = byPeriod.get("2026-Q1");
+      if (!r2021 || !r2021.is_observed || r2021.unit_type !== "funds" || r2021.excluded_from_structural_calibration) {
+        return { valid: false, records: [] };
+      }
+      if (!r2025 || !r2025.is_observed || r2025.unit_type !== "funds" || r2025.excluded_from_structural_calibration) {
+        return { valid: false, records: [] };
+      }
+      if (!r2026Q1 || !r2026Q1.is_observed || r2026Q1.unit_type !== "firms_over_funds" || !r2026Q1.excluded_from_structural_calibration) {
+        return { valid: false, records: [] };
+      }
+      const p1Ref = MANIFEST && MANIFEST.pareto_and_prop1;
+      if (p1Ref && typeof p1Ref === "object") {
+        if (Number.isFinite(Number(p1Ref.alpha_2021_NVCA_N1621)) && Math.abs(r2021.alpha_lorenz - Number(p1Ref.alpha_2021_NVCA_N1621)) > 1e-4) {
+          return { valid: false, records: [] };
+        }
+        if (Number.isFinite(Number(p1Ref.alpha_2025_NVCA)) && Math.abs(r2025.alpha_lorenz - Number(p1Ref.alpha_2025_NVCA)) > 1e-4) {
+          return { valid: false, records: [] };
+        }
+        if (Number.isFinite(Number(p1Ref.alpha_2026Q1_PitchBook)) && Math.abs(r2026Q1.alpha_lorenz - Number(p1Ref.alpha_2026Q1_PitchBook)) > 1e-4) {
+          return { valid: false, records: [] };
+        }
       }
       return { valid: true, records: raw };
     }
@@ -2089,28 +2165,33 @@
       return { k, x: gl.x, w: gl.w, mr };
     }
 
-    // Endpoint-smoothed 64-pt outer sin^2 rule + adaptive rank-transition rule + 14-pt Genz (2004) BVN rule
+    // Endpoint-smoothed adaptive 64/96-pt outer sin^2 rule + rank-transition rule + 14/20/24-pt BVN/direct inner rule
     const OUTER_SIN2_64 = buildSin2OuterRule(64);
-    const OUTER_SIN2_36 = buildSin2OuterRule(36);
+    const OUTER_SIN2_96 = buildSin2OuterRule(96);
+    const OUTER_SIN2_48 = buildSin2OuterRule(48);
     const GL10 = buildGaussLegendre(10);
-    const GL16_INNER = buildGaussLegendre(16);
-    const GL38 = buildGaussLegendre(38);
     const GL14 = buildGaussLegendre(14);
-    const SPEC_TAIL_18 = buildLegendreRightTailRule(18);
+    const GL16_INNER = buildGaussLegendre(16);
+    const GL19 = buildGaussLegendre(19);
+    const GL20 = buildGaussLegendre(20);
+    const GL24 = buildGaussLegendre(24);
+    const GL38 = buildGaussLegendre(38);
+    const GL58 = buildGaussLegendre(58);
+    const SPEC_TAIL_24 = buildLegendreRightTailRule(24);
     const PROB_WIN_CACHE = new Map();
     const MAX_FUND_CACHE = new Map();
     const BETA_QUANT_CACHE = new Map();
 
-    function getBetaQuantileNodes36(mInt, MInt) {
+    function getBetaQuantileNodes48(mInt, MInt) {
       const key = `${mInt}|${MInt}`;
       if (BETA_QUANT_CACHE.has(key)) return BETA_QUANT_CACHE.get(key);
-      const nOut = OUTER_SIN2_36.n;
+      const nOut = OUTER_SIN2_48.n;
       const uArr = new Float64Array(nOut);
       const omuArr = new Float64Array(nOut);
       const sTildeArr = new Float64Array(nOut);
       for (let i = 0; i < nOut; i++) {
-        const u = regIncompleteBetaInv(MInt - mInt, mInt + 1, OUTER_SIN2_36.u[i]);
-        const omu = regIncompleteBetaInv(mInt + 1, MInt - mInt, OUTER_SIN2_36.omU[i]);
+        const u = regIncompleteBetaInv(MInt - mInt, mInt + 1, OUTER_SIN2_48.u[i]);
+        const omu = regIncompleteBetaInv(mInt + 1, MInt - mInt, OUTER_SIN2_48.omU[i]);
         uArr[i] = u;
         omuArr[i] = omu;
         sTildeArr[i] = u <= 0.5 ? normPpf(Math.max(u, 1e-300)) : -normPpf(Math.max(omu, 1e-300));
@@ -2135,6 +2216,8 @@
       const cacheKey = `${piVal.toPrecision(15)}|${mInt}|${MInt}`;
       if (PROB_WIN_CACHE.has(cacheKey)) return PROB_WIN_CACHE.get(cacheKey);
 
+      const highAcc = (gamma > 5.0) || (MInt > 500) || (mInt < 2);
+      const outerRule = highAcc ? OUTER_SIN2_96 : OUTER_SIN2_64;
       const hyp = Math.hypot(1.0, gamma);
       const invHyp = gamma / hyp;
       const tauInvHyp = 1.0 / hyp;
@@ -2145,34 +2228,36 @@
       const logBetaPrefix = logGamma(aBeta + bBeta) - logGamma(aBeta) - logGamma(bBeta);
       const useFastSum = mInt <= 16 && MInt <= 180;
       const useGenz = gamma <= 5.0;
-      const sinT = new Float64Array(14);
-      const inv2Cos2 = new Float64Array(14);
-      const wG = new Float64Array(14);
+      const innerRule = useGenz ? (highAcc ? GL20 : GL14) : GL24;
+      const nInner = innerRule.x.length;
+      const sinT = new Float64Array(nInner);
+      const inv2Cos2 = new Float64Array(nInner);
+      const wG = new Float64Array(nInner);
       let lowCut = 0.0;
       let tau = 0.0;
       if (useGenz) {
         const halfAsin = -0.5 * Math.asin(Math.min(1.0, Math.max(-1.0, invHyp)));
         const scaleW = halfAsin / (2.0 * Math.PI);
-        for (let k = 0; k < 14; k++) {
-          const th = halfAsin * (GL14.x[k] + 1.0);
+        for (let k = 0; k < nInner; k++) {
+          const th = halfAsin * (innerRule.x[k] + 1.0);
           sinT[k] = Math.sin(th);
           const cs = Math.cos(th);
           inv2Cos2[k] = 0.5 / (cs * cs);
-          wG[k] = scaleW * GL14.w[k];
+          wG[k] = scaleW * innerRule.w[k];
         }
       } else {
         tau = 1.0 / gamma;
-        lowCut = -10.0 - Math.sqrt(2.0 * Math.log(Math.max(MInt, 2)));
+        lowCut = Math.min(-12.0, -10.0 - Math.sqrt(2.0 * Math.log(Math.max(MInt, 2))));
       }
 
-      function evalCondAtEps(z1, z1Sq, cdfZ1, eps1) {
+      function evalCondAtEps(z1, z1Sq, cdfZ1, sfZ1, useSfBranch, eps1) {
         let pPlus = 0.0;
         if (useGenz) {
           const kv = -(z1 * invHyp + tauInvHyp * eps1);
           const kvSq = kv * kv;
           const twoHK = 2.0 * z1 * kv;
           let gInt = 0.0;
-          for (let k = 0; k < 14; k++) {
+          for (let k = 0; k < nInner; k++) {
             gInt += wG[k] * Math.exp(-(z1Sq + kvSq - twoHK * sinT[k]) * inv2Cos2[k]);
           }
           pPlus = cdfZ1 * normCdf(kv) + gInt;
@@ -2182,14 +2267,16 @@
           const b = Math.min(z1, Math.max(lowCut, s1 + 9.0 * tau));
           if (b > a) {
             const half = 0.5 * (b - a), mid = 0.5 * (b + a);
-            for (let k = 0; k < 14; k++) {
-              const xv = mid + half * GL14.x[k];
-              pPlus += GL14.w[k] * normPdf(xv) * normCdf((xv - s1) * gamma);
+            for (let k = 0; k < nInner; k++) {
+              const xv = mid + half * innerRule.x[k];
+              pPlus += innerRule.w[k] * normPdf(xv) * normCdf((xv - s1) * gamma);
             }
             pPlus *= half;
           }
           if (z1 > b) {
-            pPlus += Math.max(0.0, cdfZ1 - normCdf(b));
+            pPlus += useSfBranch
+              ? Math.max(0.0, normSf(b) - sfZ1)
+              : Math.max(0.0, cdfZ1 - normCdf(b));
           }
         }
         const th = Math.min(1.0, Math.max(0.0, pPlus / Math.max(cdfZ1, 1e-300)));
@@ -2219,18 +2306,20 @@
       const betaSd = Math.sqrt((p0 * (1.0 - p0)) / (MInt + 1.0));
 
       let total = 0.0;
-      for (let i = 0; i < 64; i++) {
-        const ti = OUTER_SIN2_64.t[i];
-        const omUi = OUTER_SIN2_64.omU[i];
-        const logU = ti <= 0.5 ? 2.0 * Math.log(Math.max(OUTER_SIN2_64.sinH[i], 1e-300)) : Math.log1p(-omUi);
+      const nOuter = outerRule.n;
+      for (let i = 0; i < nOuter; i++) {
+        const ti = outerRule.t[i];
+        const omUi = outerRule.omU[i];
+        const logU = ti <= 0.5 ? 2.0 * Math.log(Math.max(outerRule.sinH[i], 1e-300)) : Math.log1p(-omUi);
         const logPhi = logU * invM;
         const cdfZ1 = Math.exp(logPhi);
         const sfZ1 = omUi < 1e-7
           ? (omUi * invM) * (1.0 + 0.5 * (1.0 - invM) * omUi)
           : -Math.expm1(logPhi);
-        const z1 = ti > 0.5
+        const useSfBranch = logPhi > -0.6931471805599453;
+        const z1 = useSfBranch
           ? -normPpf(Math.min(0.5, Math.max(1e-300, sfZ1)))
-          : normPpf(Math.min(0.999999, Math.max(1e-300, cdfZ1)));
+          : normPpf(Math.min(0.5, Math.max(1e-300, cdfZ1)));
         const z1Sq = z1 * z1;
 
         const haz = normPdf(z1) / Math.max(cdfZ1, 1e-300);
@@ -2239,26 +2328,40 @@
         const effSdOverTau = Math.hypot(Math.sqrt(varTrunc) * gamma, 1.0);
         const epsCenter = (muTrunc - z1) * gamma - effSdOverTau * zP0;
         const epsHw = Math.min(E_MAX, Math.max(1e-4, 9.0 * effSdOverTau * (betaSd / phiZp0)));
-        const eLo = Math.min(E_MAX, Math.max(-E_MAX, epsCenter - epsHw));
-        const eHi = Math.min(E_MAX, Math.max(-E_MAX, epsCenter + epsHw));
-        const eL0 = Math.max(-E_MAX, eLo - 3.2);
-        const eR0 = Math.min(E_MAX, eHi + 3.2);
+        let eLo = Math.min(E_MAX, Math.max(-E_MAX, epsCenter - epsHw));
+        let eHi = Math.min(E_MAX, Math.max(-E_MAX, epsCenter + epsHw));
+        if (gamma > 2.0 && MInt > 1) {
+          const rateHi = Math.max(1e-12, ((MInt - 1) * haz) / gamma);
+          const targetPsi = mInt / rateHi;
+          const epsCenterHi = targetPsi >= 0.3989422804014327
+            ? -targetPsi
+            : Math.sqrt(Math.max(0.0, -2.0 * Math.log(Math.min(1.0, Math.max(1e-30, targetPsi)))));
+          eLo = Math.min(E_MAX, Math.max(-E_MAX, Math.min(eLo, epsCenterHi - 3.5)));
+          eHi = Math.min(E_MAX, Math.max(-E_MAX, Math.max(eHi, epsCenterHi + 3.5)));
+        }
 
         let rowSum = 0.0;
+        const eL0 = Math.max(-E_MAX, eLo - 3.5);
+        const eR0 = Math.min(E_MAX, eHi + 3.5);
+        const midRule = highAcc ? GL58 : GL38;
+        const shoulderRule = highAcc ? GL14 : GL10;
+        const tailRule = highAcc ? GL19 : GL16_INNER;
+        const tailTol = highAcc ? 1e-13 : 1e-11;
         const panels = [
-          [eL0, eLo, GL10],
-          [eLo, eHi, GL38],
-          [eHi, eR0, GL10]
+          [eL0, eLo, shoulderRule],
+          [eLo, eHi, midRule],
+          [eHi, eR0, shoulderRule]
         ];
-        if (eL0 > -E_MAX && evalCondAtEps(z1, z1Sq, cdfZ1, eL0) > 1e-11) {
-          panels.unshift([-E_MAX, eL0, GL16_INNER]);
+        if (eL0 > -E_MAX && evalCondAtEps(z1, z1Sq, cdfZ1, sfZ1, useSfBranch, eL0) > tailTol) {
+          const eLMid = 0.5 * (-E_MAX + eL0);
+          panels.unshift([-E_MAX, eLMid, tailRule], [eLMid, eL0, tailRule]);
         }
         if (eR0 < E_MAX) {
-          if (evalCondAtEps(z1, z1Sq, cdfZ1, eR0) > 1.0 - 1e-11) {
+          if (evalCondAtEps(z1, z1Sq, cdfZ1, sfZ1, useSfBranch, eR0) > 1.0 - tailTol) {
             rowSum += normSf(eR0);
           } else {
             const eRMid = 0.5 * (eR0 + E_MAX);
-            panels.push([eR0, eRMid, GL16_INNER], [eRMid, E_MAX, GL16_INNER]);
+            panels.push([eR0, eRMid, tailRule], [eRMid, E_MAX, tailRule]);
           }
         }
 
@@ -2272,10 +2375,10 @@
             const eps1 = mdP + hlP * rule.x[j];
             const wEps = normPdf(eps1) * hlP * rule.w[j];
             if (wEps <= 1e-300) continue;
-            rowSum += wEps * evalCondAtEps(z1, z1Sq, cdfZ1, eps1);
+            rowSum += wEps * evalCondAtEps(z1, z1Sq, cdfZ1, sfZ1, useSfBranch, eps1);
           }
         }
-        total += OUTER_SIN2_64.w[i] * rowSum;
+        total += outerRule.w[i] * rowSum;
       }
       const resVal = Math.min(1.0, Math.max(0.0, total));
       if (PROB_WIN_CACHE.size >= 512) PROB_WIN_CACHE.clear();
@@ -2284,6 +2387,9 @@
     }
 
     // Beta-quantile & spectral Legendre quadrature for E[max_{j in funded} q_j] & apparent ex-post winner
+    // Conditioning on S_tilde_{(M-m:M)} = s_tilde: one unfunded venture lies AT threshold s_tilde with CDF
+    // B(w | s_tilde) = Phi(w * sqrt(1 + gamma^2) - gamma * s_tilde) and M - m - 1 lie below with CDF L(w | s_tilde),
+    // so G_U(w | s_tilde) = B(w | s_tilde) * L(w | s_tilde)^{M - m - 1}, coinciding identically with true winner at boost = 0.
     function exactMaxFundedAndApparentWin(Pi, boost = 1.0, mFunded = null, mCand = null) {
       const hc = (typeof activeHiddenConfig !== "undefined" && activeHiddenConfig) ? activeHiddenConfig : null;
       const mCandUse = mCand != null ? mCand : (hc && Number.isFinite(Number(hc.mCandidates)) ? hc.mCandidates : 100);
@@ -2293,128 +2399,187 @@
       const piVal = Number(Pi);
       const boostVal = Number.isFinite(Number(boost)) ? Number(boost) : 1.0;
       const gamma = (Number.isFinite(piVal) && piVal > 0.0) ? Math.sqrt(piVal) : 0.0;
-      const cacheKey = `${gamma.toPrecision(12)}|${boostVal.toFixed(6)}|${mInt}|${MInt}`;
+      const cacheKey = `${gamma.toPrecision(12)}|${boostVal.toPrecision(12)}|${mInt}|${MInt}`;
       if (MAX_FUND_CACHE.has(cacheKey)) return MAX_FUND_CACHE.get(cacheKey);
 
       const hyp = Math.hypot(1.0, gamma);
-      const bound = Math.max(8.5, 7.0 + Math.sqrt(2.0 * Math.log(Math.max(MInt, 2))));
       const zPeak = Math.sqrt(2.0 * Math.log(Math.max(MInt, 2)));
-      const K = SPEC_TAIL_18.k;
-      const gx = SPEC_TAIL_18.x, gw = SPEC_TAIL_18.w, mr = SPEC_TAIL_18.mr;
-      const bq = getBetaQuantileNodes36(mInt, MInt);
+      const boundMax = Math.max(8.5, 7.0 + zPeak);
+      const boundApp = Math.max(9.5, 7.5 + zPeak + Math.abs(boostVal));
+      const K = SPEC_TAIL_24.k;
+      const gx = SPEC_TAIL_24.x, gw = SPEC_TAIL_24.w, mr = SPEC_TAIL_24.mr;
+      const bq = getBetaQuantileNodes48(mInt, MInt);
+      const isZeroBoost = Math.abs(boostVal) <= 1e-15;
 
       let expMaxQ = 0.0;
       let expAppWin = 0.0;
-      const nOut = OUTER_SIN2_36.n;
+      const nOut = OUTER_SIN2_48.n;
+      const nBelow = MInt - mInt - 1;
       const gPan = Array.from({ length: 9 }, () => new Float64Array(K));
-      const zPan = Array.from({ length: 9 }, () => new Float64Array(K));
       const wPan = Array.from({ length: 9 }, () => new Float64Array(K));
       const hlPan = new Float64Array(9);
       const massPan = new Float64Array(9);
-      const gBarAll = Array.from({ length: 9 }, () => new Float64Array(K));
-      const gLoPan = Array.from({ length: 9 }, () => new Float64Array(K));
-      const massLoPan = new Float64Array(9);
-      const gBarLoAll = Array.from({ length: 9 }, () => new Float64Array(K));
+
+      const gAppHi = Array.from({ length: 10 }, () => new Float64Array(K));
+      const gAppLo = Array.from({ length: 10 }, () => new Float64Array(K));
+      const zAppSh = Array.from({ length: 10 }, () => new Float64Array(K));
+      const wApp = Array.from({ length: 10 }, () => new Float64Array(K));
+      const hlApp = new Float64Array(10);
+      const massAppHi = new Float64Array(10);
+      const massAppLo = new Float64Array(10);
 
       for (let qIdx = 0; qIdx < nOut; qIdx++) {
-        const wOut = OUTER_SIN2_36.w[qIdx];
+        const wOut = OUTER_SIN2_48.w[qIdx];
         const u = bq.u[qIdx];
         const omu = bq.omu[qIdx];
-        const sh = bq.sTilde[qIdx] * hyp;
+        const sTilde = bq.sTilde[qIdx];
+        const sh = sTilde * hyp;
+        const gs = gamma * sTilde;
 
+        // 1. Expected maximum funded quality E[max_{j in funded} q_j] (9 panels split strictly at z = 0)
         let cLo = -2.0, cHi = 2.0;
         if (gamma > 0.25) {
-          const zCut = Math.min(bound, Math.max(-bound, sh / gamma));
+          const zCut = Math.min(boundMax, Math.max(-boundMax, sh / gamma));
           const hw = Math.min(3.0, 8.5 / gamma);
-          cLo = Math.min(bound, Math.max(-bound, zCut - hw));
-          cHi = Math.min(bound, Math.max(-bound, zCut + hw));
+          cLo = Math.min(boundMax, Math.max(-boundMax, zCut - hw));
+          cHi = Math.min(boundMax, Math.max(-boundMax, zCut + hw));
         }
-        const negEdges = [-bound, -3.0, Math.min(cLo, 0.0), Math.min(cHi, 0.0), 0.0].sort((a, b) => a - b);
-        const posEdges = [0.0, Math.min(2.0, 0.6 * zPeak + 0.5), Math.min(bound - 0.5, zPeak + 1.0), Math.max(cLo, 0.0), Math.max(cHi, 0.0), bound].sort((a, b) => a - b);
+        const negEdges = [-boundMax, -3.0, Math.min(cLo, 0.0), Math.min(cHi, 0.0), 0.0].sort((a, b) => a - b);
+        const posEdges = [0.0, Math.min(2.0, 0.6 * zPeak + 0.5), Math.min(boundMax - 0.5, zPeak + 1.0), Math.max(cLo, 0.0), Math.max(cHi, 0.0), boundMax].sort((a, b) => a - b);
 
-        let totHi = 0.0, totLo = 0.0;
+        let totHi = 0.0;
         for (let p = 0; p < 9; p++) {
           const pa = p < 4 ? negEdges[p] : posEdges[p - 4];
           const pb = p < 4 ? negEdges[p + 1] : posEdges[p - 3];
           const hl = 0.5 * (pb - pa), md = 0.5 * (pb + pa);
           hlPan[p] = hl;
-          let mHi = 0.0, mLo = 0.0;
+          if (hl <= 1e-15) {
+            massPan[p] = 0.0;
+            continue;
+          }
+          let mHi = 0.0;
           for (let j = 0; j < K; j++) {
             const zv = md + hl * gx[j];
             const wv = hl * gw[j];
-            zPan[p][j] = zv;
             wPan[p][j] = wv;
-            const phiZ = normPdf(zv);
-            const pAb = normCdf(gamma * zv - sh);
-            const gh = (phiZ * pAb) / Math.max(omu, 1e-300);
-            const glv = (phiZ * (1.0 - pAb)) / Math.max(u, 1e-300);
+            const gh = (normPdf(zv) * normCdf(gamma * zv - sh)) / Math.max(omu, 1e-300);
             gPan[p][j] = gh;
-            gLoPan[p][j] = glv;
             mHi += gh * wv;
-            mLo += glv * wv;
           }
           massPan[p] = mHi;
-          massLoPan[p] = mLo;
           totHi += mHi;
-          totLo += mLo;
         }
         totHi = Math.max(totHi, 1e-300);
-        totLo = Math.max(totLo, 1e-300);
 
-        let rCumHi = 0.0, rCumLo = 0.0, muMax = 0.0;
+        let rCumHi = 0.0, muMax = 0.0;
         for (let p = 8; p >= 0; p--) {
           const hl = hlPan[p];
-          for (let i = 0; i < K; i++) {
-            let tailH = 0.0, tailL = 0.0;
-            for (let j = 0; j < K; j++) {
-              tailH += gPan[p][j] * mr[j][i];
-              tailL += gLoPan[p][j] * mr[j][i];
+          if (hl > 1e-15) {
+            for (let i = 0; i < K; i++) {
+              let tailH = 0.0;
+              for (let j = 0; j < K; j++) {
+                tailH += gPan[p][j] * mr[j][i];
+              }
+              const gbH = Math.min(1.0, Math.max(0.0, (rCumHi + hl * tailH) / totHi));
+              const logG = gbH < 1.0 ? Math.log1p(-gbH) : -Infinity;
+              const ig = p >= 4
+                ? (gbH < 1.0 ? -Math.expm1(mInt * logG) : 1.0)
+                : (gbH < 1.0 ? -Math.exp(mInt * logG) : 0.0);
+              muMax += ig * wPan[p][i];
             }
-            const gbH = Math.min(1.0, Math.max(0.0, (rCumHi + hl * tailH) / totHi));
-            const gbL = Math.min(1.0, Math.max(0.0, (rCumLo + hl * tailL) / totLo));
-            gBarAll[p][i] = gbH;
-            gBarLoAll[p][i] = gbL;
-            const logG = gbH < 1.0 ? Math.log1p(-gbH) : -Infinity;
-            const ig = p >= 4
-              ? (gbH < 1.0 ? -Math.expm1(mInt * logG) : 1.0)
-              : (gbH < 1.0 ? -Math.exp(mInt * logG) : 0.0);
-            muMax += ig * wPan[p][i];
           }
           rCumHi += massPan[p];
-          rCumLo += massLoPan[p];
         }
         expMaxQ += wOut * muMax;
 
-        const flatZ = [], flatGHi = [], flatGLo = [];
-        for (let p = 0; p < 9; p++) {
-          if (hlPan[p] <= 1e-14) continue;
-          for (let i = 0; i < K; i++) {
-            flatZ.push(zPan[p][i]);
-            flatGHi.push(1.0 - gBarAll[p][i]);
-            flatGLo.push(1.0 - gBarLoAll[p][i]);
+        // 2. Apparent ex-post winner probability via exact G_U(w | s_tilde) = B(w | s_tilde) * L(w | s_tilde)^{M - m - 1}
+        if (!isZeroBoost) {
+          let cLoA = -2.0, cHiA = 2.0;
+          if (gamma > 0.25) {
+            const zCutA = Math.min(boundApp, Math.max(-boundApp, sh / gamma));
+            const hwA = Math.min(3.0, 8.5 / gamma);
+            cLoA = Math.min(boundApp, Math.max(-boundApp, zCutA - hwA));
+            cHiA = Math.min(boundApp, Math.max(-boundApp, zCutA + hwA));
           }
-        }
-        let pApp = 0.0, prevLoPow = 0.0, ptr = 0;
-        const nFl = flatZ.length, nUnf = MInt - mInt;
-        for (let idx = 0; idx < nFl; idx++) {
-          const curLoPow = Math.pow(Math.min(1.0, Math.max(0.0, flatGLo[idx])), nUnf);
-          const dLo = Math.max(0.0, curLoPow - prevLoPow);
-          prevLoPow = curLoPow;
-          const zTarget = flatZ[idx] - boostVal;
-          let gShift = 0.0;
-          if (zTarget >= flatZ[nFl - 1]) {
-            gShift = 1.0;
-          } else if (zTarget > flatZ[0]) {
-            while (ptr + 1 < nFl && flatZ[ptr + 1] < zTarget) ptr++;
-            const denom = Math.max(1e-15, flatZ[ptr + 1] - flatZ[ptr]);
-            const fr = Math.min(1.0, Math.max(0.0, (zTarget - flatZ[ptr]) / denom));
-            gShift = (1.0 - fr) * flatGHi[ptr] + fr * flatGHi[ptr + 1];
+          const appEdges = [
+            -boundApp,
+            -3.0,
+            0.0,
+            Math.min(boundApp - 0.5, zPeak),
+            cLoA,
+            cHiA,
+            Math.min(boundApp, Math.max(-boundApp, cLoA - boostVal)),
+            Math.min(boundApp, Math.max(-boundApp, cHiA - boostVal)),
+            Math.min(boundApp, Math.max(-boundApp, -boostVal)),
+            Math.min(boundApp, Math.max(-boundApp, zPeak - boostVal)),
+            boundApp
+          ].sort((a, b) => a - b);
+
+          let totAppHi = 0.0, totAppLo = 0.0;
+          for (let p = 0; p < 10; p++) {
+            const pa = appEdges[p], pb = appEdges[p + 1];
+            const hl = 0.5 * (pb - pa), md = 0.5 * (pb + pa);
+            hlApp[p] = hl;
+            if (hl <= 1e-15) {
+              massAppHi[p] = 0.0;
+              massAppLo[p] = 0.0;
+              continue;
+            }
+            let mAh = 0.0, mAl = 0.0;
+            for (let j = 0; j < K; j++) {
+              const zv = md + hl * gx[j];
+              const wv = hl * gw[j];
+              const zsh = zv + boostVal;
+              zAppSh[p][j] = zsh;
+              wApp[p][j] = wv;
+              const gh = (normPdf(zv) * normCdf(gamma * zv - sh)) / Math.max(omu, 1e-300);
+              const gl = (normPdf(zsh) * normCdf(sh - gamma * zsh)) / Math.max(u, 1e-300);
+              gAppHi[p][j] = gh;
+              gAppLo[p][j] = gl;
+              mAh += gh * wv;
+              mAl += gl * wv;
+            }
+            massAppHi[p] = mAh;
+            massAppLo[p] = mAl;
+            totAppHi += mAh;
+            totAppLo += mAl;
           }
-          pApp += (1.0 - Math.pow(Math.min(1.0, Math.max(0.0, gShift)), mInt)) * dLo;
+          totAppHi = Math.max(totAppHi, 1e-300);
+          totAppLo = Math.max(totAppLo, 1e-300);
+
+          let rcH = 0.0, rcL = 0.0, pApp = 0.0;
+          for (let p = 9; p >= 0; p--) {
+            const hl = hlApp[p];
+            if (hl > 1e-15) {
+              for (let i = 0; i < K; i++) {
+                let tH = 0.0, tL = 0.0;
+                for (let j = 0; j < K; j++) {
+                  tH += gAppHi[p][j] * mr[j][i];
+                  tL += gAppLo[p][j] * mr[j][i];
+                }
+                const gbH = Math.min(1.0, Math.max(0.0, (rcH + hl * tH) / totAppHi));
+                const gbL = Math.min(1.0, Math.max(0.0, (rcL + hl * tL) / totAppLo));
+                const hPow = mInt === 1
+                  ? 1.0
+                  : (gbH < 1.0 ? Math.exp((mInt - 1) * Math.log1p(-gbH)) : 0.0);
+                const fMaxH = mInt * hPow * (gAppHi[p][i] / totAppHi);
+                const bBoundary = normCdf(zAppSh[p][i] * hyp - gs);
+                const lPow = nBelow <= 0
+                  ? 1.0
+                  : (gbL < 1.0 ? Math.exp(nBelow * Math.log1p(-gbL)) : 0.0);
+                pApp += bBoundary * lPow * fMaxH * wApp[p][i];
+              }
+            }
+            rcH += massAppHi[p];
+            rcL += massAppLo[p];
+          }
+          expAppWin += wOut * pApp;
         }
-        expAppWin += wOut * pApp;
       }
-      const outObj = { maxFundedQ: expMaxQ, apparentWinPct: Math.min(100.0, Math.max(0.0, expAppWin * 100.0)) };
+      const apparentPct = isZeroBoost
+        ? (probWinnerFunded(piVal, mInt, MInt) * 100.0)
+        : Math.min(100.0, Math.max(0.0, expAppWin * 100.0));
+      const outObj = { maxFundedQ: expMaxQ, apparentWinPct: apparentPct };
       if (MAX_FUND_CACHE.size >= 256) MAX_FUND_CACHE.clear();
       MAX_FUND_CACHE.set(cacheKey, outObj);
       return outObj;
@@ -4158,11 +4323,14 @@
       const hasInterior = (deltaY > etaSpawn) && (etaSpawn * nCur > deltaY * uRisk);
       const piYStar = hasInterior ? (uRisk * p.piP * (etaSpawn * nCur - deltaY * uRisk)) / (nCur * (deltaY - etaSpawn)) : 0.0;
       const rhoStarPct = hasInterior ? (rhoEq(piYStar, p.piP, p.r) * 100.0) : 0.0;
-      const fBoostLbl = fmtDec(p.fundingBoostSigma, 2);
+      const fBoostLbl = fmtDec(Math.abs(p.fundingBoostSigma), 2);
+      const isZeroBoostCfg = Math.abs(p.fundingBoostSigma) <= 1e-9;
+      const fBoostSignedLbl = isZeroBoostCfg ? "0" : `${p.fundingBoostSigma >= 0 ? "+" : "−"}${fBoostLbl}`;
       const subFig7aEl = document.getElementById("sub-fig7a");
       if (subFig7aEl) {
-        subFig7aEl.innerHTML =
-          `Correlation drift <span class="math-sym">ρ</span><sub>t</sub> → <span class="math-sym">ρ</span><sup>*</sup>, true winner %, &amp; +${fBoostLbl}<span class="math-sym">σ</span><sub>q</sub> apparent winner % (at active <span class="math-sym">n</span>(<span class="math-sym">F</span>) = ${nCur.toFixed(1)}; report Fig. 7a uses core <span class="math-sym">n</span> = ${fmtDec(p.nCore, 0)})`;
+        subFig7aEl.innerHTML = isZeroBoostCfg
+          ? `Correlation drift <span class="math-sym">ρ</span><sub>t</sub> → <span class="math-sym">ρ</span><sup>*</sup>, true winner %, &amp; 0<span class="math-sym">σ</span><sub>q</sub> apparent winner % (coinciding identically at active <span class="math-sym">n</span>(<span class="math-sym">F</span>) = ${nCur.toFixed(1)})`
+          : `Correlation drift <span class="math-sym">ρ</span><sub>t</sub> → <span class="math-sym">ρ</span><sup>*</sup>, true winner %, &amp; ${fBoostSignedLbl}<span class="math-sym">σ</span><sub>q</sub> apparent winner % (at active <span class="math-sym">n</span>(<span class="math-sym">F</span>) = ${nCur.toFixed(1)}; report Fig. 7a uses core <span class="math-sym">n</span> = ${fmtDec(p.nCore, 0)})`;
       }
 
       const rhoPathPts = [], trueWinPts = [], appWinPts = [];
@@ -4192,8 +4360,8 @@
           label: hasInterior ? `Steady state ρ* = ${rhoStarPct.toFixed(1)}%` : "Boundary steady state ρ* = 0.0%"
         }],
         series: [
-          { pts: appWinPts, color: COLORS.green, dash: "2.5,3", shortName: `Apparent ex-post (+${fBoostLbl}σ_q)`, yFormat: (v) => `${v.toFixed(2)}%` },
-          { pts: trueWinPts, color: COLORS.vermilion, dash: "6,3", shortName: "True pre-funding winner", yFormat: (v) => `${v.toFixed(1)}%` },
+          { pts: appWinPts, color: COLORS.green, dash: "2.5,3", shortName: `Apparent ex-post (${fBoostSignedLbl}σ_q)`, yFormat: (v) => `${v.toFixed(2)}%` },
+          { pts: trueWinPts, color: COLORS.vermilion, dash: "6,3", shortName: "True pre-funding winner", yFormat: (v) => `${v.toFixed(2)}%` },
           { pts: rhoPathPts, color: COLORS.blue, shortName: "Correlation ρ_t", yFormat: (v) => `${v.toFixed(1)}%` }
         ],
         xFormat: (t) => `Laboratory generation t = ${Math.round(t)}`
@@ -4201,7 +4369,7 @@
       renderLegend("leg-fig7a", [
         { color: COLORS.blue, label: "Judgment correlation ρ_t (%)" },
         { color: COLORS.vermilion, dash: true, label: "True pre-funding winner funded (%)" },
-        { color: COLORS.green, dotted: true, label: `Apparent ex-post winner (+${fBoostLbl}σ_q boost, %)` }
+        { color: COLORS.green, dotted: true, label: isZeroBoostCfg ? "Apparent ex-post winner (0σ_q boost, identical to true %)" : `Apparent ex-post winner (${fBoostSignedLbl}σ_q boost, %)` }
       ]);
 
       // Figure 7(b): Staged Real Options
@@ -4266,6 +4434,29 @@
       const breakevenLossPct = ((expectedGainQ(piPilot) - expectedGainQ(piCur)) / Math.max(1e-9, expectedGainQ(piPilot))) * 100.0;
       const liveAppWin = exactMaxFundedAndApparentWin(piCur, p.fundingBoostSigma).apparentWinPct;
       const liveTrueWin = probWinnerFunded(piCur) * 100.0;
+      const appWedgePp = liveAppWin - liveTrueWin;
+      const baseSfPair = (Array.isArray(s7Base.self_fulfilling_true_vs_apparent_win_pct) && s7Base.self_fulfilling_true_vs_apparent_win_pct.length === 2)
+        ? s7Base.self_fulfilling_true_vs_apparent_win_pct
+        : null;
+      let moneyWinnersBenchTxt;
+      let moneyWinnersLiveTxt;
+      if (isZeroBoostCfg) {
+        moneyWinnersBenchTxt = "Zero treatment boost (0σ_q): true pre-funding and apparent ex-post winner probabilities coincide identically";
+        moneyWinnersLiveTxt = `True winner funded ${liveTrueWin.toFixed(2)}% vs. apparent ex-post winner ${liveAppWin.toFixed(2)}% (Δ = 0.00 pp; exact identity)`;
+      } else if (Math.abs(appWedgePp) < 5.0) {
+        moneyWinnersBenchTxt = baseSfPair
+          ? `Pedigree-only benchmark: true ${Number(baseSfPair[0]).toFixed(1)}% vs. apparent ${Number(baseSfPair[1]).toFixed(1)}% (modest active treatment wedge)`
+          : "Modest treatment wedge between true pre-funding and apparent ex-post winner probabilities";
+        moneyWinnersLiveTxt = `True winner funded ${liveTrueWin.toFixed(2)}% vs. apparent ex-post winner ${liveAppWin.toFixed(2)}% (Δ = ${appWedgePp >= 0 ? "+" : ""}${appWedgePp.toFixed(2)} pp; modest wedge)`;
+      } else if (appWedgePp > 0.0) {
+        moneyWinnersBenchTxt = baseSfPair
+          ? `Pedigree-only (${fBoostSignedLbl}σ_q): true ${Number(baseSfPair[0]).toFixed(1)}% vs. apparent ${Number(baseSfPair[1]).toFixed(1)}% (self-fulfilling wedge)`
+          : "Positive compute treatment creates substantial self-fulfilling wedge above true winner rate";
+        moneyWinnersLiveTxt = `True winner funded ${liveTrueWin.toFixed(2)}% vs. apparent ex-post winner ${liveAppWin.toFixed(2)}% (Δ = +${appWedgePp.toFixed(2)} pp; self-fulfilling wedge)`;
+      } else {
+        moneyWinnersBenchTxt = "Negative post-funding treatment lowers apparent ex-post winner share below true pre-funding rate";
+        moneyWinnersLiveTxt = `True winner funded ${liveTrueWin.toFixed(2)}% vs. apparent ex-post winner ${liveAppWin.toFixed(2)}% (Δ = ${appWedgePp.toFixed(2)} pp)`;
+      }
 
       const civRows = [
         [
@@ -4294,9 +4485,9 @@
           `Break-even = ${breakevenLossPct.toFixed(2)}% of Q · Max wait τ* = ${tauMonths.toFixed(2)} months`
         ],
         [
-          `6. When money makes winners (+${fBoostLbl}σ_q compute treatment boost)`,
-          `True pre-funding winner vs. apparent ex-post winner diverges sharply`,
-          `True winner funded ${liveTrueWin.toFixed(1)}% vs. apparent ex-post winner ${liveAppWin.toFixed(2)}%`
+          `6. When money makes winners (${fBoostSignedLbl}σ_q compute treatment boost)`,
+          moneyWinnersBenchTxt,
+          moneyWinnersLiveTxt
         ],
         [
           `7. When the consensus is wrong (+${thetaLbl}σ_q category bias, M = 100, m = 5)`,

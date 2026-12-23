@@ -676,14 +676,14 @@ def generate_figures_6_to_9(ext_payload: dict, cfg: KingmakingConfig) -> None:
         label="True pre-funding winner funded (%)",
         zorder=3,
     )
-    f_boost_lbl = f"{cfg.funding_boost_sigma:g}"
+    f_boost_lbl = "0" if abs(cfg.funding_boost_sigma) <= 1e-12 else f"{cfg.funding_boost_sigma:+g}"
     ax1.plot(
         cohorts,
-        spw["apparent_expost_winner_pct"],
+        spw.get("apparent_expost_winner_exact_pct", spw["apparent_expost_winner_pct"]),
         color=COL_GREEN,
         linestyle=LS_DOTTED,
         linewidth=2.2,
-        label=rf"Apparent ex-post winner ($+{f_boost_lbl}\sigma_q$ boost, %)",
+        label=rf"Apparent ex-post winner (${f_boost_lbl}\sigma_q$ boost, %)",
         zorder=3,
     )
     is_boundary_zero = spw.get("equilibrium_regime") == "boundary_zero"

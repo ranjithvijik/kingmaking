@@ -158,10 +158,11 @@ def exact_prob_winner_funded(
         (one_minus_u * inv_M) * (1.0 + 0.5 * (1.0 - inv_M) * one_minus_u),
         -np.expm1(log_phi_cdf),
     )
+    use_sf_branch = log_phi_cdf > -0.6931471805599453
     z1 = np.where(
-        t_nodes > 0.5,
+        use_sf_branch,
         -special.ndtri(np.clip(sf_z1, 1e-300, 0.5)),
-        special.ndtri(np.clip(phi_cdf_z1, 1e-300, 0.999999)),
+        special.ndtri(np.clip(phi_cdf_z1, 1e-300, 0.5)),
     )
 
     e_max = 9.5
@@ -175,8 +176,22 @@ def exact_prob_winner_funded(
     eps_center = (mu_trunc - z1) * gamma - eff_sd_over_tau * z_p0
     beta_sd = math.sqrt((p0 * (1.0 - p0)) / float(M + 1))
     eps_hw = np.clip(9.0 * eff_sd_over_tau * (beta_sd / phi_zp0), 1e-4, e_max)
-    e_lo = np.clip(eps_center - eps_hw, -e_max, e_max)
-    e_hi = np.clip(eps_center + eps_hw, -e_max, e_max)
+    e_lo_base = np.clip(eps_center - eps_hw, -e_max, e_max)
+    e_hi_base = np.clip(eps_center + eps_hw, -e_max, e_max)
+    if gamma > 2.0 and M > 1:
+        rate_hi = np.maximum(float(M - 1) * haz / gamma, 1e-12)
+        target_psi = float(m) / rate_hi
+        safe_tpsi = np.clip(target_psi, 1e-30, 1.0)
+        eps_center_hi = np.where(
+            target_psi >= 0.3989422804014327,
+            -target_psi,
+            np.sqrt(np.maximum(0.0, -2.0 * np.log(safe_tpsi))),
+        )
+        e_lo = np.clip(np.minimum(e_lo_base, eps_center_hi - 3.5), -e_max, e_max)
+        e_hi = np.clip(np.maximum(e_hi_base, eps_center_hi + 3.5), -e_max, e_max)
+    else:
+        e_lo = e_lo_base
+        e_hi = e_hi_base
 
     n_side = max(16, int(n_quad) // 5)
     n_mid = max(36, int(n_quad) - 2 * n_side)
@@ -203,10 +218,10 @@ def exact_prob_winner_funded(
     dx_w = np.hstack(w_parts)
     e_weights = stats.norm.pdf(eps1) * dx_w
 
-    gxi, gwi = _cached_leggauss(20)
     z1_col = z1[:, None]
     cdf_col = phi_cdf_z1[:, None]
     if gamma <= 5.0:
+        gxi, gwi = _cached_leggauss(20)
         kv = -(z1_col * inv_hyp + tau_inv_hyp * eps1)
         half_asin = -0.5 * math.asin(min(1.0, max(-1.0, inv_hyp)))
         th = half_asin * (gxi + 1.0)
@@ -220,6 +235,7 @@ def exact_prob_winner_funded(
         ) * inv_2cos2
         p_plus = cdf_col * stats.norm.cdf(kv) + np.sum(w_g * np.exp(expo), axis=2)
     else:
+        gxi, gwi = _cached_leggauss(24)
         tau = 1.0 / gamma
         s1 = z1_col + tau * eps1
         low_cut = min(float(lower_bound), -10.0 - float(np.sqrt(2.0 * np.log(max(int(M), 2)))))
@@ -230,7 +246,11 @@ def exact_prob_winner_funded(
         xg = md[:, :, None] + hl[:, :, None] * gxi[None, None, :]
         ig = stats.norm.pdf(xg) * stats.norm.cdf((xg - s1[:, :, None]) * gamma)
         p_mid = hl * np.sum(ig * gwi[None, None, :], axis=2)
-        p_tail = np.maximum(0.0, cdf_col - stats.norm.cdf(b))
+        p_tail = np.where(
+            use_sf_branch[:, None],
+            np.maximum(0.0, stats.norm.sf(b) - sf_z1[:, None]),
+            np.maximum(0.0, cdf_col - stats.norm.cdf(b)),
+        )
         p_plus = p_mid + p_tail
 
     theta = np.clip(p_plus / np.maximum(cdf_col, 1e-300), 0.0, 1.0)
@@ -380,19 +400,25 @@ def exact_expected_max_funded_quality(
     n_outer = max(32, min(192, (int(n_grid) // 5) + 8))
     k_inner = max(20, min(96, int(n_grid) // 10))
     bound = max(float(grid_bound), 7.0 + math.sqrt(2.0 * math.log(max(M_int, 2))))
+    std_tol = 1e-6 * max(1.0, abs(perfect_std))
+    tight_std_tol = 0.25 * std_tol
 
-    expected_std_max, outer_mass, max_mass_err = _eval_spectral_expected_std_max(
-        gamma, m_int, M_int, n_outer=n_outer, k_inner=k_inner, bound=bound
+    refinement_schedule = (
+        (n_outer, k_inner, bound),
+        (max(n_outer, 96), min(96, max(64, 2 * k_inner)), bound + 3.0),
+        (max(n_outer, 144), 96, bound + 6.0),
     )
-    if max_mass_err > 1e-6:
+    expected_std_max = random_std
+    outer_mass = 0.0
+    max_mass_err = float("inf")
+    for n_out_lvl, k_in_lvl, bnd_lvl in refinement_schedule:
         expected_std_max, outer_mass, max_mass_err = _eval_spectral_expected_std_max(
-            gamma,
-            m_int,
-            M_int,
-            n_outer=max(n_outer, 96),
-            k_inner=min(96, max(48, 2 * k_inner)),
-            bound=bound + 3.0,
+            gamma, m_int, M_int, n_outer=n_out_lvl, k_inner=k_in_lvl, bound=bnd_lvl
         )
+        mass_ok = (abs(outer_mass - 1.0) < 1e-10) and (max_mass_err <= 1e-6)
+        bounds_ok = (random_std - tight_std_tol <= expected_std_max <= perfect_std + tight_std_tol)
+        if mass_ok and bounds_ok:
+            break
 
     require(
         abs(outer_mass - 1.0) < 1e-10,
@@ -402,8 +428,6 @@ def exact_expected_max_funded_quality(
         max_mass_err < 1e-4,
         f"Conditional funded-quality density integral deviated from 1 by {max_mass_err:.3e} for (Pi={Pi}, m={m_int}, M={M_int}).",
     )
-
-    std_tol = 1e-6 * max(1.0, abs(perfect_std))
     require(
         random_std - std_tol <= expected_std_max <= perfect_std + std_tol,
         f"Standardized E[max funded q] = {expected_std_max:.8f} fell outside [random={random_std:.8f}, perfect={perfect_std:.8f}] "
@@ -411,6 +435,152 @@ def exact_expected_max_funded_quality(
     )
     clamped_std_max = min(perfect_std, max(random_std, expected_std_max))
     return float(q_bar + sigma_q * clamped_std_max)
+
+
+def exact_prob_apparent_ex_post_winner(
+    Pi: float,
+    boost_sigma: float = 1.0,
+    m: int = 5,
+    M: int = 100,
+    sigma_q: float = 1.0,
+    n_outer: int = 48,
+    k_inner: int = 24,
+) -> float:
+    """
+    Section VII ("When money makes winners") & Proposition D3: Exact spectral Legendre /
+    Beta-quantile evaluation of the probability that one of the m funded ventures emerges
+    as the apparent ex-post highest-quality venture after a post-funding treatment boost
+    of +boost_sigma * sigma_q.
+
+    Conditioning on the highest-ranked unfunded venture's standardized signal threshold
+    S_tilde_{(M-m:M)} = s_tilde (where U = Phi(s_tilde) ~ Beta(M-m, m+1)):
+      - Exactly ONE unfunded venture lies AT the threshold s_tilde with conditional
+        quality CDF B(w | s_tilde) = Phi(w * sqrt(1 + gamma^2) - gamma * s_tilde).
+      - The remaining M - m - 1 unfunded ventures lie STRICTLY BELOW s_tilde with
+        conditional quality CDF L(w | s_tilde).
+      - Hence the unfunded maximum quality has exact conditional CDF
+            G_U(w | s_tilde) = B(w | s_tilde) * L(w | s_tilde)^{M - m - 1},
+        satisfying exact coincidence with exact_prob_winner_funded() at boost_sigma = 0.
+    """
+    require(isinstance(m, (int, np.integer)) and isinstance(M, (int, np.integer)), "m and M must be integers.")
+    require(not isinstance(m, bool) and not isinstance(M, bool), "m and M cannot be booleans.")
+    require(1 <= m <= M, f"Require 1 <= m <= M, got m={m}, M={M}.")
+    require(math.isfinite(float(Pi)) and float(Pi) >= 0.0, f"Pi must be finite and >= 0, got {Pi!r}.")
+    require(
+        math.isfinite(float(boost_sigma)) and not isinstance(boost_sigma, bool),
+        f"boost_sigma must be a finite real number, got {boost_sigma!r}.",
+    )
+    require(math.isfinite(float(sigma_q)) and float(sigma_q) > 0.0, f"sigma_q must be finite and > 0, got {sigma_q!r}.")
+    require(int(n_outer) >= 16 and int(k_inner) >= 12, f"Invalid quadrature orders n_outer={n_outer}, k_inner={k_inner}.")
+
+    m_int = int(m)
+    M_int = int(M)
+    if m_int >= M_int:
+        return 1.0
+    b_shift = float(boost_sigma)
+    if abs(b_shift) <= 1e-15:
+        return exact_prob_winner_funded(Pi, m=m_int, M=M_int, sigma_q=sigma_q)
+
+    gamma = float(sigma_q) * math.sqrt(float(Pi))
+    hyp = math.hypot(1.0, gamma)
+    gx, gw, mr = _cached_legendre_right_tail_matrix(int(k_inner))
+    _, _, q_u, om_qu, q_w = _cached_sin2_outer_rule(int(n_outer))
+
+    u = special.betaincinv(M_int - m_int, m_int + 1, q_u)
+    omu = special.betaincinv(m_int + 1, M_int - m_int, om_qu)
+    s_tilde = np.where(
+        u <= 0.5,
+        special.ndtri(np.clip(u, 1e-300, 0.5)),
+        -special.ndtri(np.clip(omu, 1e-300, 1.0)),
+    )
+    sh = s_tilde * hyp
+    gs = gamma * s_tilde
+    n_q = len(q_u)
+    z_peak = math.sqrt(2.0 * math.log(max(M_int, 2)))
+    bound = max(9.5, 7.5 + z_peak + abs(b_shift))
+
+    if gamma > 0.25:
+        z_cut = np.clip(sh / gamma, -bound, bound)
+        hw = min(3.0, 8.5 / gamma)
+        c_lo = np.clip(z_cut - hw, -bound, bound)
+        c_hi = np.clip(z_cut + hw, -bound, bound)
+    else:
+        c_lo = np.full(n_q, -2.0)
+        c_hi = np.full(n_q, 2.0)
+
+    pts = np.sort(
+        np.column_stack([
+            np.full(n_q, -bound),
+            np.full(n_q, -3.0),
+            np.zeros(n_q),
+            np.full(n_q, min(bound - 0.5, z_peak)),
+            c_lo,
+            c_hi,
+            np.clip(c_lo - b_shift, -bound, bound),
+            np.clip(c_hi - b_shift, -bound, bound),
+            np.full(n_q, min(bound, max(-bound, -b_shift))),
+            np.full(n_q, min(bound, max(-bound, z_peak - b_shift))),
+            np.full(n_q, bound),
+        ]),
+        axis=1,
+    )
+    a_all = pts[:, :-1]
+    b_all = pts[:, 1:]
+    n_pan = a_all.shape[1]
+    hl = 0.5 * (b_all - a_all)
+    md = 0.5 * (b_all + a_all)
+
+    z_grid = md[:, :, None] + hl[:, :, None] * gx[None, None, :]
+    w_grid = hl[:, :, None] * gw[None, None, :]
+    z_sh = z_grid + b_shift
+
+    g_hi = (
+        stats.norm.pdf(z_grid)
+        * stats.norm.cdf(gamma * z_grid - sh[:, None, None])
+        / np.maximum(omu[:, None, None], 1e-300)
+    )
+    g_lo_sh = (
+        stats.norm.pdf(z_sh)
+        * stats.norm.cdf(sh[:, None, None] - gamma * z_sh)
+        / np.maximum(u[:, None, None], 1e-300)
+    )
+    pan_hi = np.sum(g_hi * w_grid, axis=2)
+    pan_lo = np.sum(g_lo_sh * w_grid, axis=2)
+    tot_hi = np.maximum(np.sum(pan_hi, axis=1), 1e-300)
+    tot_lo = np.maximum(np.sum(pan_lo, axis=1), 1e-300)
+
+    r_cum_hi = np.zeros(n_q, dtype=float)
+    r_cum_lo = np.zeros(n_q, dtype=float)
+    p_cond = np.zeros(n_q, dtype=float)
+    n_below = M_int - m_int - 1
+
+    for p_idx in range(n_pan - 1, -1, -1):
+        gp_h = g_hi[:, p_idx, :]
+        gp_l = g_lo_sh[:, p_idx, :]
+        hl_col = hl[:, p_idx : p_idx + 1]
+        gbar_h = np.clip((r_cum_hi[:, None] + hl_col * (gp_h @ mr)) / tot_hi[:, None], 0.0, 1.0)
+        gbar_l = np.clip((r_cum_lo[:, None] + hl_col * (gp_l @ mr)) / tot_lo[:, None], 0.0, 1.0)
+        r_cum_hi = r_cum_hi + pan_hi[:, p_idx]
+        r_cum_lo = r_cum_lo + pan_lo[:, p_idx]
+
+        safe_h = np.where(gbar_h < 1.0, -gbar_h, -0.5)
+        if m_int == 1:
+            h_pow = np.ones_like(gbar_h)
+        else:
+            h_pow = np.where(gbar_h < 1.0, np.exp(float(m_int - 1) * np.log1p(safe_h)), 0.0)
+        f_max_h = float(m_int) * h_pow * (gp_h / tot_hi[:, None])
+
+        b_boundary = stats.norm.cdf(z_sh[:, p_idx, :] * hyp - gs[:, None])
+        if n_below <= 0:
+            gu_shift = b_boundary
+        else:
+            safe_l = np.where(gbar_l < 1.0, -gbar_l, -0.5)
+            l_pow = np.where(gbar_l < 1.0, np.exp(float(n_below) * np.log1p(safe_l)), 0.0)
+            gu_shift = b_boundary * l_pow
+
+        p_cond += np.sum(gu_shift * f_max_h * w_grid[:, p_idx, :], axis=1)
+
+    return float(np.clip(np.sum(q_w * p_cond), 0.0, 1.0))
 
 
 def audit_quadrature_convergence(

@@ -937,6 +937,18 @@ def build_table_sec7_tex(res: dict) -> str:
     cohorts = s7["spawning_rho_cohorts_r0"]
     sf_rates = s7["self_fulfilling_true_vs_apparent_win_pct"]
 
+    f_boost = float(cfg["funding_boost_sigma"])
+    if abs(f_boost) <= 1e-12:
+        money_row = (
+            r"When money makes winners ($0\sigma_q$ compute boost)",
+            f"True winner {sf_rates[0]:.2f}\\% = ex-post apparent {sf_rates[1]:.2f}\\% (identity)",
+        )
+    else:
+        money_row = (
+            rf"When money makes winners (${f_boost:+g}\sigma_q$ compute boost)",
+            f"True winner {sf_rates[0]:.1f}\\% vs.\\ ex-post apparent {sf_rates[1]:.1f}\\%",
+        )
+
     rows = [
         (
             rf"Prices (background share of $\bar{{A}}_j$ error variance, $n={int(cfg['n_core'])}$)",
@@ -958,10 +970,7 @@ def build_table_sec7_tex(res: dict) -> str:
             rf"Speed vs.\ pilot evidence ($\pi_p +{cfg['pilot_boost']*100:.0f}\%$ at $n={int(cfg['n_core'])}, r={cfg['r_risk']:g}$)",
             f"Break-even preemption loss $= {s7['pilot_speed_preemption_breakeven_pct']:.2f}\\%$ of $Q$",
         ),
-        (
-            r"When money makes winners ($+1\sigma_q$ compute boost)",
-            f"True winner {sf_rates[0]:.1f}\\% vs.\\ ex-post apparent {sf_rates[1]:.1f}\\%",
-        ),
+        money_row,
         (
             rf"When consensus is wrong ($+{cfg['theta_cat_bias']:g}\sigma_q$ bias, $M={int(cfg['M_candidates'])}, m={int(cfg['m_funded'])}$)",
             f"Consensus {s7['wrong_consensus_winner_funded_pct']:.1f}\\% vs.\\ diverse screeners {s7['diverse_outsiders_winner_funded_pct']:.1f}\\%",

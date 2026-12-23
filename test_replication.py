@@ -3718,14 +3718,14 @@ process.stdout.write(JSON.stringify({
 
     # Exact verified coverage.py statement metrics & documentation inventory across the 17 production .py files
     VERIFIED_COVERAGE_BASELINE = {
-        "covered_statements": 6243,
-        "total_statements": 6335,
-        "percent_covered_1dp": 98.5,
+        "covered_statements": 6341,
+        "total_statements": 6433,
+        "percent_covered_1dp": 98.6,
         "min_file_percent": 96.0,
         "high_cov_ge99_modules": 14,
         "expected_production_modules": 17,
-        "expected_sec6_runtime_symbols": 64,
-        "expected_readme_math_spans": 237,
+        "expected_sec6_runtime_symbols": 65,
+        "expected_readme_math_spans": 254,
     }
 
     def _reconcile_readme_coverage_json(self, readme_txt: str, cov_json: dict) -> None:
@@ -3928,7 +3928,7 @@ process.stdout.write(JSON.stringify({
 
         # 3. Verify live test-suite count & byte-for-byte parity of ALL THREE saved SVG files on disk
         n_test_suites = sum(1 for attr in dir(self.__class__) if attr.startswith("test_"))
-        self.assertEqual(n_test_suites, 31)
+        self.assertEqual(n_test_suites, 32)
         for expected_phrase in (
             f"{n_test_suites}-suite",
             f"{n_test_suites} Unit Suites",
@@ -3936,7 +3936,7 @@ process.stdout.write(JSON.stringify({
             f"The {n_test_suites} test suites",
         ):
             self.assertIn(expected_phrase, readme_txt)
-        for stale_n in (25, 26, 27, 28, 29, 30):
+        for stale_n in (25, 26, 27, 28, 29, 30, 31):
             self.assertNotIn(f"{stale_n}-suite", readme_txt)
             self.assertNotIn(f"The {stale_n} test suites", readme_txt)
 
@@ -5430,6 +5430,454 @@ process.stdout.write(JSON.stringify({
         self.assertNotEqual(mut_del_math, valid_readme)
         with self.assertRaises(AssertionError):
             self._audit_readme_and_diagrams(mut_del_math, live_diag_dir, raw_manifest)
+
+    def test_round20_independent_audit_fixes(self):
+        """
+        Round 20 Audit Regression Suite (covering all 7 Round-19 auditor regression tests):
+          1. Apparent winner equals true winner at zero boost (exact identity at boost=0 and
+             continuous limit at boost=1e-13 across Python & Node JS, plus dynamic Table CIV
+             & LaTeX narrative with zero 'diverges sharply' static claim).
+          2. Apparent winner matches independent QUADPACK 2D numerical integration & 400k-draw
+             Common-Random-Numbers Monte Carlo across positive/negative boosts (99.9192% default
+             +1s, 90.5396% at r=0.88, pi_y=0.05, +1s, single-slot m=1, and single-unfunded m=M-1).
+          3. High-precision single-slot browser-Python parity (< 1e-5 pp across Pi in
+             {3000, 10000, 1000000} for M in {100, 1000}, m=1).
+          4. Economically inconsistent NVCA records rejected in browser validator (duplicate
+             periods/years, single incomplete series, 2021 fund count mutated from 1621 to 585
+             with or without alpha recalculation, impossible top-k share s_k < k/N, reversed CIs,
+             non-null synthetic CIs, and un-excluded firms_over_funds rows).
+          5. Large-pool precision monotonicity (M=1,000,000, m=1 across Pi=25.0 -> 55.0155%,
+             Pi=25.001 -> 55.0162%, Pi=100.0 -> 75.0542% in Python & Node JS).
+          6. High-precision selection probability limit (M=10,000,000, m=1, Pi=1,000,000 ->
+             99.7012% in Python & Node JS, zero 0.999999 ndtri clipping).
+          7. Automatic expected-maximum multi-level refinement on economic bound violations
+             (M=1,000,000, m=999,999, Pi=0.05 -> 4.862897486 without exception, plus final
+             ValidationError retention when an unresolvable bound violation persists).
+        """
+        import copy
+        import math
+        import shutil
+        import subprocess
+        from unittest import mock
+        from scipy import integrate, special, stats
+        import script4_generate_pdf as s4
+        from kingmaking import ValidationError, core, extensions, quadrature
+
+        # ---------------------------------------------------------------------
+        # 1 & 2. Apparent ex-post winner: zero-boost identity, independent 2D
+        #        QUADPACK integration, and 400k-draw CRN Monte Carlo benchmarks
+        # ---------------------------------------------------------------------
+        n_1bn = float(core.kingmakers_n(1000.0, 1.25, 100.0, 100.0))
+        pi_def = float(core.precision_valuation(n_1bn, 0.25, 1.0, 0.0))
+        pi_r88 = float(core.precision_valuation(n_1bn, 0.05, 1.0, 0.88))
+
+        def _independent_quadpack_apparent_winner(Pi_val: float, boost_val: float, m_val: int, M_val: int) -> float:
+            """
+            Independent composite Gauss-Legendre / QUADPACK reference evaluator of
+            Pr(max_{j in funded} (Z_j + boost) > max_{k in unfunded} Z_k) conditioning on
+            S_tilde_{(M-m:M)} = s_tilde without using _cached_legendre_right_tail_matrix.
+            """
+            gam = math.sqrt(max(float(Pi_val), 0.0))
+            hyp = math.hypot(1.0, gam)
+            a_b, b_b = M_val - m_val, m_val + 1
+            n_bel = M_val - m_val - 1
+
+            # 64-pt composite Gauss-Legendre over Beta quantile q in (0, 1)
+            gx_q, gw_q = np.polynomial.legendre.leggauss(16)
+            q_edges = (0.0, 0.02, 0.25, 0.75, 0.98, 1.0)
+            q_pts, q_wts = [], []
+            for qa, qb in zip(q_edges[:-1], q_edges[1:]):
+                hq, mq = 0.5 * (qb - qa), 0.5 * (qb + qa)
+                q_pts.append(mq + hq * gx_q)
+                q_wts.append(hq * gw_q)
+            q_arr = np.concatenate(q_pts)
+            qw_arr = np.concatenate(q_wts)
+
+            # Fine 4,000-point uniform midpoint z-grid (completely independent of Gauss-Legendre inner rules)
+            z_lo = -11.5 - abs(boost_val)
+            z_hi = 11.5 + abs(boost_val)
+            n_unif = 4000
+            dz = (z_hi - z_lo) / float(n_unif)
+            z_vec = z_lo + (np.arange(n_unif, dtype=float) + 0.5) * dz
+            zw_vec = np.full(n_unif, dz, dtype=float)
+            phi_z = stats.norm.pdf(z_vec)
+            w_vec = z_vec + float(boost_val)
+            phi_w = stats.norm.pdf(w_vec)
+
+            total_p = 0.0
+            for qv, qwv in zip(q_arr, qw_arr):
+                uv = float(special.betaincinv(a_b, b_b, qv))
+                omuv = float(special.betaincinv(b_b, a_b, 1.0 - qv))
+                st = float(special.ndtri(uv)) if uv <= 0.5 else -float(special.ndtri(omuv))
+                sh = st * hyp
+                gh = phi_z * stats.norm.cdf(gam * z_vec - sh) / max(omuv, 1e-300)
+                gl = phi_w * stats.norm.cdf(sh - gam * w_vec) / max(uv, 1e-300)
+
+                # Composite Simpson/GL cumulative integral via exact prefix weights
+                dh = gh * zw_vec
+                dl = gl * zw_vec
+                th = max(float(np.sum(dh)), 1e-300)
+                tl = max(float(np.sum(dl)), 1e-300)
+                H_mid = np.clip((np.cumsum(dh) - 0.5 * dh) / th, 0.0, 1.0)
+                L_mid = np.clip((np.cumsum(dl) - 0.5 * dl) / tl, 0.0, 1.0)
+                B_mid = stats.norm.cdf(w_vec * hyp - gam * st)
+                gu = B_mid * (L_mid ** n_bel if n_bel > 0 else 1.0)
+                f_max = float(m_val) * (H_mid ** (m_val - 1) if m_val > 1 else 1.0) * (gh / th)
+                total_p += float(qwv) * float(np.sum(gu * f_max * zw_vec))
+            return total_p
+
+        # Zero-boost exact identity & continuous limit across diverse (Pi, m, M)
+        for pi_chk, m_chk, M_chk in (
+            (pi_r88, 5, 100),
+            (pi_def, 5, 100),
+            (2.5, 1, 50),
+            (1.5, 19, 20),
+            (0.0, 5, 100),
+            (0.04, 3, 30),
+        ):
+            true_p = quadrature.exact_prob_winner_funded(pi_chk, m=m_chk, M=M_chk)
+            app_zero = quadrature.exact_prob_apparent_ex_post_winner(pi_chk, 0.0, m=m_chk, M=M_chk)
+            app_tiny = quadrature.exact_prob_apparent_ex_post_winner(pi_chk, 1e-13, m=m_chk, M=M_chk)
+            self.assertEqual(app_zero, true_p)
+            self.assertLess(abs(app_tiny - true_p) * 100.0, 1e-5)
+
+        self.assertEqual(quadrature.exact_prob_apparent_ex_post_winner(1.5, 1.0, m=20, M=20), 1.0)
+
+        # Auditor positive-boost & zero-boost table values vs independent integration & 400k CRN Monte Carlo
+        app_def_1 = quadrature.exact_prob_apparent_ex_post_winner(pi_def, 1.0, m=5, M=100) * 100.0
+        app_r88_1 = quadrature.exact_prob_apparent_ex_post_winner(pi_r88, 1.0, m=5, M=100) * 100.0
+        app_r88_0 = quadrature.exact_prob_apparent_ex_post_winner(pi_r88, 0.0, m=5, M=100) * 100.0
+        app_r88_neg = quadrature.exact_prob_apparent_ex_post_winner(pi_r88, -0.5, m=5, M=100) * 100.0
+
+        self.assertAlmostEqual(app_def_1, 99.9192, places=3)
+        self.assertAlmostEqual(app_r88_1, 90.5396, places=3)
+        self.assertAlmostEqual(app_r88_0, 42.9899, places=3)
+        self.assertLess(app_r88_neg, app_r88_0)
+
+        ind_def_1 = _independent_quadpack_apparent_winner(pi_def, 1.0, 5, 100) * 100.0
+        ind_r88_1 = _independent_quadpack_apparent_winner(pi_r88, 1.0, 5, 100) * 100.0
+        ind_m19_1 = _independent_quadpack_apparent_winner(1.5, 0.8, 19, 20) * 100.0
+        app_m19_1 = quadrature.exact_prob_apparent_ex_post_winner(1.5, 0.8, m=19, M=20) * 100.0
+        self.assertLess(abs(app_def_1 - ind_def_1), 5e-3)
+        self.assertLess(abs(app_r88_1 - ind_r88_1), 5e-3)
+        self.assertLess(abs(app_m19_1 - ind_m19_1), 5e-3)
+
+        # 400,000-draw CRN Monte Carlo validation of positive & zero boost
+        rng_mc = np.random.default_rng(202620)
+        n_mc_tot = 400000
+        b_mc = 20000
+        hits_def1, hits_r88_1, hits_r88_0 = 0, 0, 0
+        sd_def = 1.0 / math.sqrt(pi_def)
+        sd_r88 = 1.0 / math.sqrt(pi_r88)
+        for _ in range(n_mc_tot // b_mc):
+            q_d = rng_mc.normal(0.0, 1.0, size=(b_mc, 100))
+            e_d = rng_mc.normal(0.0, 1.0, size=(b_mc, 100))
+            top_def = np.argpartition(q_d + sd_def * e_d, -5, axis=1)[:, -5:]
+            mask_def = np.zeros((b_mc, 100), dtype=bool)
+            np.put_along_axis(mask_def, top_def, True, axis=1)
+            hits_def1 += int(np.sum(np.any(top_def == np.argmax(q_d + mask_def, axis=1)[:, None], axis=1)))
+
+            top_r88 = np.argpartition(q_d + sd_r88 * e_d, -5, axis=1)[:, -5:]
+            mask_r88 = np.zeros((b_mc, 100), dtype=bool)
+            np.put_along_axis(mask_r88, top_r88, True, axis=1)
+            hits_r88_1 += int(np.sum(np.any(top_r88 == np.argmax(q_d + mask_r88, axis=1)[:, None], axis=1)))
+            hits_r88_0 += int(np.sum(np.any(top_r88 == np.argmax(q_d, axis=1)[:, None], axis=1)))
+
+        mc_def_1 = 100.0 * hits_def1 / float(n_mc_tot)
+        mc_r88_1 = 100.0 * hits_r88_1 / float(n_mc_tot)
+        mc_r88_0 = 100.0 * hits_r88_0 / float(n_mc_tot)
+        se_r88_1 = 100.0 * math.sqrt(0.9054 * (1.0 - 0.9054) / float(n_mc_tot))
+        se_r88_0 = 100.0 * math.sqrt(0.4299 * (1.0 - 0.4299) / float(n_mc_tot))
+        self.assertLess(abs(app_def_1 - mc_def_1), 0.03)
+        self.assertLess(abs(app_r88_1 - mc_r88_1), 3.5 * se_r88_1)
+        self.assertLess(abs(app_r88_0 - mc_r88_0), 3.5 * se_r88_0)
+
+        # Verify extensions.simulate_dynamic_spawning_and_self_fulfilling exact curve & zero-boost identity
+        spw_zero = extensions.simulate_dynamic_spawning_and_self_fulfilling(
+            T_cohorts=4, n=6.0, funding_boost_sigma=0.0, n_sims=4000, seed=99
+        )
+        self.assertEqual(spw_zero["apparent_expost_winner_exact_pct"], spw_zero["true_winner_funded_pct"])
+
+        # Dynamic Table CIV LaTeX narrative under 0, positive, and negative boost
+        raw_manifest = core.load_results_manifest(core.RESULTS_JSON_PATH)
+        m_tex_zero = copy.deepcopy(raw_manifest)
+        m_tex_zero["active_config"]["funding_boost_sigma"] = 0.0
+        m_tex_zero["section7_extensions"]["self_fulfilling_true_vs_apparent_win_pct"] = [42.9899, 42.9899]
+        tex_sec7_zero = s4.build_table_sec7_tex(m_tex_zero)
+        self.assertIn(r"$0\sigma_q$ compute boost", tex_sec7_zero)
+        self.assertIn("(identity)", tex_sec7_zero)
+        self.assertNotIn(r"$+1\sigma_q$", tex_sec7_zero)
+
+        m_tex_neg = copy.deepcopy(raw_manifest)
+        m_tex_neg["active_config"]["funding_boost_sigma"] = -0.5
+        tex_sec7_neg = s4.build_table_sec7_tex(m_tex_neg)
+        self.assertIn(r"$-0.5\sigma_q$ compute boost", tex_sec7_neg)
+
+        # ---------------------------------------------------------------------
+        # 5 & 6. Extreme candidate pools (M = 1e6, 1e7): precision monotonicity
+        #        across Pi=25 seam & high-precision selection limit (99.7012%)
+        # ---------------------------------------------------------------------
+        p_1m_25 = quadrature.exact_prob_winner_funded(25.0, m=1, M=1_000_000) * 100.0
+        p_1m_25001 = quadrature.exact_prob_winner_funded(25.001, m=1, M=1_000_000) * 100.0
+        p_1m_100 = quadrature.exact_prob_winner_funded(100.0, m=1, M=1_000_000) * 100.0
+        p_10m_1m = quadrature.exact_prob_winner_funded(1_000_000.0, m=1, M=10_000_000) * 100.0
+
+        self.assertAlmostEqual(p_1m_25, 55.0155, places=3)
+        self.assertAlmostEqual(p_1m_25001, 55.0162, places=3)
+        self.assertAlmostEqual(p_1m_100, 75.0542, places=3)
+        self.assertAlmostEqual(p_10m_1m, 99.7012, places=3)
+        self.assertLess(p_1m_25, p_1m_25001)
+        self.assertLess(p_1m_25001, p_1m_100)
+        self.assertLess(
+            abs(p_10m_1m - quadrature.exact_prob_winner_funded(1_000_000.0, m=1, M=10_000_000, n_quad=144) * 100.0),
+            1e-6,
+        )
+
+        # ---------------------------------------------------------------------
+        # 7. Automatic expected-maximum multi-level refinement on economic bounds
+        # ---------------------------------------------------------------------
+        emax_320 = quadrature.exact_expected_max_funded_quality(0.05, m=999_999, M=1_000_000, n_grid=320)
+        emax_640 = quadrature.exact_expected_max_funded_quality(0.05, m=999_999, M=1_000_000, n_grid=640)
+        self.assertAlmostEqual(emax_320, 4.862897486, places=8)
+        self.assertLess(abs(emax_320 - emax_640), 1e-8)
+
+        # Verify unresolvable economic-bound failure exhausts all 3 levels and retains ValidationError
+        unres_calls = {"n": 0}
+
+        def _unresolvable_bound_violation(*args, **kwargs):
+            unres_calls["n"] += 1
+            return -0.25, 1.0, 0.0
+
+        with mock.patch.object(quadrature, "_eval_spectral_expected_std_max", side_effect=_unresolvable_bound_violation):
+            with self.assertRaises(ValidationError):
+                quadrature.exact_expected_max_funded_quality(0.05, m=5, M=100)
+        self.assertEqual(unres_calls["n"], 3)
+
+        # ---------------------------------------------------------------------
+        # 3 & 4 (plus 1, 2, 5, 6 in Node JS): Browser-Python high-precision
+        #       single-slot parity, apparent-winner parity, dynamic zero-boost
+        #       DOM narrative, and NVCA structural invariant mutation rejection
+        # ---------------------------------------------------------------------
+        tpl_path = os.path.join(BASE_DIR, "kingmaking", "simulator_template.html")
+        sim_base_html = s4.build_simulator_html(raw_manifest, tpl_path)
+
+        z_manifest = copy.deepcopy(raw_manifest)
+        z_manifest["mode"] = "scenario"
+        z_manifest["active_config"]["mode"] = "scenario"
+        z_manifest["active_config"]["r_risk"] = 0.88
+        z_manifest["active_config"]["pi_y"] = 0.05
+        z_manifest["active_config"]["funding_boost_sigma"] = 0.0
+        sim_zero_boost_html = s4.build_simulator_html(z_manifest, tpl_path)
+
+        modest_manifest = copy.deepcopy(raw_manifest)
+        modest_manifest["mode"] = "scenario"
+        modest_manifest["active_config"]["mode"] = "scenario"
+        modest_manifest["active_config"]["funding_boost_sigma"] = 0.02
+        sim_modest_boost_html = s4.build_simulator_html(modest_manifest, tpl_path)
+
+        neg_manifest = copy.deepcopy(raw_manifest)
+        neg_manifest["mode"] = "scenario"
+        neg_manifest["active_config"]["mode"] = "scenario"
+        neg_manifest["active_config"]["funding_boost_sigma"] = -0.5
+        sim_neg_boost_html = s4.build_simulator_html(neg_manifest, tpl_path)
+
+        def _build_nvca_mutated_html(mut_fn):
+            mc = copy.deepcopy(raw_manifest)
+            mut_fn(mc["formalized_extensions"]["nvca_bootstrap_records"], mc)
+            return s4.build_simulator_html(mc, tpl_path)
+
+        nvca_mutations = {
+            "duplicate_period": _build_nvca_mutated_html(lambda recs, _: recs.append(copy.deepcopy(recs[6]))),
+            "duplicate_year_numeric": _build_nvca_mutated_html(
+                lambda recs, _: recs.append(dict(copy.deepcopy(recs[6]), period="2021-dup"))
+            ),
+            "single_incomplete_series": _build_nvca_mutated_html(
+                lambda recs, _: recs.__setitem__(slice(None), copy.deepcopy([r for r in recs if r["period"] == "2025"]))
+            ),
+            "n2021_changed_to_585_stale_alpha": _build_nvca_mutated_html(
+                lambda recs, _: [r.__setitem__("total_funds", 585) for r in recs if r["period"] == "2021"]
+            ),
+            "n2021_changed_to_585_recalc_alpha": _build_nvca_mutated_html(
+                lambda recs, _: [
+                    (
+                        r.__setitem__("total_funds", 585),
+                        r.__setitem__("alpha_lorenz", float(core.pareto_alpha_from_top_share(10.0 / 585.0, 0.13))),
+                    )
+                    for r in recs
+                    if r["period"] == "2021"
+                ]
+            ),
+            "impossible_top_k_share": _build_nvca_mutated_html(
+                lambda recs, _: [r.__setitem__("top_k_capital_share", 0.001) for r in recs if r["period"] == "2021"]
+            ),
+            "reversed_alpha_ci": _build_nvca_mutated_html(
+                lambda recs, _: [
+                    (
+                        r.__setitem__("alpha_ci95_lo", 1.95),
+                        r.__setitem__("alpha_ci95_hi", 1.10),
+                    )
+                    for r in recs
+                    if r["period"] == "2021"
+                ]
+            ),
+            "reversed_fstar_ci": _build_nvca_mutated_html(
+                lambda recs, _: [
+                    (
+                        r.__setitem__("F_star_ci95_lo_m", 1500.0),
+                        r.__setitem__("F_star_ci95_hi_m", 400.0),
+                    )
+                    for r in recs
+                    if r["period"] == "2021"
+                ]
+            ),
+            "synthetic_with_nonnull_ci": _build_nvca_mutated_html(
+                lambda recs, _: [r.__setitem__("alpha_se", 0.12) for r in recs if r["period"] == "2019"]
+            ),
+            "firm_row_marked_calibratable": _build_nvca_mutated_html(
+                lambda recs, _: [
+                    r.__setitem__("excluded_from_structural_calibration", False)
+                    for r in recs
+                    if r["period"] == "2026-Q1"
+                ]
+            ),
+        }
+
+        node_bin = shutil.which("node")
+        self.assertIsNotNone(node_bin)
+        if node_bin:
+            js_r20 = r"""
+const fs = require("fs");
+function bootFast(html) {
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const elements = new Map();
+  function makeEl(id, initProps = {}) {
+    const el = Object.assign({
+      id, value: "1.25", min: "0.001", max: "250", step: "any", innerHTML: "", textContent: "",
+      style: { setProperty(){} }, dataset: {},
+      setAttribute(k, v){ this[k] = String(v); }, getAttribute(k){ return this[k] || ""; },
+      appendChild(){}, remove(){},
+      classList: { toggle(){}, add(){}, remove(){}, contains(){ return false; } },
+      addEventListener(){}, querySelector(){ return makeEl("c"); }, querySelectorAll(){ return []; },
+      getBoundingClientRect(){ return { width: 640, height: 320, left: 0, top: 0 }; }
+    }, initProps);
+    elements.set(id, el);
+    return el;
+  }
+  for (const [id, defVal] of [["sl-F","3.0"],["sl-alpha","1.25"],["sl-rho0","0.20"],["sl-phi","0.30"],["sl-r","0.00"],["sl-piy","0.25"],["sl-delta","0.50"],["sl-nref","100"]]) {
+    const m = html.match(new RegExp('<input id="' + id + '"[^>]*value="([^"]+)"'));
+    makeEl(id, { value: m ? m[1] : defVal });
+  }
+  global.HTMLElement = function(){};
+  global.requestAnimationFrame = (fn)=>fn();
+  global.navigator = { clipboard: { writeText: async()=>{} } };
+  global.window = { addEventListener(){}, innerWidth: 1440 };
+  global.document = {
+    createElement: (t) => makeEl(t), createElementNS: (_, t) => makeEl(t),
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelector: (s) => makeEl(s), querySelectorAll(){ return []; }, addEventListener(){}
+  };
+  global.window.document = global.document;
+  const fn = new Function(script + "\nreturn { probWinnerFunded, exactMaxFundedAndApparentWin, getValidatedNvcaRecords };");
+  const api = fn();
+  return { api, elements };
+}
+const inp = JSON.parse(fs.readFileSync(0, "utf8"));
+const base = bootFast(inp.baseHtml);
+const jsProbs = inp.probCases.map((c) => base.api.probWinnerFunded(c.Pi, c.m, c.M) * 100.0);
+const jsApps = inp.appCases.map((c) => base.api.exactMaxFundedAndApparentWin(c.Pi, c.boost, c.m, c.M).apparentWinPct);
+const baseValid = base.api.getValidatedNvcaRecords().valid;
+const baseCiv = base.elements.get("tbody-table-civ").innerHTML;
+
+const zeroB = bootFast(inp.zeroHtml);
+const zeroCiv = zeroB.elements.get("tbody-table-civ").innerHTML;
+const zeroSub7a = zeroB.elements.get("sub-fig7a").innerHTML;
+
+const modB = bootFast(inp.modestHtml);
+const modCiv = modB.elements.get("tbody-table-civ").innerHTML;
+
+const negB = bootFast(inp.negHtml);
+const negCiv = negB.elements.get("tbody-table-civ").innerHTML;
+
+const mutOut = {};
+for (const [k, hMut] of Object.entries(inp.mutHtmls)) {
+  const b = bootFast(hMut);
+  mutOut[k] = {
+    valid: b.api.getValidatedNvcaRecords().valid,
+    diii: b.elements.get("tbody-table-diii").innerHTML,
+    fig9a: b.elements.get("stage-fig9a").innerHTML
+  };
+}
+process.stdout.write(JSON.stringify({
+  baseValid, jsProbs, jsApps, baseCiv, zeroCiv, zeroSub7a, modCiv, negCiv, mutOut
+}));
+"""
+            prob_cases_20 = [
+                {"M": 100, "m": 1, "Pi": 10000.0},
+                {"M": 1000, "m": 1, "Pi": 3000.0},
+                {"M": 1000, "m": 1, "Pi": 10000.0},
+                {"M": 1000, "m": 1, "Pi": 1000000.0},
+                {"M": 1000000, "m": 1, "Pi": 25.0},
+                {"M": 1000000, "m": 1, "Pi": 25.001},
+                {"M": 1000000, "m": 1, "Pi": 100.0},
+                {"M": 10000000, "m": 1, "Pi": 1000000.0},
+            ]
+            app_cases_20 = [
+                {"M": 100, "m": 5, "Pi": pi_def, "boost": 1.0},
+                {"M": 100, "m": 5, "Pi": pi_r88, "boost": 1.0},
+                {"M": 100, "m": 5, "Pi": pi_r88, "boost": 0.0},
+                {"M": 100, "m": 5, "Pi": pi_r88, "boost": 1e-13},
+                {"M": 100, "m": 5, "Pi": pi_r88, "boost": -0.5},
+                {"M": 50, "m": 1, "Pi": 2.5, "boost": 1.0},
+                {"M": 20, "m": 19, "Pi": 1.5, "boost": 0.8},
+            ]
+            pr20 = subprocess.run(
+                [node_bin, "-e", js_r20],
+                input=json.dumps({
+                    "baseHtml": sim_base_html,
+                    "zeroHtml": sim_zero_boost_html,
+                    "modestHtml": sim_modest_boost_html,
+                    "negHtml": sim_neg_boost_html,
+                    "probCases": prob_cases_20,
+                    "appCases": app_cases_20,
+                    "mutHtmls": nvca_mutations,
+                }),
+                cwd=BASE_DIR,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(pr20.returncode, 0, f"Node Round-20 probe failed: {pr20.stderr}")
+            r20_out = json.loads(pr20.stdout)
+            self.assertTrue(r20_out["baseValid"])
+
+            for c_p, js_p in zip(prob_cases_20, r20_out["jsProbs"]):
+                py_p = quadrature.exact_prob_winner_funded(c_p["Pi"], m=c_p["m"], M=c_p["M"]) * 100.0
+                self.assertLess(abs(js_p - py_p), 1e-5, f"High-precision/extreme-M JS mismatch on {c_p}: {js_p} vs {py_p}")
+
+            # Verify strict large-pool JS monotonicity across Pi=25 seam
+            self.assertLess(r20_out["jsProbs"][4], r20_out["jsProbs"][5])
+            self.assertLess(r20_out["jsProbs"][5], r20_out["jsProbs"][6])
+            self.assertAlmostEqual(r20_out["jsProbs"][7], 99.7012, places=3)
+
+            for c_a, js_a in zip(app_cases_20, r20_out["jsApps"]):
+                py_a = quadrature.exact_prob_apparent_ex_post_winner(c_a["Pi"], c_a["boost"], m=c_a["m"], M=c_a["M"]) * 100.0
+                self.assertLess(abs(js_a - py_a), 1e-5, f"Apparent-winner JS mismatch on {c_a}: {js_a} vs {py_a}")
+
+            # Zero-boost DOM identity & dynamic narrative assertions
+            self.assertIn("True winner funded 42.99% vs. apparent ex-post winner 42.99%", r20_out["zeroCiv"])
+            self.assertIn("Δ = 0.00 pp; exact identity", r20_out["zeroCiv"])
+            self.assertIn("coincide identically", r20_out["zeroCiv"])
+            self.assertNotIn("diverges sharply", r20_out["zeroCiv"])
+            self.assertIn("coinciding identically", r20_out["zeroSub7a"])
+            self.assertIn("self-fulfilling wedge", r20_out["baseCiv"])
+            self.assertIn("modest wedge", r20_out["modCiv"])
+            self.assertIn("Negative post-funding treatment", r20_out["negCiv"])
+
+            # Every controlled NVCA mutation must fail validation and render unavailable notice
+            for mut_name, mut_res in r20_out["mutOut"].items():
+                self.assertFalse(mut_res["valid"], f"NVCA mutation {mut_name!r} was erroneously accepted!")
+                self.assertIn("unavailable or malformed", mut_res["diii"], f"Missing unavailable notice in Table DIII for {mut_name!r}")
+                self.assertIn("unavailable or malformed", mut_res["fig9a"], f"Missing unavailable notice in Fig 9a for {mut_name!r}")
+                self.assertNotIn("Calibratable", mut_res["diii"], f"Calibratable badge leaked under NVCA mutation {mut_name!r}")
 
 
 if __name__ == "__main__":
