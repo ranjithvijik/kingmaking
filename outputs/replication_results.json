@@ -1,5 +1,5 @@
 {
-  "run_id": "7e3becd7959c",
+  "run_id": "c47e96d0f906",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,11 +38,11 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "7e3becd7959c",
+    "run_id": "c47e96d0f906",
     "config_fingerprint": "9b627e2f73851d60",
     "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
     "git_available": true,
-    "git_revision": "fe93b7862c61",
+    "git_revision": "4bcc0fbd7794",
     "git_dirty": true,
     "source_git_dirty": false,
     "git_status_state": "verified_clean_source_checkout",
@@ -61,18 +61,18 @@
       "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920",
       "nvca_historical_brackets_2015_2025.csv": "645a8c1ed5b68fa5d34248e421857856541bad88dfdc79bfb582660e2c5e2f84"
     },
-    "source_tree_sha256": "bbc4d849de51a04e39e419d31da21bc275c053b2adc41d65448495592ab9aeb2",
-    "simulator_template_code_sha256": "29d6a4b0304614231607399b8a651edcdd8ef5ab03d4dda653dc9e19fc0c0a60",
+    "source_tree_sha256": "fc178550d8140abe1664e0cabd8f35ca18c2fd96491f7eadfa72ef783c2047d4",
+    "simulator_template_code_sha256": "370c9513d0a5e1e0006498a01ec0729189e560ac8d63c9bcbc7bc2a38c783afa",
     "source_file_sha256": {
       "kingmaking/__init__.py": "f895f43de4525cc08c8f53f78f76ca4fb1a7b53c0a853fba206adb4085370a20",
       "kingmaking/bibtex_db.py": "143edb48fc1b7eab894021ade56b5f4107f076d8e33cf12ed08ac30bbb63bcc7",
       "kingmaking/core.py": "fd778a95e2b2d95df756a4c191a0801e1ac98fed977b50ac0e002f005ac2a8cd",
       "kingmaking/empirical.py": "0a9a60aa3499346745b0c5868e199c96b925f850aa7fb7f40b00c7c5f46bff13",
-      "kingmaking/extensions.py": "6c074c0758f41e4baab24c4168b5c06728177c4bfa8276119ab9f7cf78613c6c",
+      "kingmaking/extensions.py": "f5cb3d03ebf56f4455508820037b09febf41a603fc4d61fc9cfa00e16036b70b",
       "kingmaking/networks.py": "f9756fd8db6a723c6452d25d3d3c603750719d327a053c2b4a8066f3cb58e6a7",
       "kingmaking/plotting.py": "b7d9ca8eb8cafe1e4142b52b5243b4d7b9292bf6851a42df4b1b2a953a17dddd",
-      "kingmaking/quadrature.py": "0025eead0b1de77a345c8cc1ef8219fed2e51c16e30ed022cecea0fe5527e066",
-      "kingmaking/readme_diagrams.py": "0641a38c6da358dd32c0c49ca4eb6829f16072b1ee031676ddad43a959547649",
+      "kingmaking/quadrature.py": "73e8f87f98384e6e8420a453aed0672acddf4a194801489053ca47df77b7038e",
+      "kingmaking/readme_diagrams.py": "a546fb51e2a52a8dd60ceb2a96f8d07031b6b0e76b410d14607c801fa1bd5ed3",
       "main.py": "d9438be30a0339bd7493e78394897991c8099620b6b391b3db10f3bb913d074b",
       "requirements.txt": "139b707e957862b60a84ead351a1701f2be7535385a2194d7e046b590638f07f",
       "run_all.py": "b9ac5db78c89c3b94921b27963cb0cc1178bff122c568f9e3941b1c30a829829",
@@ -80,9 +80,9 @@
       "script1_propositions_and_calibration.py": "c5e9c941d49731be3ccfeb70148e4d64b353a599efca7073a85431b039d224ca",
       "script2_figures_1_to_4.py": "db4317e76413beedd3faf8ac4259888a4415985fe2ae3a0b84d6accfa2a1f4e1",
       "script3_network_and_figure5.py": "e9383988071ecb51b491ae9e72c2b2dffce7f59b11d9d99d6b5c8fdc5b58e7a2",
-      "script4_generate_pdf.py": "bbe8231e65a7fa0de6854ca2a450ad5bb30732766431c0e46fffb543ab4a83a5",
-      "script5_extensions_networks_empirical.py": "22f7f4b626bd076a2299bc221a1a17be0d25c4a04c9206c378b30bd8b8ec11d3",
-      "test_replication.py": "e1b38d463043c4fae06f4081f3427976db4850d6894128b833c8ae80927156a8"
+      "script4_generate_pdf.py": "ac96f968a26e278690ee7e59e6b20b25454025aceba45504f4ed82f11c5e2e5b",
+      "script5_extensions_networks_empirical.py": "ce1f36d66592fa12ca89ddb4dce24de1aa659deeb6c99f8dc10d374b5e058a90",
+      "test_replication.py": "1e0600357143d29045461202d56b2a2d0e5567f9ae332d97e104e6be6a2100ea"
     },
     "optimized_bytecode": true,
     "force_pdf_fallback": false
@@ -150,8 +150,8 @@
     "quadrature_convergence_audit": {
       "n_pool_funding_pairs_audited": 18,
       "max_lambda_tail_diff": 6.661338147750939e-15,
-      "max_prob_quad_standard_diff": 2.808004939680586e-10,
-      "max_prob_quad_96_vs_128_diff": 2.808004939680586e-10,
+      "max_prob_quad_standard_diff": 3.5959988320399816e-09,
+      "max_prob_quad_96_vs_128_diff": 3.5959988320399816e-09,
       "max_emax_grid_320_vs_640_diff": 7.73674635468069e-09,
       "max_zero_precision_prob_diff": 1.536604177232448e-10,
       "max_zero_precision_emax_diff": 3.5271607856657283e-10
@@ -163,7 +163,7 @@
     "Theoretical_Q": 1.7838582851279607,
     "Rel_Error_Q_pct": 0.055957050102202074,
     "Simulated_Prob_Winner": 0.84784,
-    "Exact_Prob_Winner": 0.8486151828102494,
+    "Exact_Prob_Winner": 0.8486151828102495,
     "Simulated_Max_Funded_Q": 2.470419430302637,
     "Exact_Max_Funded_Q": 2.4706022445707116,
     "wtm_records": [
@@ -171,7 +171,7 @@
         "Pi": 0.5,
         "Avg_Q_exact": 1.1652113525332615,
         "Avg_Q_mc": 1.1650229051793706,
-        "Prob_winner_funded_exact": 0.4094207888584859,
+        "Prob_winner_funded_exact": 0.409420788858486,
         "Prob_winner_funded_mc": 0.40757,
         "E_max_funded_q_exact": 2.150854243193475,
         "E_max_funded_q_mc": 2.1505148825194556
@@ -198,7 +198,7 @@
         "Pi": 4.5,
         "Avg_Q_exact": 1.8255353484776256,
         "Avg_Q_mc": 1.8250724448712536,
-        "Prob_winner_funded_exact": 0.8834035384187121,
+        "Prob_winner_funded_exact": 0.883403538418712,
         "Prob_winner_funded_mc": 0.88326,
         "E_max_funded_q_exact": 2.4823455041679647,
         "E_max_funded_q_mc": 2.482904674141907
@@ -207,7 +207,7 @@
         "Pi": 10.25,
         "Avg_Q_exact": 1.9264201227314197,
         "Avg_Q_mc": 1.926245208051413,
-        "Prob_winner_funded_exact": 0.9614871770211855,
+        "Prob_winner_funded_exact": 0.9614871770211854,
         "Prob_winner_funded_mc": 0.96085,
         "E_max_funded_q_exact": 2.502207863075344,
         "E_max_funded_q_mc": 2.502307196989507
@@ -454,7 +454,7 @@
     "winner_unfunded_exact_pct": {
       "r=0.0_avg_val": 11.769475144931862,
       "active_r_avg_val": 11.769475144931862,
-      "efficient_pool": 3.851282297881453,
+      "efficient_pool": 3.8512822978814643,
       "r=0.5_avg_val": 25.904844606727696
     },
     "winner_unfunded_mc_pct": {
@@ -483,21 +483,21 @@
         "Pi(n)": 4.4642857142857135,
         "Ceiling Pi_bar": 6.25,
         "Selection Gain (Q - q_bar)": 1.8242091330112744,
-        "Winner Unfunded (%)": 11.769475144931862
+        "Winner Unfunded (%)": 11.769475144931874
       },
       {
         "Policy Instrument": "(a) Syndication of 5 (gamma=0.7 -> n=47.9)",
         "Pi(n)": 5.768047984795974,
         "Ceiling Pi_bar": 6.25,
         "Selection Gain (Q - q_bar)": 1.8631509933069108,
-        "Winner Unfunded (%)": 8.591871421313769
+        "Winner Unfunded (%)": 8.59187142131379
       },
       {
         "Policy Instrument": "(b) 50% full-scale compute subsidy (n=23.8)",
         "Pi(n)": 5.350206163285054,
         "Ceiling Pi_bar": 6.25,
         "Selection Gain (Q - q_bar)": 1.8524934483746873,
-        "Winner Unfunded (%)": 9.449758755145632
+        "Winner Unfunded (%)": 9.449758755145643
       },
       {
         "Policy Instrument": "Upper bound on any (a)/(b) expansion (n -> inf)",
@@ -518,7 +518,7 @@
         "Pi(n)": 3.75,
         "Ceiling Pi_bar": 4.5,
         "Selection Gain (Q - q_bar)": 1.7932224349544834,
-        "Winner Unfunded (%)": 14.353436487167226
+        "Winner Unfunded (%)": 14.353436487167215
       }
     ]
   },
@@ -2301,19 +2301,36 @@
       "true_winner_funded_pct": [
         90.41585052140151,
         89.01007692758498,
-        87.87669400541945,
-        87.01883321893416,
-        86.39148372732174,
+        87.87669400541944,
+        87.0188332189341,
+        86.39148372732176,
         85.94159370962826,
         85.62316356789017,
-        85.40039518917148,
+        85.40039518917149,
         85.24667627720048,
         85.14261010329237,
         85.07416606605275,
         85.03121273494727,
         85.00642714214044,
-        84.99450581213557,
+        84.99450581213559,
         84.99160019975581
+      ],
+      "apparent_expost_winner_exact_pct": [
+        99.9861467082393,
+        99.97535422203849,
+        99.9631471649983,
+        99.95147223012829,
+        99.94145557870394,
+        99.93344506451356,
+        99.92733642459662,
+        99.92283924632069,
+        99.91962614420613,
+        99.91739917302979,
+        99.91591149106668,
+        99.91496847992907,
+        99.91442102055393,
+        99.91415684002278,
+        99.9140923654954
       ],
       "apparent_expost_winner_pct": [
         99.995,
@@ -8631,10 +8648,10 @@
             "target_metric": "Winner unfunded at $1bn (%)",
             "target_baseline": 14.775423694784706,
             "target_at_range_bounds": [
-              12.115001259407787,
+              12.115001259407808,
               16.513334926619706
             ],
-            "local_log_elasticity": 0.20104563175327686,
+            "local_log_elasticity": 0.20104563175325466,
             "elasticity_method": "domain_aware_symmetric_log_fd",
             "empirical_substantiation": "Observable serial-founder persistence (Gompers et al. 2010) relative to private team & technology evaluation (Gompers et al. 2020; Kaplan et al. 2009).",
             "citation_keys": [
@@ -8690,10 +8707,10 @@
               4.713836939205218
             ],
             "target_at_2pct_and_10pct_shares": [
-              36.486734359953644,
+              36.48673435995363,
               4.713836939205218
             ],
-            "local_log_elasticity": -1.2867232560403632,
+            "local_log_elasticity": -1.286723256040362,
             "elasticity_method": "symmetric_discrete_arc_m_pm_1",
             "empirical_substantiation": "Single VCs close ~1 deal per ~100 considered opportunities (~1%, Gompers et al. 2020, Table 4; Jang & Kaplan 2025, NBER WP 33483: 114/8,815 = 1.29% all considered, 114/366 = 31.15% deep-diligence, ~30% raising >=$1m market-wide; realized m=5/100 [5.0%], range [1/100 (1.0%), 10/100 (10.0%)]).",
             "citation_keys": [
