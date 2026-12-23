@@ -149,67 +149,112 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def get_git_provenance(repo_dir: str = BASE_DIR) -> dict:
+CANONICAL_TRACKED_REPO_FILES = [
+    "requirements.txt",
+    "main.py",
+    "run_all.py",
+    "script0_symbolic_proofs.py",
+    "script1_propositions_and_calibration.py",
+    "script2_figures_1_to_4.py",
+    "script3_network_and_figure5.py",
+    "script4_generate_pdf.py",
+    "script5_extensions_networks_empirical.py",
+    "test_replication.py",
+    "kingmaking/__init__.py",
+    "kingmaking/core.py",
+    "kingmaking/quadrature.py",
+    "kingmaking/networks.py",
+    "kingmaking/extensions.py",
+    "kingmaking/empirical.py",
+    "kingmaking/plotting.py",
+    "kingmaking/bibtex_db.py",
+    "kingmaking/readme_diagrams.py",
+    "kingmaking/simulator_template.html",
+    "data/frontier_ai_rounds.csv",
+    "data/nvca_observed_moments.csv",
+    "data/nvca_synthetic_benchmarks.csv",
+    "data/nvca_historical_brackets_2015_2025.csv",
+]
+
+
+def get_git_provenance(
+    repo_dir: str = BASE_DIR,
+    required_tracked_paths: Optional[List[str]] = None,
+) -> dict:
     """
-    Queries Git work-tree metadata when running inside a Git checkout, explicitly
-    distinguishing an unverified source archive (missing ``.git`` metadata or ``git`` binary)
-    from a verified clean Git checkout.
+    Queries Git work-tree metadata when running inside a verified repository checkout,
+    explicitly distinguishing:
+      1. ``unavailable_no_git_metadata``: ``.git`` metadata or ``git`` binary absent.
+      2. ``unavailable_unrelated_parent_git_repo``: archive extracted inside a subdirectory
+         (including a gitignored subdirectory) of an unrelated parent Git repository.
+      3. ``unavailable_untracked_source_tree``: Git repository at ``repo_dir`` does not track
+         the expected canonical Kingmaking source/template/dataset files at ``HEAD``.
+      4. ``verified_clean_source_checkout`` / ``modified_source_working_tree``: ``repo_dir``
+         is the Git top-level root and all canonical files are tracked in ``HEAD``.
     """
     rev = "unavailable"
     git_available = False
     dirty: Optional[bool] = None
     source_dirty: Optional[bool] = None
     git_status_state = "unavailable_no_git_metadata"
-    tracked_source_paths = [
-        "requirements.txt",
-        "main.py",
-        "run_all.py",
-        "script0_symbolic_proofs.py",
-        "script1_propositions_and_calibration.py",
-        "script2_figures_1_to_4.py",
-        "script3_network_and_figure5.py",
-        "script4_generate_pdf.py",
-        "script5_extensions_networks_empirical.py",
-        "test_replication.py",
-        "kingmaking",
-        "data",
-    ]
+    req_files = list(CANONICAL_TRACKED_REPO_FILES if required_tracked_paths is None else required_tracked_paths)
+    tracked_source_paths = (
+        list(req_files) + ["kingmaking", "data"]
+        if required_tracked_paths is None
+        else list(req_files)
+    )
     try:
-        inside = subprocess.check_output(
-            ["git", "rev-parse", "--is-inside-work-tree"],
+        toplevel = subprocess.check_output(
+            ["git", "rev-parse", "--show-toplevel"],
             cwd=repo_dir,
             stderr=subprocess.DEVNULL,
             text=True,
         ).strip()
-        if inside.lower() == "true":
+        if not toplevel:
+            git_status_state = "unavailable_no_git_metadata"
+        elif os.path.realpath(toplevel) != os.path.realpath(repo_dir):
+            git_status_state = "unavailable_unrelated_parent_git_repo"
+        else:
             out = subprocess.check_output(
                 ["git", "rev-parse", "--short=12", "HEAD"],
                 cwd=repo_dir,
                 stderr=subprocess.DEVNULL,
                 text=True,
             ).strip()
-            if out:
+            ls_tree = subprocess.check_output(
+                ["git", "ls-tree", "-r", "--name-only", "HEAD"],
+                cwd=repo_dir,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            tracked_in_head = {
+                ln.strip().replace("\\", "/") for ln in ls_tree.splitlines() if ln.strip()
+            }
+            req_norm = {p.replace("\\", "/") for p in req_files}
+            if not out or not req_norm.issubset(tracked_in_head):
+                git_status_state = "unavailable_untracked_source_tree"
+            else:
                 rev = out
                 git_available = True
-            status = subprocess.check_output(
-                ["git", "status", "--porcelain"],
-                cwd=repo_dir,
-                stderr=subprocess.DEVNULL,
-                text=True,
-            ).strip()
-            dirty = bool(status)
-            src_status = subprocess.check_output(
-                ["git", "status", "--porcelain", "--", *tracked_source_paths],
-                cwd=repo_dir,
-                stderr=subprocess.DEVNULL,
-                text=True,
-            ).strip()
-            source_dirty = bool(src_status)
-            git_status_state = (
-                "verified_clean_source_checkout"
-                if (git_available and source_dirty is False)
-                else "modified_source_working_tree"
-            )
+                status = subprocess.check_output(
+                    ["git", "status", "--porcelain"],
+                    cwd=repo_dir,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                ).strip()
+                dirty = bool(status)
+                src_status = subprocess.check_output(
+                    ["git", "status", "--porcelain", "--", *tracked_source_paths],
+                    cwd=repo_dir,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                ).strip()
+                source_dirty = bool(src_status)
+                git_status_state = (
+                    "verified_clean_source_checkout"
+                    if not source_dirty
+                    else "modified_source_working_tree"
+                )
     except Exception:
         git_available = False
         rev = "unavailable"
@@ -537,6 +582,7 @@ def verify_final_artifacts(min_mtime: float, cfg: KingmakingConfig, run_id: str)
     doc = fitz.open(final_pdf)
     pdf_pages = len(doc)
     pdf_text = "\n".join(p.get_text() for p in doc)
+    pdf_keywords = str((doc.metadata or {}).get("keywords") or "")
     doc.close()
 
     if pdf_mode == "latex":
@@ -545,6 +591,49 @@ def verify_final_artifacts(min_mtime: float, cfg: KingmakingConfig, run_id: str)
     else:
         require(pdf_pages >= 2, f"Expected >= 2 pages in Matplotlib fallback report, got {pdf_pages}.")
         require("Kingmaking" in pdf_text, "Fallback PDF missing expected 'Kingmaking' title text.")
+
+    # Cross-artifact provenance verification across JSON, HTML simulator, and compiled PDF metadata
+    prov_m: Dict[str, object] = manifest.get("provenance", {})  # type: ignore[assignment]
+    for req_p_key in ("source_tree_sha256", "git_available", "source_git_dirty", "git_status_state"):
+        require(
+            f"{req_p_key}=" in pdf_keywords,
+            f"Compiled PDF metadata missing required provenance token '{req_p_key}=': {pdf_keywords!r}",
+        )
+    sim_out_path = os.path.join(OUTPUT_DIR, "kingmaking_simulator.html")
+    with open(sim_out_path, "r", encoding="utf-8") as sim_f:
+        sim_txt = sim_f.read()
+    m_match = re.search(r"/\*__MANIFEST_START__\*/([\s\S]*?)/\*__MANIFEST_END__\*/", sim_txt)
+    require(m_match is not None, "outputs/kingmaking_simulator.html missing embedded JSON manifest markers.")
+    sim_prov = json.loads(m_match.group(1)).get("provenance", {}) if m_match is not None else {}
+    for req_p_key in (
+        "source_tree_sha256",
+        "simulator_template_code_sha256",
+        "dataset_sha256",
+        "git_available",
+        "git_revision",
+        "source_git_dirty",
+        "git_status_state",
+    ):
+        require(
+            req_p_key in sim_prov,
+            f"outputs/kingmaking_simulator.html MANIFEST.provenance missing required field '{req_p_key}'.",
+        )
+    if min_mtime > 0.0:
+        for req_p_key in ("source_tree_sha256", "git_available", "git_revision", "source_git_dirty", "git_status_state"):
+            require(
+                sim_prov.get(req_p_key) == prov_m.get(req_p_key),
+                f"Simulator provenance mismatch on '{req_p_key}': {sim_prov.get(req_p_key)!r} != {prov_m.get(req_p_key)!r}",
+            )
+        exp_kw_tokens = (
+            f"source_tree_sha256={prov_m.get('source_tree_sha256')}",
+            f"git_available={'true' if prov_m.get('git_available') else 'false'}",
+            f"git_status_state={prov_m.get('git_status_state')}",
+        )
+        for tok_kw in exp_kw_tokens:
+            require(
+                tok_kw in pdf_keywords,
+                f"Compiled PDF metadata mismatch ({tok_kw!r} not in {pdf_keywords!r}).",
+            )
 
     return verified, pdf_pages, pdf_mode
 

@@ -1119,6 +1119,10 @@ def estimate_historical_nvca_trajectory(
     seed: int = 2026,
     benchmarks_csv_path: str | None = NVCA_BENCHMARKS_CSV_PATH,
     include_synthetic_benchmarks: bool = True,
+    observed_csv_path: str = NVCA_OBSERVED_CSV_PATH,
+    brackets_csv_path: str = NVCA_HISTORICAL_BRACKETS_CSV_PATH,
+    enforce_versioned_source_reference: bool = True,
+    enforce_versioned_published_diffs: bool = True,
 ) -> tuple[pd.DataFrame, dict]:
     """
     Loads observed published NVCA/PitchBook moments from ``data/nvca_observed_moments.csv``
@@ -1132,14 +1136,15 @@ def estimate_historical_nvca_trajectory(
         df = validate_nvca_moments_dataframe(pd.read_csv(csv_path), source_label=str(csv_path))
     else:
         obs_df_in = validate_nvca_moments_dataframe(
-            pd.read_csv(NVCA_OBSERVED_CSV_PATH),
-            source_label="nvca_observed_moments.csv",
-            expected_is_observed=True,
+            pd.read_csv(observed_csv_path),
+            source_label=str(observed_csv_path),
+            expected_is_observed=True if enforce_versioned_source_reference else None,
+            enforce_versioned_observed_reference=enforce_versioned_source_reference,
         )
         if include_synthetic_benchmarks and benchmarks_csv_path is not None and os.path.isfile(benchmarks_csv_path):
             bench_df_in = validate_nvca_moments_dataframe(
                 pd.read_csv(benchmarks_csv_path),
-                source_label="nvca_synthetic_benchmarks.csv",
+                source_label=str(benchmarks_csv_path),
                 expected_is_observed=False,
             )
             require(
@@ -1152,10 +1157,14 @@ def estimate_historical_nvca_trajectory(
         validate_nvca_moments_dataframe(df, source_label="combined NVCA concentration inputs")
 
     # Cross-file reconciliation: verify annual fund-level rows against nvca_historical_brackets_2015_2025.csv
-    if csv_path is None and os.path.isfile(NVCA_HISTORICAL_BRACKETS_CSV_PATH):
+    if csv_path is None and os.path.isfile(brackets_csv_path):
         bdf_ref = load_and_validate_historical_nvca_brackets(
-            NVCA_HISTORICAL_BRACKETS_CSV_PATH,
+            brackets_csv_path,
+            observed_csv_path=observed_csv_path,
+            benchmarks_csv_path=benchmarks_csv_path if benchmarks_csv_path is not None else NVCA_BENCHMARKS_CSV_PATH,
             cross_check_nvca_tables=False,
+            enforce_versioned_published_diffs=enforce_versioned_published_diffs,
+            enforce_versioned_source_reference=enforce_versioned_source_reference,
         )
         ref_by_yr = {int(r["year"]): r for _, r in bdf_ref.iterrows()}
         for _, r_row in df[df["unit_type"].astype(str) == "funds"].iterrows():
@@ -1315,10 +1324,18 @@ def estimate_historical_nvca_trajectory(
                 ),
             })
 
-    # Also document 2021 Appendix B fixed-N_2025 reference vs official NVCA 2026 Yearbook 2021 fund count from CSV
-    _, obs_lookup = load_and_validate_nvca_observed_moments()
-    m21_lu = obs_lookup["2021"]
-    m25_lu = obs_lookup["2025"]
+    # Also document 2021 Appendix B fixed-N_2025 reference vs official NVCA 2026 Yearbook 2021 fund count from active inputs
+    df_period_map = {str(r["period"]): r for _, r in df.iterrows()}
+    if "2021" in df_period_map and "2025" in df_period_map:
+        m21_lu = df_period_map["2021"]
+        m25_lu = df_period_map["2025"]
+    else:
+        _, obs_lookup = load_and_validate_nvca_observed_moments(
+            observed_csv_path,
+            enforce_versioned_source_reference=enforce_versioned_source_reference,
+        )
+        m21_lu = obs_lookup["2021"]
+        m25_lu = obs_lookup["2025"]
     ref_2021_fixed585_lorenz = pareto_alpha_from_top_share(
         float(m21_lu["top_k_count"]) / float(m25_lu["total_funds"]),
         float(m21_lu["top_k_capital_share"]),
@@ -1751,6 +1768,10 @@ def evaluate_historical_nvca_distributions_2015_2024(
     brackets_csv_path: str = NVCA_HISTORICAL_BRACKETS_CSV_PATH,
     use_disclosed_fund_denominator: bool = False,
     capital_denominator: str = "annual_total",
+    historical_brackets_df: pd.DataFrame | None = None,
+    observed_csv_path: str = NVCA_OBSERVED_CSV_PATH,
+    enforce_versioned_source_reference: bool = True,
+    enforce_versioned_published_diffs: bool = True,
 ) -> dict:
     """
     Retrospective 2015-2024 historical validation across 10 observed NVCA Yearbook fundraising vintages
@@ -1766,7 +1787,16 @@ def evaluate_historical_nvca_distributions_2015_2024(
         capital_denominator in ("annual_total", "bracket_sum"),
         f"capital_denominator must be 'annual_total' or 'bracket_sum', got {capital_denominator!r}.",
     )
-    bdf = load_and_validate_historical_nvca_brackets(brackets_csv_path)
+    if historical_brackets_df is not None:
+        bdf = historical_brackets_df.sort_values("year").reset_index(drop=True)
+    else:
+        bdf = load_and_validate_historical_nvca_brackets(
+            brackets_csv_path=brackets_csv_path,
+            observed_csv_path=observed_csv_path,
+            cross_check_nvca_tables=enforce_versioned_source_reference,
+            enforce_versioned_published_diffs=enforce_versioned_published_diffs,
+            enforce_versioned_source_reference=enforce_versioned_source_reference,
+        )
     hist_df = bdf[bdf["year"] <= 2024].copy()
     require(len(hist_df) == 10, f"Expected 10 historical vintages (2015-2024), found {len(hist_df)}.")
 
@@ -1897,6 +1927,12 @@ def fit_alternative_2025_fund_distributions(
     rho: float = 0.20,
     n_ref: float = 100.0,
     F_ref: float = 100.0,
+    historical_brackets_df: pd.DataFrame | None = None,
+    observed_moments_df: pd.DataFrame | None = None,
+    brackets_csv_path: str = NVCA_HISTORICAL_BRACKETS_CSV_PATH,
+    observed_csv_path: str = NVCA_OBSERVED_CSV_PATH,
+    enforce_versioned_source_reference: bool = False,
+    enforce_versioned_published_diffs: bool = True,
 ) -> dict:
     """
     Evaluates four fitted parametric fund-size distributions (Unbounded Pareto, Upper-Truncated Pareto
@@ -2125,7 +2161,16 @@ def fit_alternative_2025_fund_distributions(
     best_aic_family = min(families.values(), key=lambda d: d["penalized_aic_bracket_deviance"])["family"]
 
     # Retrospective 2015-2024 historical evaluation of ALL FOUR parametric families (fixed 2025 shapes, vintage-specific means)
-    bdf_hist_4 = load_and_validate_historical_nvca_brackets()
+    if historical_brackets_df is not None:
+        bdf_hist_4 = historical_brackets_df.sort_values("year").reset_index(drop=True)
+    else:
+        bdf_hist_4 = load_and_validate_historical_nvca_brackets(
+            brackets_csv_path=brackets_csv_path,
+            observed_csv_path=observed_csv_path,
+            cross_check_nvca_tables=False,
+            enforce_versioned_published_diffs=enforce_versioned_published_diffs,
+            enforce_versioned_source_reference=enforce_versioned_source_reference,
+        )
     hist_10 = bdf_hist_4[bdf_hist_4["year"] <= 2024].sort_values("year", ascending=True).reset_index(drop=True)
     br_cols_6 = [
         "cap_lt_50m_usd_bn",
@@ -2202,11 +2247,11 @@ def fit_alternative_2025_fund_distributions(
         med_wins_4[min(yr_med_errs, key=yr_med_errs.get)] += 1
 
     hist_4_summary = {}
-    fstars_4_pos = []
+    fams_4_pos: dict[str, float] = {}
     for fk, acc in hist_4_acc.items():
         fs_25 = families[fk]["F_star_solo_ref_anchored_usd_m"]
         if fs_25 is not None and fs_25 > 0.0:
-            fstars_4_pos.append(float(fs_25))
+            fams_4_pos[fk] = float(fs_25)
         hist_4_summary[fk] = {
             "F_star_2025_ref_anchored_usd_m": fs_25,
             "historical_2015_2024_median_mae_usd_m": float(np.mean(acc["med_err"])),
@@ -2216,6 +2261,7 @@ def fit_alternative_2025_fund_distributions(
             "historical_median_vintage_wins_of_10": int(med_wins_4[fk]),
         }
         families[fk].update(hist_4_summary[fk])
+    fstars_4_pos = list(fams_4_pos.values())
 
     best_hist_kl_fam = min(hist_4_summary, key=lambda k: hist_4_summary[k]["historical_2015_2024_mean_6bracket_kl"])
     best_hist_cap_fam = min(hist_4_summary, key=lambda k: hist_4_summary[k]["historical_2015_2024_capital_share_mae_pp"])
@@ -2223,8 +2269,16 @@ def fit_alternative_2025_fund_distributions(
 
     # Out-of-sample forward 2021 -> 2022-2025 validation (calibrated strictly on 2021 mean & top-10 share;
     # upper-truncated Pareto excluded to avoid importing 2025's $4,600m max vehicle into 2021 calibration).
-    _, obs_moments_map = load_and_validate_nvca_observed_moments(enforce_versioned_source_reference=False)
-    r21_obs = obs_moments_map["2021"]
+    if observed_moments_df is not None:
+        r21_matches = observed_moments_df[observed_moments_df["period"].astype(str) == "2021"]
+        require(len(r21_matches) == 1, "Expected exact '2021' row in observed_moments_df for forward validation.")
+        r21_obs = r21_matches.iloc[0]
+    else:
+        _, obs_moments_map = load_and_validate_nvca_observed_moments(
+            csv_path=observed_csv_path,
+            enforce_versioned_source_reference=enforce_versioned_source_reference,
+        )
+        r21_obs = obs_moments_map["2021"]
     n_2021_f = int(r21_obs["total_funds"])
     k_2021_f = int(r21_obs["top_k_count"])
     s_2021_f = float(r21_obs["top_k_capital_share"])
@@ -2329,6 +2383,10 @@ def fit_alternative_2025_fund_distributions(
         "families": families,
         "historical_2015_2024_four_family_comparison": {
             "n_vintages": int(len(hist_10)),
+            "n_families_evaluated": 4,
+            "n_families_with_positive_2025_threshold": int(len(fams_4_pos)),
+            "families_with_positive_2025_threshold": list(fams_4_pos.keys()),
+            "families_without_positive_2025_threshold": [fk for fk in hist_4_acc if fk not in fams_4_pos],
             "best_historical_6bracket_kl_family": best_hist_kl_fam,
             "best_historical_capital_share_mae_family": best_hist_cap_fam,
             "best_historical_median_mae_family": best_hist_med_fam,
@@ -2575,6 +2633,10 @@ def substantiate_economic_calibration_parameters(
     deals_csv_path: str = DEALS_CSV_PATH,
     brackets_csv_path: str = NVCA_HISTORICAL_BRACKETS_CSV_PATH,
     observed_csv_path: str = NVCA_OBSERVED_CSV_PATH,
+    historical_brackets_df: pd.DataFrame | None = None,
+    observed_moments_df: pd.DataFrame | None = None,
+    enforce_versioned_source_reference: bool = True,
+    enforce_versioned_published_diffs: bool = True,
 ) -> dict:
     """
     Independently substantiates every baseline and extension economic calibration parameter
@@ -2591,11 +2653,34 @@ def substantiate_economic_calibration_parameters(
     )
 
     c_obj = cfg if cfg is not None else KingmakingConfig()
-    bdf = load_and_validate_historical_nvca_brackets(
-        brackets_csv_path=brackets_csv_path,
-        observed_csv_path=observed_csv_path,
-    )
-    _, obs_lu = load_and_validate_nvca_observed_moments(observed_csv_path)
+    if historical_brackets_df is not None:
+        bdf = historical_brackets_df.sort_values("year").reset_index(drop=True)
+    else:
+        bdf = load_and_validate_historical_nvca_brackets(
+            brackets_csv_path=brackets_csv_path,
+            observed_csv_path=observed_csv_path,
+            cross_check_nvca_tables=enforce_versioned_source_reference,
+            enforce_versioned_published_diffs=enforce_versioned_published_diffs,
+            enforce_versioned_source_reference=enforce_versioned_source_reference,
+        )
+    if observed_moments_df is not None:
+        obs_lu = {
+            str(r["period"]): {
+                "period": str(r["period"]),
+                "year_numeric": float(r["year_numeric"]),
+                "total_funds": int(r["total_funds"]),
+                "top_k_count": int(r["top_k_count"]),
+                "top_k_capital_share": float(r["top_k_capital_share"]),
+                "total_commitments_usd_bn": float(r["total_commitments_usd_bn"]),
+                "unit_type": str(r["unit_type"]),
+            }
+            for _, r in observed_moments_df.iterrows()
+        }
+    else:
+        _, obs_lu = load_and_validate_nvca_observed_moments(
+            observed_csv_path,
+            enforce_versioned_source_reference=enforce_versioned_source_reference,
+        )
     deals_df, _ = load_and_audit_frontier_deals(deals_csv_path)
     single_deals = deals_df[deals_df["single_round"]].copy()
 
@@ -3051,9 +3136,14 @@ def substantiate_economic_calibration_parameters(
             "label": "Core excess correlation (phi)",
             "baseline_value": float(c_obj.phi),
             "empirical_range": [0.15, 0.45],
+            "lower_bound_domain_feasible": bool(float(c_obj.rho) + 0.15 < 1.0),
+            "upper_bound_domain_feasible": bool(float(c_obj.rho) + 0.45 < 1.0),
             "target_metric": "Core rho_c = rho_0 + phi",
             "target_baseline": float(c_obj.rho + c_obj.phi),
-            "target_at_range_bounds": [min(0.99, float(c_obj.rho + 0.15)), min(0.99, float(c_obj.rho + 0.45))],
+            "target_at_range_bounds": [
+                float(c_obj.rho + 0.15) if (float(c_obj.rho) + 0.15 < 1.0) else None,
+                float(c_obj.rho + 0.45) if (float(c_obj.rho) + 0.45 < 1.0) else None,
+            ],
             "local_log_elasticity": float(c_obj.phi / max(c_obj.rho + c_obj.phi, 1e-9)),
             "elasticity_method": "exact_analytical",
             "empirical_substantiation": "Persistent VC syndication cliques (Hochberg et al. 2007; Bubna et al. 2020) & strategic cloud compute-linked partnerships (FTC 2025).",
@@ -3241,6 +3331,9 @@ def run_independent_empirical_diagnostics(
     observed_csv_path: str = NVCA_OBSERVED_CSV_PATH,
     brackets_csv_path: str = NVCA_HISTORICAL_BRACKETS_CSV_PATH,
     active_cfg: KingmakingConfig | None = None,
+    deals_csv_path: str = DEALS_CSV_PATH,
+    enforce_versioned_source_reference: bool = True,
+    enforce_versioned_published_diffs: bool = True,
 ) -> dict:
     """
     Runs econometric and structural robustness diagnostics evaluating the maintained
@@ -3251,11 +3344,15 @@ def run_independent_empirical_diagnostics(
     obs_nvca_df = validate_nvca_moments_dataframe(
         pd.read_csv(observed_csv_path),
         source_label=str(observed_csv_path),
-        expected_is_observed=True,
+        expected_is_observed=True if enforce_versioned_source_reference else None,
+        enforce_versioned_observed_reference=enforce_versioned_source_reference,
     )
     bdf_all = load_and_validate_historical_nvca_brackets(
         brackets_csv_path=brackets_csv_path,
         observed_csv_path=observed_csv_path,
+        cross_check_nvca_tables=enforce_versioned_source_reference,
+        enforce_versioned_published_diffs=enforce_versioned_published_diffs,
+        enforce_versioned_source_reference=enforce_versioned_source_reference,
     )
     annual_funds_df = obs_nvca_df[obs_nvca_df["unit_type"].astype(str) == "funds"].sort_values("year_numeric")
     require(len(annual_funds_df) >= 1, "Expected at least one annual fund-level row in nvca_observed_moments.csv.")
@@ -3385,6 +3482,9 @@ def run_independent_empirical_diagnostics(
         brackets_csv_path=brackets_csv_path,
         use_disclosed_fund_denominator=False,
         capital_denominator="annual_total",
+        historical_brackets_df=bdf_all,
+        observed_csv_path=observed_csv_path,
+        enforce_versioned_source_reference=enforce_versioned_source_reference,
     )
     hist_2015_2024_br_cap = evaluate_historical_nvca_distributions_2015_2024(
         alpha_2025_shape=alpha_2025_lorenz,
@@ -3392,6 +3492,9 @@ def run_independent_empirical_diagnostics(
         brackets_csv_path=brackets_csv_path,
         use_disclosed_fund_denominator=False,
         capital_denominator="bracket_sum",
+        historical_brackets_df=bdf_all,
+        observed_csv_path=observed_csv_path,
+        enforce_versioned_source_reference=enforce_versioned_source_reference,
     )
 
     # Disclosed-fund denominator sensitivity (read dynamically from validated historical brackets CSV)
@@ -3407,6 +3510,9 @@ def run_independent_empirical_diagnostics(
         brackets_csv_path=brackets_csv_path,
         use_disclosed_fund_denominator=True,
         capital_denominator="annual_total",
+        historical_brackets_df=bdf_all,
+        observed_csv_path=observed_csv_path,
+        enforce_versioned_source_reference=enforce_versioned_source_reference,
     )
     hist_2015_2024_disc_br_cap = evaluate_historical_nvca_distributions_2015_2024(
         alpha_2025_shape=alpha_2025_disc,
@@ -3414,6 +3520,9 @@ def run_independent_empirical_diagnostics(
         brackets_csv_path=brackets_csv_path,
         use_disclosed_fund_denominator=True,
         capital_denominator="bracket_sum",
+        historical_brackets_df=bdf_all,
+        observed_csv_path=observed_csv_path,
+        enforce_versioned_source_reference=enforce_versioned_source_reference,
     )
 
     # Published NVCA 2026 Yearbook bracket-sum vs. annual-total reconciliation audit across 2015-2025
@@ -3532,6 +3641,11 @@ def run_independent_empirical_diagnostics(
         rho=rho,
         n_ref=n_ref,
         F_ref=F_ref,
+        historical_brackets_df=bdf_all,
+        observed_moments_df=obs_nvca_df,
+        brackets_csv_path=brackets_csv_path,
+        observed_csv_path=observed_csv_path,
+        enforce_versioned_source_reference=enforce_versioned_source_reference,
     )
 
     distribution_comparison = {
@@ -3892,8 +4006,12 @@ def run_independent_empirical_diagnostics(
     )
     calib_substantiation = substantiate_economic_calibration_parameters(
         cfg=cfg_for_sub,
+        deals_csv_path=deals_csv_path,
         brackets_csv_path=brackets_csv_path,
         observed_csv_path=observed_csv_path,
+        historical_brackets_df=bdf_all,
+        observed_moments_df=obs_nvca_df,
+        enforce_versioned_source_reference=enforce_versioned_source_reference,
     )
 
     return {

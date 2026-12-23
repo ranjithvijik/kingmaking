@@ -234,7 +234,7 @@ def build_pipeline_process_flow_svg() -> str:
         130, 626, 840, 94, "#008B65", "#ecfdf5",
         "STAGE 7 · AUTOMATED VERIFICATION & FRESHNESS AUDIT", "test_replication.py  +  verify_final_artifacts()",
         [
-            "29 unittest suites: SymPy proofs, AST zero-assert/const check, 2,500 property draws, exact 24-node Shapley & Table DVI",
+            "30 unittest suites: SymPy proofs, AST zero-assert/const check, 2,500 property draws, exact 24-node Shapley & Table DVI",
             "Inspects compiled PDF via PyMuPDF (zero '??' citations, Eqs. 1-20, Figs. 1-9) & verifies PDF+PNG freshness",
         ],
         title_mono=True,
@@ -296,7 +296,7 @@ def build_architecture_tiers_svg() -> str:
         "Backward-compatible CLI alias forwarding to main.py",
     ], title_mono=True))
     p.append(_card(748, 100, 312, 70, "#008B65", "#ffffff", "", "test_replication.py", [
-        "29 unittest suites (98.3% cov) + python -O",
+        "30 unittest suites (98.5% cov) + python -O",
     ], title_mono=True))
     p.append(_poly_arrow([(394, 135), (353, 135)], "#4338ca"))
 
@@ -424,7 +424,7 @@ def build_code_to_pdf_sequence_svg() -> str:
 
         (9, 816, 994, 520, "emerald", "Pass 1: pdflatex (.aux)  ->  Pass 2: bibtex (compile .bib -> .bbl)", False),
         (10, 816, 994, 558, "emerald", "Passes 3 & 4: pdflatex x2  (resolve citations, equations & refs)", False),
-        (11, 994, 104, 598, "emerald", "Deliver 38-page Kingmaking_Replication_Report.pdf -> Stage 7 PyMuPDF audit", True),
+        (11, 994, 104, 598, "emerald", "Deliver 39-page Kingmaking_Replication_Report.pdf -> Stage 7 PyMuPDF audit", True),
     ]
 
     for num, x1, x2, y, col_key, lbl, dashed in msgs:

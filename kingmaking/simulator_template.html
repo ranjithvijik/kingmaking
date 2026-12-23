@@ -1707,16 +1707,41 @@
     // ln(100! / (94! * 5!)) for order statistic T = S_(95:100)
     const LOG_ORD_COEFF_95_100 = 22.74181982201557;
 
+    function erfcIEEE(x) {
+      if (Number.isNaN(x)) return NaN;
+      const ax = Math.abs(x);
+      let res;
+      if (ax <= 0.46875) {
+        const y = ax * ax;
+        const p = ((((1.85777706184603153e-1 * y + 3.16112374387056560e+0) * y + 1.13864154151050156e+2) * y + 3.77485237685302021e+2) * y + 3.20937758913846947e+3);
+        const q = ((((y + 2.36012909523441209e+1) * y + 2.44024637934444173e+2) * y + 1.28261652607737228e+3) * y + 2.84423683343917062e+3);
+        return 1.0 - x * (p / q);
+      }
+      if (ax <= 4.0) {
+        const p = ((((((((2.15311535474403846e-8 * ax + 5.64188496988670089e-1) * ax + 8.88314979438837594e+0) * ax + 6.61191906371416295e+1) * ax + 2.98635138197400131e+2) * ax + 8.81952221241769090e+2) * ax + 1.71204761263407058e+3) * ax + 2.05107837782607147e+3) * ax + 1.23033935479799725e+3);
+        const q = ((((((((ax + 1.57449261107098347e+1) * ax + 1.17693950891312499e+2) * ax + 5.37181101862009858e+2) * ax + 1.62138957456669019e+3) * ax + 3.29079923573345963e+3) * ax + 4.36261909014324716e+3) * ax + 3.43936767414372164e+3) * ax + 1.23033935480374942e+3);
+        res = Math.exp(-ax * ax) * (p / q);
+      } else if (ax < 27.5) {
+        const z = 1.0 / (ax * ax);
+        const p = (((((1.63153871373020978e-2 * z + 3.05326634961232344e-1) * z + 3.60344899949804439e-1) * z + 1.25781726111229246e-1) * z + 1.60837851487422766e-2) * z + 6.58749161529837803e-4);
+        const q = (((((z + 2.56852019228982242e+0) * z + 1.87295284992346047e+0) * z + 5.27905102951428412e-1) * z + 6.05183413124413191e-2) * z + 2.33520497626869185e-3);
+        const xsq = Math.floor(ax * 16.0) / 16.0;
+        const del = (ax - xsq) * (ax + xsq);
+        res = Math.exp(-xsq * xsq) * Math.exp(-del) * ((0.56418958354775629 - z * (p / q)) / ax);
+      } else {
+        res = 0.0;
+      }
+      return x < 0.0 ? 2.0 - res : res;
+    }
+
     function normPdf(x) {
       return 0.3989422804014327 * Math.exp(-0.5 * x * x);
     }
     function normCdf(x) {
-      if (x < -8.5) return 0.0;
-      if (x > 8.5) return 1.0;
-      const t = 1.0 / (1.0 + 0.2316419 * Math.abs(x));
-      const d = 0.3989422804014327 * Math.exp(-0.5 * x * x);
-      const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
-      return x >= 0 ? 1.0 - p : p;
+      return 0.5 * erfcIEEE(-x * Math.SQRT1_2);
+    }
+    function normSf(x) {
+      return 0.5 * erfcIEEE(x * Math.SQRT1_2);
     }
 
     function kingmakersN(F, alpha, nRef, c = 1, gamma = 1) {
@@ -1766,83 +1791,275 @@
     }
 
     function normPpf(p) {
+      if (p <= 0.0) return -38.5;
+      if (p >= 1.0) return 38.5;
       const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
       const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01];
       const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
       const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
       const pLow = 0.02425, pHigh = 1.0 - pLow;
+      let x;
       if (p < pLow) {
         const q = Math.sqrt(-2.0 * Math.log(p));
-        return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1.0);
-      }
-      if (p <= pHigh) {
+        x = (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1.0);
+      } else if (p <= pHigh) {
         const q = p - 0.5, r = q * q;
-        return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1.0);
+        x = (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1.0);
+      } else {
+        const q = Math.sqrt(-2.0 * Math.log(1.0 - p));
+        x = -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1.0);
       }
-      const q = Math.sqrt(-2.0 * Math.log(1.0 - p));
-      return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1.0);
+      const pdf = normPdf(x);
+      if (pdf > 1e-300) {
+        const err = (p <= 0.5) ? (normCdf(x) - p) : ((1.0 - p) - normSf(x));
+        const u = err / pdf;
+        x -= u / (1.0 + 0.5 * x * u);
+      }
+      return x;
+    }
+    function normIsf(sf) {
+      return -normPpf(sf);
     }
 
     function halfUpRoundPos(val) {
       return Math.floor(Number(val) + 0.5 + 1e-12);
     }
 
-    function probWinnerFunded(Pi, mFunded = 5, mCand = 100) {
-      const MInt = Math.max(2, halfUpRoundPos(mCand));
-      const mInt = Math.max(1, Math.min(MInt - 1, halfUpRoundPos(mFunded)));
-      if (Pi <= 0) return mInt / MInt;
-      const tau = 1.0 / Math.sqrt(Pi);
+    function buildGaussLegendre(n) {
+      const xs = new Float64Array(n);
+      const ws = new Float64Array(n);
+      const m = (n + 1) >> 1;
+      for (let i = 0; i < m; i++) {
+        let z = Math.cos(Math.PI * (i + 0.75) / (n + 0.5));
+        let pp = 0.0;
+        for (let iter = 0; iter < 12; iter++) {
+          let p1 = 1.0, p2 = 0.0;
+          for (let j = 1; j <= n; j++) {
+            const p3 = p2;
+            p2 = p1;
+            p1 = ((2.0 * j - 1.0) * z * p2 - (j - 1.0) * p3) / j;
+          }
+          pp = n * (z * p1 - p2) / (z * z - 1.0);
+          const dz = p1 / pp;
+          z -= dz;
+          if (Math.abs(dz) <= 1e-15) break;
+        }
+        const w = 2.0 / ((1.0 - z * z) * pp * pp);
+        xs[i] = -z;
+        xs[n - 1 - i] = z;
+        ws[i] = w;
+        ws[n - 1 - i] = w;
+      }
+      return { x: xs, w: ws };
+    }
+
+    function buildProbabilistGaussHermite(n) {
+      const zs = new Float64Array(n);
+      const ps = new Float64Array(n);
+      const m = (n + 1) >> 1;
+      const pim4 = Math.pow(Math.PI, -0.25);
+      let z = 0.0;
+      for (let i = 0; i < m; i++) {
+        if (i === 0) z = Math.sqrt(2 * n + 1) - 1.85575 * Math.pow(2 * n + 1, -0.16667);
+        else if (i === 1) z -= 1.14 * Math.pow(n, 0.426) / z;
+        else if (i === 2) z = 1.86 * z - 0.86 * (-zs[0] * Math.SQRT1_2);
+        else if (i === 3) z = 1.91 * z - 0.91 * (-zs[1] * Math.SQRT1_2);
+        else z = 2.0 * z - (-zs[i - 2] * Math.SQRT1_2);
+        let pp = 0.0;
+        for (let iter = 0; iter < 16; iter++) {
+          let p1 = pim4, p2 = 0.0;
+          for (let j = 1; j <= n; j++) {
+            const p3 = p2;
+            p2 = p1;
+            p1 = z * Math.sqrt(2.0 / j) * p2 - Math.sqrt((j - 1.0) / j) * p3;
+          }
+          pp = Math.sqrt(2.0 * n) * p2;
+          const dz = p1 / pp;
+          z -= dz;
+          if (Math.abs(dz) <= 1e-15) break;
+        }
+        const probW = 2.0 / (Math.sqrt(Math.PI) * pp * pp);
+        const zProb = Math.SQRT2 * z;
+        zs[i] = -zProb;
+        zs[n - 1 - i] = zProb;
+        ps[i] = probW;
+        ps[n - 1 - i] = probW;
+      }
+      return { z: zs, p: ps };
+    }
+
+    const LANCZOS_G7_COEFF = [
+      0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+      771.32342877765313, -176.61502916214059, 12.507343278686905,
+      -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7
+    ];
+    function logGamma(z) {
+      if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1.0 - z);
+      const z1 = z - 1.0;
+      let x = LANCZOS_G7_COEFF[0];
+      for (let i = 1; i < 9; i++) x += LANCZOS_G7_COEFF[i] / (z1 + i);
+      const t = z1 + 7.5;
+      return 0.9189385332046727 + (z1 + 0.5) * Math.log(t) - t + Math.log(x);
+    }
+    function betaContFrac(a, b, x) {
+      const qab = a + b, qap = a + 1.0, qam = a - 1.0;
+      let c = 1.0, d = 1.0 - qab * x / qap;
+      if (Math.abs(d) < 1e-30) d = 1e-30;
+      d = 1.0 / d;
+      let h = d;
+      for (let m = 1; m <= 200; m++) {
+        const m2 = 2 * m;
+        let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+        d = 1.0 + aa * d;
+        if (Math.abs(d) < 1e-30) d = 1e-30;
+        c = 1.0 + aa / c;
+        if (Math.abs(c) < 1e-30) c = 1e-30;
+        d = 1.0 / d;
+        h *= d * c;
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+        d = 1.0 + aa * d;
+        if (Math.abs(d) < 1e-30) d = 1e-30;
+        c = 1.0 + aa / c;
+        if (Math.abs(c) < 1e-30) c = 1e-30;
+        d = 1.0 / d;
+        const del = d * c;
+        h *= del;
+        if (Math.abs(del - 1.0) < 3e-15) break;
+      }
+      return h;
+    }
+    function regIncompleteBetaLogPre(a, b, logBetaPrefix, x) {
+      if (x <= 0.0) return 0.0;
+      if (x >= 1.0) return 1.0;
+      const logBt = logBetaPrefix + a * Math.log(x) + b * Math.log1p(-x);
+      const bt = logBt > -745.0 ? Math.exp(logBt) : 0.0;
+      if (x < (a + 1.0) / (a + b + 2.0)) return bt * betaContFrac(a, b, x) / a;
+      return 1.0 - bt * betaContFrac(b, a, 1.0 - x) / b;
+    }
+
+    // 96-pt outer Gauss-Legendre & probabilist Gauss-Hermite + 20-pt Genz (2004) Bivariate Normal inner rule
+    const GL96 = buildGaussLegendre(96);
+    const GH96 = buildProbabilistGaussHermite(96);
+    const GL20 = buildGaussLegendre(20);
+    const GH96_ACT_Z = [];
+    const GH96_ACT_P = [];
+    for (let j = 0; j < 96; j++) {
+      if (GH96.p[j] >= 1e-17) {
+        GH96_ACT_Z.push(GH96.z[j]);
+        GH96_ACT_P.push(GH96.p[j]);
+      }
+    }
+    const PROB_WIN_CACHE = new Map();
+
+    function probWinnerFunded(Pi, mFunded = null, mCand = null) {
+      const hc = (typeof activeHiddenConfig !== "undefined" && activeHiddenConfig) ? activeHiddenConfig : null;
+      const mCandUse = mCand != null ? mCand : (hc && Number.isFinite(Number(hc.mCandidates)) ? hc.mCandidates : 100);
+      const mFundUse = mFunded != null ? mFunded : (hc && Number.isFinite(Number(hc.mFunded)) ? hc.mFunded : 5);
+      const MInt = Math.max(2, halfUpRoundPos(mCandUse));
+      const mInt = Math.max(1, Math.min(MInt - 1, halfUpRoundPos(mFundUse)));
+      const piVal = Number(Pi);
+      if (!Number.isFinite(piVal) || piVal <= 0.0) return mInt / MInt;
+
+      const cacheKey = `${piVal.toPrecision(15)}|${mInt}|${MInt}`;
+      if (PROB_WIN_CACHE.has(cacheKey)) return PROB_WIN_CACHE.get(cacheKey);
+
+      const tau = 1.0 / Math.sqrt(piVal);
       const invM = 1.0 / MInt;
       const nRem = MInt - 1;
+      const aBeta = MInt - mInt;
+      const bBeta = mInt;
+      const logBetaPrefix = logGamma(aBeta + bBeta) - logGamma(aBeta) - logGamma(bBeta);
+      const useFastSum = mInt <= 16 && MInt <= 180;
+      const nGh = GH96_ACT_Z.length;
+      const useGenz = piVal <= 25.0;
+      const sinT = new Float64Array(20);
+      const inv2Cos2 = new Float64Array(20);
+      const wG = new Float64Array(20);
+      let invHypot = 0.0;
+      let lowCut = 0.0;
+      if (useGenz) {
+        invHypot = 1.0 / Math.sqrt(1.0 + tau * tau);
+        const asinR = Math.asin(-invHypot);
+        const halfAsin = 0.5 * asinR;
+        const scaleW = halfAsin / (2.0 * Math.PI);
+        for (let k = 0; k < 20; k++) {
+          const th = halfAsin * (GL20.x[k] + 1.0);
+          sinT[k] = Math.sin(th);
+          const cs = Math.cos(th);
+          inv2Cos2[k] = 0.5 / (cs * cs);
+          wG[k] = scaleW * GL20.w[k];
+        }
+      } else {
+        lowCut = -10.0 - Math.sqrt(2.0 * Math.log(Math.max(MInt, 2)));
+      }
+
       let total = 0.0;
-      for (let i = 0; i < 16; i++) {
-        const u = 0.5 * (1.0 + GL_X[i]);
-        const wU = 0.5 * GL_W[i];
-        const cdfZ1 = Math.pow(u, invM);
-        const z1 = normPpf(cdfZ1);
-        for (let j = 0; j < 16; j++) {
-          const s1 = z1 + tau * GH_Z[j];
-          const lo = Math.max(-9.0, s1 - 8.5 * tau);
-          const hi = Math.min(z1, s1 + 8.5 * tau);
+      for (let i = 0; i < 96; i++) {
+        const u = 0.5 * (1.0 + GL96.x[i]);
+        const wU = 0.5 * GL96.w[i];
+        const logPhi = Math.log(u) * invM;
+        const cdfZ1 = Math.exp(logPhi);
+        const z1 = logPhi > -0.5 ? normIsf(-Math.expm1(logPhi)) : normPpf(cdfZ1);
+        const z1Sq = z1 * z1;
+        let rowSum = 0.0;
+        for (let j = 0; j < nGh; j++) {
+          const s1 = z1 + tau * GH96_ACT_Z[j];
           let pPlus = 0.0;
-          if (hi > lo) {
-            const half = 0.5 * (hi - lo), mid = 0.5 * (hi + lo);
-            for (let k = 0; k < 16; k++) {
-              const x = mid + half * GL_X[k];
-              pPlus += GL_W[k] * normPdf(x) * normCdf((x - s1) / tau);
+          if (useGenz) {
+            const kv = -s1 * invHypot;
+            const kvSq = kv * kv;
+            const twoHK = 2.0 * z1 * kv;
+            let gInt = 0.0;
+            for (let k = 0; k < 20; k++) {
+              gInt += wG[k] * Math.exp(-(z1Sq + kvSq - twoHK * sinT[k]) * inv2Cos2[k]);
             }
-            pPlus *= half;
+            pPlus = cdfZ1 * normCdf(kv) + gInt;
+          } else {
+            const a = Math.min(z1, Math.max(lowCut, s1 - 9.0 * tau));
+            const b = Math.min(z1, Math.max(lowCut, s1 + 9.0 * tau));
+            if (b > a) {
+              const half = 0.5 * (b - a), mid = 0.5 * (b + a);
+              for (let k = 0; k < 20; k++) {
+                const xv = mid + half * GL20.x[k];
+                pPlus += GL20.w[k] * normPdf(xv) * normCdf((xv - s1) / tau);
+              }
+              pPlus *= half;
+            }
+            if (z1 > b) {
+              pPlus += Math.max(0.0, cdfZ1 - normCdf(b));
+            }
           }
-          if (z1 > s1 + 8.5 * tau) {
-            pPlus += Math.max(0.0, cdfZ1 - normCdf(Math.max(lo, s1 + 8.5 * tau)));
-          }
-          const th = Math.min(1.0, Math.max(0.0, pPlus / cdfZ1));
-          let betainc = 0.0;
+          const th = Math.min(1.0, Math.max(0.0, pPlus / Math.max(cdfZ1, 1e-300)));
+          let cond = 0.0;
           if (th <= 0.0) {
-            betainc = 1.0;
+            cond = 1.0;
           } else if (th < 1.0) {
-            if (MInt === 100 && mInt === 5) {
+            if (useFastSum) {
               const omt = 1.0 - th;
-              let thPow = 1.0;
-              for (let r = 0; r < 5; r++) {
-                betainc += BINOM_99[r] * thPow * Math.pow(omt, 99 - r);
-                thPow *= th;
+              const omtPow = Math.pow(omt, nRem);
+              if (omtPow > 1e-300) {
+                const ratio = th / omt;
+                let term = omtPow;
+                cond = term;
+                for (let r = 1; r < mInt; r++) {
+                  term *= ratio * ((nRem - r + 1) / r);
+                  cond += term;
+                }
+              } else {
+                cond = regIncompleteBetaLogPre(aBeta, bBeta, logBetaPrefix, omt);
               }
             } else {
-              const logTh = Math.log(th);
-              const logOmt = Math.log1p(-th);
-              let logBinom = 0.0;
-              for (let r = 0; r < mInt; r++) {
-                if (r > 0) logBinom += Math.log((nRem - r + 1) / r);
-                const lp = logBinom + r * logTh + (nRem - r) * logOmt;
-                if (lp > -745.0) betainc += Math.exp(lp);
-              }
+              cond = regIncompleteBetaLogPre(aBeta, bBeta, logBetaPrefix, 1.0 - th);
             }
           }
-          total += wU * GH_P[j] * betainc;
+          rowSum += GH96_ACT_P[j] * cond;
         }
+        total += wU * rowSum;
       }
-      return Math.min(1.0, Math.max(0.0, total));
+      const resVal = Math.min(1.0, Math.max(0.0, total));
+      if (PROB_WIN_CACHE.size >= 512) PROB_WIN_CACHE.clear();
+      PROB_WIN_CACHE.set(cacheKey, resVal);
+      return resVal;
     }
 
     // Order-statistic quadrature for E[max_{j in funded} q_j] & apparent ex-post winner (+1 sigma_q boost)
@@ -4154,7 +4371,45 @@
               extra.push(`<tr><th scope="row">2025 6-bracket disjoint KL divergence D<sub>KL</sub></th><td class="num-data" style="text-align:right;">6 brackets</td><td class="num-data" style="text-align:right;">Par: ${Number(fams.full_pareto.disjoint_6bracket_kl_divergence).toFixed(4)} · TruncPar: ${Number(fams.upper_truncated_pareto.disjoint_6bracket_kl_divergence).toFixed(4)}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">LN: ${Number(fams.lognormal.disjoint_6bracket_kl_divergence).toFixed(4)} · Weib: ${Number(fams.weibull.disjoint_6bracket_kl_divergence).toFixed(4)}</td><td class="num-data" style="text-align:right;">Weib/LN lowest KL</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">Descriptive 2k+2N<sub>disc</sub>D<sub>KL</sub></td><td style="text-align:right;">—</td></tr>`);
             }
             if (h4.weibull && h4.upper_truncated_pareto && h4.lognormal && h4.full_pareto) {
-              extra.push(`<tr><th scope="row">2015–2024 4-family historical KL &amp; median MAE (10 yrs)</th><td class="num-data" style="text-align:right;">10 vintages</td><td class="num-data" style="text-align:right;">KL: Weib ${Number(h4.weibull.historical_2015_2024_mean_6bracket_kl).toFixed(4)} (${h4.weibull.historical_6bracket_kl_vintage_wins_of_10}/10) · LN ${Number(h4.lognormal.historical_2015_2024_mean_6bracket_kl).toFixed(4)}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">Med MAE: TruncPar $${Number(h4.upper_truncated_pareto.historical_2015_2024_median_mae_usd_m).toFixed(2)}m · LN $${Number(h4.lognormal.historical_2015_2024_median_mae_usd_m).toFixed(2)}m</td><td class="num-data" style="text-align:right;">Cap MAE: Weib ${Number(h4.weibull.historical_2015_2024_capital_share_mae_pp).toFixed(2)} pp</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">2025 F*: $882m–$1,820m</td><td style="text-align:right;">—</td></tr>`);
+              const nrRh = p.nRef * p.rho0;
+              const parG = dcmp.pareto_global || {};
+              const kminP = Number(parG.k_min_usd_m || 31.29);
+              const a25P = Number(parG.alpha_lorenz || 1.3759126709448255);
+              const sRefP = 100.0 <= kminP ? 1.0 : Math.pow(kminP / 100.0, a25P);
+              const fsPar25 = (nrRh > 0.0 && (sRefP / nrRh) < 1.0) ? (kminP * Math.pow(sRefP / nrRh, -1.0 / a25P)) : null;
+
+              const tpFam = fams.upper_truncated_pareto || {};
+              const aTp = Number(tpFam.alpha_truncated || 1.1328);
+              const k0Tp = Number(tpFam.k_min_usd_m || 33.42);
+              const kMxTp = Number(tpFam.k_max_usd_m || 4600.0);
+              const sRefTp = 100.0 <= k0Tp ? 1.0 : (100.0 >= kMxTp ? 0.0 : ((Math.pow(100.0, -aTp) - Math.pow(kMxTp, -aTp)) / (Math.pow(k0Tp, -aTp) - Math.pow(kMxTp, -aTp))));
+              const tSfTp = nrRh > 0.0 ? (sRefTp / nrRh) : 0.0;
+              const fsTp25 = (sRefTp > 0.0 && nrRh > 0.0 && tSfTp > 0.0 && tSfTp < 1.0)
+                ? Math.pow(Math.pow(kMxTp, -aTp) + tSfTp * (Math.pow(k0Tp, -aTp) - Math.pow(kMxTp, -aTp)), -1.0 / aTp)
+                : null;
+
+              const wbFam = fams.weibull || {};
+              const bWb = Number(wbFam.beta_shape || 0.4533);
+              const lWb = Number(wbFam.lambda_scale_usd_m || 51.05);
+              const negLogWb = nrRh > 0.0 ? (Math.pow(100.0 / lWb, bWb) + Math.log(nrRh)) : -1.0;
+              const fsWb25 = (nrRh > 0.0 && negLogWb > 0.0) ? (lWb * Math.pow(negLogWb, 1.0 / bWb)) : null;
+              const fsLn25 = lognormalThresholdFStar(1.0, p.rho0, p.nRef);
+
+              const posFams25 = [
+                { lbl: "Weib", val: fsWb25 },
+                { lbl: "LN", val: fsLn25 },
+                { lbl: "TruncPar", val: fsTp25 },
+                { lbl: "Par", val: fsPar25 }
+              ].filter((it) => it.val != null && Number.isFinite(it.val) && it.val > 0.0);
+              const fmtFs25 = (v) => v < 1.0 ? `$${v.toFixed(2)}m` : `$${Math.round(v).toLocaleString()}m`;
+              let fs25Cell = "2025 F* (0/4): N/A";
+              if (posFams25.length >= 2) {
+                const vals25 = posFams25.map((it) => it.val);
+                fs25Cell = `2025 F* (${posFams25.length}/4): ${fmtFs25(Math.min(...vals25))}–${fmtFs25(Math.max(...vals25))}`;
+              } else if (posFams25.length === 1) {
+                fs25Cell = `2025 F* (1/4, ${posFams25[0].lbl}): ${fmtFs25(posFams25[0].val)}`;
+              }
+              extra.push(`<tr><th scope="row">2015–2024 4-family historical KL &amp; median MAE (10 yrs)</th><td class="num-data" style="text-align:right;">10 vintages</td><td class="num-data" style="text-align:right;">KL: Weib ${Number(h4.weibull.historical_2015_2024_mean_6bracket_kl).toFixed(4)} (${h4.weibull.historical_6bracket_kl_vintage_wins_of_10}/10) · LN ${Number(h4.lognormal.historical_2015_2024_mean_6bracket_kl).toFixed(4)}</td><td class="num-data" style="text-align:right;font-weight:700;color:var(--c-blue);">Med MAE: TruncPar $${Number(h4.upper_truncated_pareto.historical_2015_2024_median_mae_usd_m).toFixed(2)}m · LN $${Number(h4.lognormal.historical_2015_2024_median_mae_usd_m).toFixed(2)}m</td><td class="num-data" style="text-align:right;">Cap MAE: Weib ${Number(h4.weibull.historical_2015_2024_capital_share_mae_pp).toFixed(2)} pp</td><td style="text-align:right;font-size:0.74rem;color:var(--ink-muted);">${fs25Cell}</td><td style="text-align:right;">—</td></tr>`);
             }
             const fwd3 = (altB.forward_2021_to_2025_three_family_validation || {}).by_family || {};
             if (fwd3.weibull && fwd3.lognormal && fwd3.full_pareto) {
@@ -4323,7 +4578,7 @@
         const aRowM = manifestRowsMap.get("alpha") || {};
         const aRange = Array.isArray(aRowM.empirical_range) ? aRowM.empirical_range : [1.10, 1.56];
         const getNote = (key, fallback) => (manifestRowsMap.get(key) || {}).empirical_substantiation || fallback;
-        const phiCap = Math.max(0.0, Math.min(p.phi, 0.9999 - p.rho0));
+        const phiCap = (p.rho0 + p.phi < 1.0) ? Math.max(0.0, p.phi) : Math.max(0.0, 0.5 * (1.0 - p.rho0));
         const MC_D6 = Math.max(2, halfUpRoundPos(p.mCandidates));
         const mCurD6 = Math.max(1, Math.min(MC_D6 - 1, halfUpRoundPos(p.mFunded)));
         const mLoD6 = Math.max(1, Math.min(MC_D6 - 1, halfUpRoundPos(0.01 * MC_D6)));
@@ -4356,8 +4611,9 @@
           },
           {
             label: "Core excess correlation (phi)",
-            val: phiCap, rng: [0.15, 0.45], metric: "Core rho_c = rho_0 + phi", isM: false,
-            baseY: p.rho0 + phiCap, boundsY: [Math.min(0.99, p.rho0 + 0.15), Math.min(0.99, p.rho0 + 0.45)],
+            val: phiCap, rng: [0.15, 0.45], metric: "Core rho_c = rho_0 + phi", isM: false, naLabel: "N/A (ρ_c≥1)",
+            baseY: p.rho0 + phiCap,
+            boundsY: [(p.rho0 + 0.15 < 1.0) ? (p.rho0 + 0.15) : null, (p.rho0 + 0.45 < 1.0) ? (p.rho0 + 0.45) : null],
             elast: phiCap / Math.max(p.rho0 + phiCap, 1e-9),
             note: getNote("phi", "Persistent VC syndication cliques (Hochberg et al. 2007; Bubna et al. 2020) & strategic cloud compute-linked partnerships (FTC 2025).")
           },
@@ -4399,7 +4655,7 @@
           },
           {
             label: "Incumbent lab spawning rate (eta)",
-            val: p.etaSpawn, rng: [0.05, 0.22], metric: "Steady-state correlation rho*", isM: false,
+            val: p.etaSpawn, rng: [0.05, 0.22], metric: "Steady-state correlation rho*", isM: false, naLabel: "N/A (η≥δ_y)",
             baseY: evalRhoInfD6(p.etaSpawn), boundsY: [evalRhoInfD6(0.05), evalRhoInfD6(0.22)],
             elast: logElastD6((x) => evalRhoInfD6(x), p.etaSpawn, etaPosLbD6, p.deltaYDecay),
             note: getNote("eta_spawn", "Venture-backed incumbent spawning of serial tech founders (Gompers, Lerner & Scharfstein 2005) & frontier lab spinout lineage (requires eta < delta_y).")
@@ -4415,15 +4671,16 @@
         ];
 
         const fmtValP = (v) => Number.isInteger(v) ? String(v) : parseFloat(Number(v).toFixed(4)).toString();
-        const fmtOutY = (v, isM) => {
-          if (v == null || !Number.isFinite(Number(v))) return "N/A (η≥δ_y)";
+        const fmtOutY = (v, isM, naLbl = "N/A") => {
+          if (v == null || !Number.isFinite(Number(v))) return naLbl;
           return isM ? `$${Math.round(Number(v)).toLocaleString()}m` : Number(v).toFixed(2);
         };
         const panelAdvi = [
           `<tr style="background:#f8fafc;"><th colspan="6" style="text-align:left;font-size:0.76rem;color:var(--ink-muted);">Panel A — Live Active Parameter Substantiation &amp; Outcome Elasticities (2022–25 NVCA 10%–20% LPA caps: ${dp3_10 != null ? dp3_10.toFixed(1) : "36.0"}–${dp4_20 != null ? dp4_20.toFixed(1) : "182.9"} US VC vehicles + ~18 strategic pools; ${ovPct}% observed core overlap vs. ${nullOvPct}% degree-preserving random null)</th></tr>`,
           ...liveD6Rows.map((r) => {
+            const naTxt = r.naLabel || "N/A";
             const rngP = `${fmtValP(r.val)} [${fmtValP(r.rng[0])}, ${fmtValP(r.rng[1])}]`;
-            const rngY = `${fmtOutY(r.baseY, r.isM)} [${fmtOutY(r.boundsY[0], r.isM)}, ${fmtOutY(r.boundsY[1], r.isM)}]`;
+            const rngY = `${fmtOutY(r.baseY, r.isM, naTxt)} [${fmtOutY(r.boundsY[0], r.isM, naTxt)}, ${fmtOutY(r.boundsY[1], r.isM, naTxt)}]`;
             const elStr = `${r.elast >= 0 ? "+" : ""}${r.elast.toFixed(2)}${r.isArc ? " (arc)" : ""}`;
             return `<tr><th scope="row">${escHtml(r.label)}</th><td class="num-data" style="text-align:right;">${escHtml(rngP)}</td><td>${escHtml(r.metric)}</td><td class="num-data" style="text-align:right;font-weight:600;">${escHtml(rngY)}</td><td class="num-data" style="text-align:right;">${escHtml(elStr)}</td><td style="font-size:0.73rem;color:var(--ink-muted);">${escHtml(r.note)}</td></tr>`;
           })
@@ -4536,7 +4793,8 @@
             extraCv.push(["Exact 24-Node Symmetry Shapley (25,344 vs 2²⁴ Coalitions)", `n_eff = ${Number(n24u.neff_exact || 3.72389).toFixed(6)}`, `Max err ${Number(ex24.max_rel_error_vs_exact_pct || 3.04).toFixed(2)}% · ${ex24.exact_inside_pointwise_ci95_count}/24 ptwise · ${simCov}/24 Šidák`, "Automorphism + 12-Seed MC"]);
           }
           if (prov.source_tree_sha256) {
-            extraCv.push(["Source-Tree & 4-Dataset SHA-256 Merkle Provenance", "0 digest drift", `${String(prov.source_tree_sha256).slice(0, 16)}…`, "Self-Verifying SHA-256"]);
+            const gitTag = prov.git_status_state ? ` · ${prov.git_status_state}` : "";
+            extraCv.push(["Source-Tree & 4-Dataset SHA-256 Merkle Provenance", "0 digest drift", `${String(prov.source_tree_sha256).slice(0, 16)}…${gitTag}`, "Self-Verifying SHA-256"]);
           }
           return extraCv;
         })()
