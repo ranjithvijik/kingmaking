@@ -1,5 +1,5 @@
 {
-  "run_id": "a9064832b5e1",
+  "run_id": "605bf02b537b",
   "config_fingerprint": "9b627e2f73851d60",
   "mode": "replicate",
   "is_paper_baseline": true,
@@ -38,11 +38,11 @@
     "seed": 2026
   },
   "provenance": {
-    "run_id": "a9064832b5e1",
+    "run_id": "605bf02b537b",
     "config_fingerprint": "9b627e2f73851d60",
     "provenance_scheme": "sha256_source_and_dataset_merkle_digest",
     "git_available": true,
-    "git_revision": "45d2a76a60c0",
+    "git_revision": "f7b4d5825753",
     "git_dirty": true,
     "source_git_dirty": false,
     "git_status_state": "verified_clean_source_checkout",
@@ -61,30 +61,30 @@
       "nvca_synthetic_benchmarks.csv": "b0a7440a81ffedec323294b487c06ac34fddd2994b29c887b0e7fa48363a0920",
       "nvca_historical_brackets_2015_2025.csv": "645a8c1ed5b68fa5d34248e421857856541bad88dfdc79bfb582660e2c5e2f84"
     },
-    "source_tree_sha256": "16867b3478ddf56e85a15aec46460b0132860c31b7a0af928dcf7938b3617eaa",
-    "simulator_template_code_sha256": "051837e48f2ff078f593abdcabbad93f86b3204981214c542024a1e686b69d9f",
+    "source_tree_sha256": "6f7567b015862736af7b6afba374d47c3438e49f01d565e684323fc2e3214be3",
+    "simulator_template_code_sha256": "5f5e4b0c35760b7625569ca77f57c7da8038761bfe7989360d6a5876f11f3a13",
     "source_file_sha256": {
       "kingmaking/__init__.py": "f895f43de4525cc08c8f53f78f76ca4fb1a7b53c0a853fba206adb4085370a20",
       "kingmaking/bibtex_db.py": "143edb48fc1b7eab894021ade56b5f4107f076d8e33cf12ed08ac30bbb63bcc7",
       "kingmaking/core.py": "fd778a95e2b2d95df756a4c191a0801e1ac98fed977b50ac0e002f005ac2a8cd",
-      "kingmaking/empirical.py": "c92bd269eb1c9d3cdf29550a9de19fc83e761b5ae971e215f61b9a7ef68a99b1",
+      "kingmaking/empirical.py": "0a9a60aa3499346745b0c5868e199c96b925f850aa7fb7f40b00c7c5f46bff13",
       "kingmaking/extensions.py": "6c074c0758f41e4baab24c4168b5c06728177c4bfa8276119ab9f7cf78613c6c",
       "kingmaking/networks.py": "f9756fd8db6a723c6452d25d3d3c603750719d327a053c2b4a8066f3cb58e6a7",
       "kingmaking/plotting.py": "b7d9ca8eb8cafe1e4142b52b5243b4d7b9292bf6851a42df4b1b2a953a17dddd",
       "kingmaking/quadrature.py": "46f706662cb5fc82d626f663a487a725c4cd4dd8c37d67117801149796737768",
-      "kingmaking/readme_diagrams.py": "60479189819b2c539cd8f4de8dc2d1a25d1d8f99ab8dd36a9516eb4093f7f680",
-      "main.py": "f7ffe82757a9c40cc010b662f32a245014c73b214753d2f75c34198aeece9d67",
+      "kingmaking/readme_diagrams.py": "70c78623ada1cdabafa3376ee7ea6ca363c19667a8784ad8e43d17b874572bb1",
+      "main.py": "d9438be30a0339bd7493e78394897991c8099620b6b391b3db10f3bb913d074b",
       "requirements.txt": "139b707e957862b60a84ead351a1701f2be7535385a2194d7e046b590638f07f",
       "run_all.py": "b9ac5db78c89c3b94921b27963cb0cc1178bff122c568f9e3941b1c30a829829",
       "script0_symbolic_proofs.py": "8846d8de53bdbd06f66cfd996420a42cf59ce5483cbb6c096ed8081547279075",
       "script1_propositions_and_calibration.py": "c5e9c941d49731be3ccfeb70148e4d64b353a599efca7073a85431b039d224ca",
       "script2_figures_1_to_4.py": "db4317e76413beedd3faf8ac4259888a4415985fe2ae3a0b84d6accfa2a1f4e1",
       "script3_network_and_figure5.py": "e9383988071ecb51b491ae9e72c2b2dffce7f59b11d9d99d6b5c8fdc5b58e7a2",
-      "script4_generate_pdf.py": "e2a8a7e5640d639143a2ec828c670411cbdd245b4ac209784ea83646dd64050e",
+      "script4_generate_pdf.py": "bbe8231e65a7fa0de6854ca2a450ad5bb30732766431c0e46fffb543ab4a83a5",
       "script5_extensions_networks_empirical.py": "22f7f4b626bd076a2299bc221a1a17be0d25c4a04c9206c378b30bd8b8ec11d3",
-      "test_replication.py": "f3fe89d94d470f4b2c4a00ba4fd4e7586591a1d1d666b0ea8472a6146c9ae345"
+      "test_replication.py": "0b2035b66465055ce3ae3a6dbb832ce0552bc9b5dd07064c4a4b90262df98e92"
     },
-    "optimized_bytecode": true,
+    "optimized_bytecode": false,
     "force_pdf_fallback": false
   },
   "symbolic_proofs": {
@@ -6114,6 +6114,15 @@
           },
           "historical_2015_2024_four_family_comparison": {
             "n_vintages": 10,
+            "n_families_evaluated": 4,
+            "n_families_with_positive_2025_threshold": 4,
+            "families_with_positive_2025_threshold": [
+              "full_pareto",
+              "upper_truncated_pareto",
+              "weibull",
+              "lognormal"
+            ],
+            "families_without_positive_2025_threshold": [],
             "best_historical_6bracket_kl_family": "weibull",
             "best_historical_capital_share_mae_family": "weibull",
             "best_historical_median_mae_family": "upper_truncated_pareto",
@@ -8591,6 +8600,8 @@
               0.15,
               0.45
             ],
+            "lower_bound_domain_feasible": true,
+            "upper_bound_domain_feasible": true,
             "target_metric": "Core rho_c = rho_0 + phi",
             "target_baseline": 0.5,
             "target_at_range_bounds": [
